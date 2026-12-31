@@ -115,7 +115,7 @@ export default function RecentlyViewedProducts() {
                     // Must pick a model on the PDP — link there instead of quick-adding.
                     <Link
                       href={url}
-                      className="p-2 bg-obsidian-raised text-ink/70 rounded-full hover:bg-gold hover:text-obsidian transition-colors"
+                      className="p-2 bg-obsidian-raised text-ink/70 rounded-full hover:bg-gold hover:text-white transition-colors"
                       title="Select a model"
                     >
                       <SlidersHorizontal className="h-4 w-4" />
@@ -131,7 +131,7 @@ export default function RecentlyViewedProducts() {
                           toast.error(error.message || 'Failed to add to cart');
                         }
                       }}
-                      className="p-2 bg-obsidian-raised text-ink/70 rounded-full hover:bg-gold hover:text-obsidian transition-colors"
+                      className="p-2 bg-obsidian-raised text-ink/70 rounded-full hover:bg-gold hover:text-white transition-colors"
                       title="Add to Cart"
                     >
                       <ShoppingCart className="h-4 w-4" />

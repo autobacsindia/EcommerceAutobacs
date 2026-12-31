@@ -167,11 +167,11 @@ export default function CuratedCollectionCarousel({
       case 'red':
         return `${baseClasses} bg-red-600 text-white`;
       case 'orange':
-        return `${baseClasses} bg-orange-600 text-white`;
+        return `${baseClasses} bg-orange-700 text-white`;
       case 'blue':
         return `${baseClasses} bg-gold text-white`;
       case 'green':
-        return `${baseClasses} bg-green-600 text-white`;
+        return `${baseClasses} bg-green-700 text-white`;
       default:
         return `${baseClasses} bg-obsidian-deep text-ink`;
     }
@@ -296,7 +296,7 @@ export default function CuratedCollectionCarousel({
                     >
                       <Heart className={`h-4 w-4 transition-colors duration-200 ${
                         isInWishlist(product._id) 
-                          ? 'text-red-500 fill-current' 
+                          ? 'text-red-600 fill-current' 
                           : 'text-ink-muted'
                       }`} />
                     </button>
@@ -361,13 +361,13 @@ export default function CuratedCollectionCarousel({
             {/* See All Card at the End */}
             <Link
               href={collection.viewAllLink || `/products?search=${collection.searchKeyword}`}
-              className="flex-shrink-0 w-52 bg-linear-to-br from-gold to-gold hover:from-gold hover:to-gold rounded flex items-center justify-center transition-all duration-200"
+              className="flex-shrink-0 w-52 bg-gold rounded flex items-center justify-center transition-all duration-200"
               style={{ minHeight: '380px' }}
             >
               <div className="text-center p-6">
-                <ChevronRight className="h-12 w-12 text-gold mx-auto mb-3" />
-                <p className="text-base font-semibold text-gold mb-1">See all offers</p>
-                <p className="text-xs text-gold">View more products</p>
+                <ChevronRight className="h-12 w-12 text-white mx-auto mb-3" />
+                <p className="text-base font-semibold text-white mb-1">See all offers</p>
+                <p className="text-xs text-white">View more products</p>
               </div>
             </Link>
           </div>

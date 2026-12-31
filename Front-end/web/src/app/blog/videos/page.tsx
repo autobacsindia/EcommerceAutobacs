@@ -80,7 +80,7 @@ function VideosContent() {
             <Video className="h-8 w-8 opacity-80" />
             <h1 className="text-4xl font-bold">Videos</h1>
           </div>
-          <p className="text-white/85 text-lg">Tutorials, promotions and behind-the-scenes content</p>
+          <p className="text-[#fff] text-lg">Tutorials, promotions and behind-the-scenes content</p>
         </div>
       </div>
 

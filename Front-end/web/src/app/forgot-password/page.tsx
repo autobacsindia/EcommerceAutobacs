@@ -57,7 +57,7 @@ export default function ForgotPasswordPage() {
               <Mail className="h-5 w-5 text-green-700 shrink-0 mt-0.5" />
               <div>
                 <h3 className="text-sm font-display font-bold text-green-700 uppercase tracking-wide">Check Your Email</h3>
-                <p className="mt-2 text-sm text-green-700/80 font-display">
+                <p className="mt-2 text-sm text-green-700 font-display">
                   If an account exists for {email}, we have sent a password reset link to it.
                   Please check your inbox and spam folder.
                 </p>

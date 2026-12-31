@@ -133,7 +133,7 @@ export default function NotifyMeButton({
     <button
       onClick={subscribe}
       disabled={loading}
-      className={`flex items-center justify-center gap-3 border border-gold py-4 font-display text-[15px] font-semibold text-gold transition-colors hover:bg-gold hover:text-obsidian disabled:cursor-not-allowed disabled:opacity-40 ${className} rounded-full`}
+      className={`flex items-center justify-center gap-3 border border-gold py-4 font-display text-[15px] font-semibold text-gold transition-colors hover:bg-gold hover:text-white disabled:cursor-not-allowed disabled:opacity-40 ${className} rounded-full`}
     >
       {loading ? <BellRing className="h-4 w-4 animate-pulse" /> : <Bell className="h-4 w-4" />}
       {loading ? 'One moment…' : 'Notify me when available'}

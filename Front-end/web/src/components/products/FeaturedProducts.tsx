@@ -214,19 +214,19 @@ export default function FeaturedProducts({
                   >
                     <Heart className={`h-4 w-4 transition-colors duration-200 ${
                       isInWishlist(product._id)
-                        ? 'text-red-500 fill-current'
+                        ? 'text-red-600 fill-current'
                         : 'text-ink/70'
                     }`} />
                   </button>
 
                   {/* Badges */}
                   {product.stock === 'out' && (
-                    <div className="absolute top-2 left-2 bg-red-500 text-white px-2 py-1 rounded text-xs font-semibold">
+                    <div className="absolute top-2 left-2 bg-red-600 text-white px-2 py-1 rounded text-xs font-semibold">
                       Out of Stock
                     </div>
                   )}
                   {product.stock !== 'out' && product.originalPrice && product.originalPrice > product.price && (
-                    <div className="absolute top-2 left-2 bg-red-500 text-white px-2 py-1 rounded text-xs font-bold">
+                    <div className="absolute top-2 left-2 bg-red-600 text-white px-2 py-1 rounded text-xs font-bold">
                       Sale
                     </div>
                   )}
@@ -249,7 +249,7 @@ export default function FeaturedProducts({
                             className={`h-3 w-3 ${
                               i < Math.floor(product.averageRating)
                                 ? 'text-gold fill-current'
-                                : 'text-ink-muted/50'
+                                : 'text-ink-muted'
                             }`}
                           />
                         ))}

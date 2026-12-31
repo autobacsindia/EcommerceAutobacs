@@ -78,7 +78,7 @@ function ReviewEditor({ review, onDone, onCancel }: { review: UserReview; onDone
       </label>
       {tooShort && <p className="text-xs text-ink-muted">Write at least {COMMENT_MIN} characters.</p>}
       <p className="text-xs text-ink-muted">After you save, your review is checked again before it shows on the product page.</p>
-      {save.isError && <p role="alert" className="text-sm text-red-500">{errorText(save.error)}</p>}
+      {save.isError && <p role="alert" className="text-sm text-red-600">{errorText(save.error)}</p>}
       <div className="flex gap-2">
         <button type="submit" disabled={tooShort || save.isPending}
           className="bg-gold text-white px-4 py-2 rounded-lg text-sm font-display font-bold disabled:opacity-50">
@@ -125,7 +125,7 @@ export default function MyReviewsCard() {
               </div>
               {editing !== r.id && (
                 <button type="button" onClick={() => { setEditing(r.id); setSavedId(null); }}
-                  className="shrink-0 inline-flex items-center gap-1 text-xs font-display text-gold hover:text-gold/80">
+                  className="shrink-0 inline-flex items-center gap-1 text-xs font-display text-gold hover:text-gold">
                   <Pencil className="h-3 w-3" /> Edit
                 </button>
               )}

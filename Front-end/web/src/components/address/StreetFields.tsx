@@ -46,7 +46,7 @@ export default function StreetFields({ value, onChange, inputClassName, labelCla
           <div key={field} className="text-sm sm:col-span-2">
             <label htmlFor={id} className={labelClassName}>
               {required
-                ? <>{text.label} <span className="text-red-500">*</span></>
+                ? <>{text.label} <span className="text-red-600">*</span></>
                 : <>{text.label}{landmarkOptional && <span className="font-normal text-gray-400"> (optional)</span>}</>}
             </label>
             <input

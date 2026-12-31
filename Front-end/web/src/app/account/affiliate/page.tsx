@@ -189,7 +189,7 @@ export default function AffiliateDashboardPage() {
         </p>
         <Link
           href="/support"
-          className="inline-block mt-8 font-display text-sm text-gold hover:text-gold/80"
+          className="inline-block mt-8 font-display text-sm text-gold hover:text-gold"
         >
           Contact support
         </Link>

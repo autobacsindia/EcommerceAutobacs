@@ -12,10 +12,18 @@
 /* Theme tokens + base, on any wrapper that uses the store look: the home page
    (.sh), the footer (.sf) and the site-wide header on every other page. */
 .sh-theme {
-  --g: #0a5c33;          /* brand green */
-  --g-700: #084a29;
-  --g-600: #0b6b3c;
-  --g-100: #e7f3ec;
+  /* The brand colour has two jobs and a token for each. Never swap them:
+       --g, --g-600, --g-700   SURFACES: buttons, bands, badges. White sits on them.
+       --g-ink                 INK: text, icons, outlines on a card or tint.
+     One value cannot do both on a dark page (a green dark enough to carry white is
+     invisible as text), and a festival that recolours --g must recolour --g-ink for
+     BOTH themes. storeContrast.test.ts holds every pair to WCAG AA. */
+  --g: #0a5c33;
+  --g-600: #0b6b3c;      /* surface: hover, gradient end */
+  --g-700: #084a29;      /* surface: pressed, deep */
+  --g-ink: #0a5c33;
+  --g-line: #7d9c8b;     /* outline of a brand chip */
+  --g-100: #e7f3ec;      /* tints */
   --g-50: #f2f8f4;
   --ink: #0f1111;
   --ink-2: #333838;
@@ -38,21 +46,15 @@
 /* Dark twin of the block above.
    The brand green, red and star gold are NOT changed: the green is the logo,
    and red/amber are learnt status colours that mean the same in either theme.
-   Only the surfaces and the ink invert. The green lightens one step so it
-   still clears contrast against a dark surface — the same hue, not a new one. */
+   Only the surfaces and the ink invert. As a surface the green barely moves;
+   as ink it lightens — the same hue, not a new one. */
 [data-theme='dark'] .sh-theme {
-  /*
-    A MIDDLE green, not a light one.
-
-    `--g` is both a surface (buttons, the department bar, the Go button — all
-    carrying white text) and, elsewhere, a text colour on dark. Lightening it to
-    #2f9c66 helped the text case and broke the surface case: white on it
-    measured 3.46:1, worse than the 5.9:1 it has in the light theme. This value
-    holds white at ~5.4:1 while still reading as green against a dark card.
-  */
+  /* Surfaces carry white (≥4.5:1), ink reads on cards and tints (≥4.5:1). */
   --g: #0d6b3e;
-  --g-700: #228a57;
-  --g-600: #37b074;
+  --g-600: #107a47;
+  --g-700: #128550;
+  --g-ink: #4cc282;
+  --g-line: #4a7a61;
   --g-100: #142b20;
   --g-50: #11201a;
   --ink: #f2f5f4;
@@ -90,7 +92,7 @@
 .sh-theme .sh-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: 999px; padding: 11px 20px; font-size: 14px; font-weight: 600; border: 1px solid transparent; cursor: pointer; transition: background 0.2s, border-color 0.2s, transform 0.2s; }
 .sh-theme .sh-btn-primary { background: var(--g); color: #fff; }
 .sh-theme .sh-btn-primary:hover:not(:disabled) { background: var(--g-600); }
-.sh-theme .sh-btn-primary:disabled { background: #b8c4bd; cursor: not-allowed; }
+.sh-theme .sh-btn-primary:disabled { background: var(--off-bg); color: var(--off-ink); border-color: var(--field-line); cursor: not-allowed; }
 .sh-theme .sh-btn-lg { padding: 14px 28px; font-size: 15px; }
 .sh-theme .sh-btn-outline { background: var(--card); color: var(--ink); border-color: var(--line); }
 .sh-theme .sh-btn-wa { background: #25d366; color: #0b1a10; }
@@ -98,14 +100,17 @@
    excluded: a field counts as :focus-visible even on a mouse click, so this rule
    drew a 3px gold box inside the header search every time it was clicked. Fields
    show focus with their own green border/ring (.sh-search:focus-within etc.). */
-.sh-theme :focus-visible:not(input, textarea, select) { outline: 2px solid #12753f; outline-offset: 2px; }
+.sh-theme :focus-visible:not(input, textarea, select) { outline: 2px solid var(--g-ink); outline-offset: 2px; }
 .sh-theme :is(input, textarea, select):focus-visible { outline: none; }
+/* The header, the green bands and the festive hero are dark in both themes: the ring there is always the light green. */
+:is(.sh-top, .sh-bar, .sf-top, .sf-band, .sp-help, .sh-vcard-head) :focus-visible:not(input, textarea, select), .sf-top:focus-visible { outline: 2px solid #6fdc9c; outline-offset: 2px; }
 .sh-theme .sh-chip { display: inline-flex; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-size: 13px; color: var(--ink-2); transition: border-color 0.2s, color 0.2s; }
-.sh-theme .sh-chip:hover { border-color: var(--g); color: var(--g); }
+.sh-theme .sh-chip:hover { border-color: var(--g-ink); color: var(--g-ink); }
 .sh-theme .sh-field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 600; color: var(--muted); }
-.sh-theme .sh-field select { width: 100%; padding: 11px 12px; border-radius: 8px; border: 1px solid #c9cfcd; background: #fff; font-size: 14px; color: var(--ink); font-family: inherit; }
-.sh-theme .sh-field select:focus { outline: none; border-color: var(--g); box-shadow: 0 0 0 3px rgba(10, 92, 51, 0.15); }
-.sh-theme .sh-field select:disabled { background: #f4f6f5; color: #9aa09e; }
+/* Our own arrow: Safari ignores padding on its built-in one and squashed the box to 22px. */
+.sh-theme .sh-field select { appearance: none; -webkit-appearance: none; width: 100%; min-height: 43px; padding: 11px 28px 11px 12px; border-radius: 8px; border: 1px solid var(--field-line); background: linear-gradient(45deg, transparent 50%, currentColor 50%) right 16px center / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, currentColor 50%) right 11px center / 5px 5px no-repeat, var(--card); font-size: 14px; color: var(--ink); font-family: inherit; }
+.sh-theme .sh-field select:focus { outline: none; border-color: var(--g-ink); box-shadow: 0 0 0 3px rgba(10, 92, 51, 0.15); }
+.sh-theme .sh-field select:disabled { background-color: var(--off-bg); color: var(--off-ink); opacity: 1; }
 
 /* ── HEADER (dark, for the white logo) ─────────────────────────────────── */
 .sh-header { position: sticky; top: 0; z-index: 40; }
@@ -140,9 +145,9 @@
 /* Search: white pill, leading icon, green "Go" */
 .sh-search { flex: 1; display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 5px 0 18px; border-radius: 999px; background: #fff; min-width: 0; transition: box-shadow 0.2s; }
 .sh-search:focus-within { box-shadow: 0 0 0 3px rgba(92, 214, 140, 0.55); }
-.sh-search-ico { color: var(--g); flex-shrink: 0; }
+.sh-search-ico { color: var(--g-ink); flex-shrink: 0; }
 .sh-search input { flex: 1; min-width: 0; height: 100%; border: none; outline: none; padding: 0; font-size: 16px; font-family: inherit; color: var(--ink); background: transparent; }
-.sh-search input::placeholder { color: #8a8f8d; }
+.sh-search input::placeholder { color: var(--muted); }
 .sh-search input::-webkit-search-cancel-button { cursor: pointer; }
 .sh-go { flex-shrink: 0; height: 40px; padding: 0 22px; border: none; border-radius: 999px; background: var(--g); color: #fff; font-size: 15px; font-weight: 700; font-family: inherit; cursor: pointer; transition: background 0.2s; }
 .sh-go:hover { background: var(--g-600); }
@@ -154,13 +159,13 @@
 .sh-sugg-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 16px; background: none; border: none; cursor: pointer; text-align: left; font-family: inherit; color: var(--ink); }
 .sh-sugg-row:hover, .sh-sugg-row.is-active { background: var(--g-50); }
 .sh-sugg-thumb { width: 40px; height: 40px; border-radius: 8px; object-fit: contain; background: #f6f7f7; flex-shrink: 0; }
-.sh-sugg-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: var(--g-100); color: var(--g); flex-shrink: 0; font-size: 16px; }
-.sh-sugg-ico .sh-search-ico { color: var(--g); }
+.sh-sugg-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: var(--g-100); color: var(--g-ink); flex-shrink: 0; font-size: 16px; }
+.sh-sugg-ico .sh-search-ico { color: var(--g-ink); }
 .sh-sugg-text { display: flex; flex-direction: column; min-width: 0; }
 .sh-sugg-name { font-size: 15px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-sugg-meta { font-size: 12px; color: var(--muted); }
 .sh-sugg-all { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 10px; }
-.sh-sugg-all .sh-sugg-name { font-weight: 600; color: var(--g); }
+.sh-sugg-all .sh-sugg-name { font-weight: 600; color: var(--g-ink); }
 .sh-sugg-empty { padding: 12px 16px; font-size: 14px; color: var(--muted); }
 
 /* Cart: bright green circle with a count badge */
@@ -196,7 +201,7 @@
 .sh-drawer-title { padding: 16px 20px 6px; font-size: 16px; font-weight: 700; color: var(--ink); border-top: 1px solid var(--line); }
 .sh-drawer-title:first-child { border-top: none; }
 .sh-drawer-body > a { padding: 11px 20px; font-size: 15px; color: var(--ink-2); }
-.sh-drawer-body > a:hover { background: var(--g-50); color: var(--g); }
+.sh-drawer-body > a:hover { background: var(--g-50); color: var(--g-ink); }
 .sh-drawer-contact { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 18px 20px 0; }
 
 /* ── MAIN ──────────────────────────────────────────────────────────────── */
@@ -221,7 +226,8 @@
 .sh-theme .sh-btn-coupon:hover { transform: translateY(-1px); }
 .sh-theme .sh-btn-coupon:focus-visible { outline: 3px solid #2a1a02; outline-offset: 3px; }
 .sh-slide-green .sh-btn-primary { background: #fff; color: var(--g); }
-.sh-slide-green .sh-btn-primary:hover { background: #e9f5ee; }
+/* As specific as the button's own hover, which otherwise wins: green words on green. */
+.sh-theme .sh-slide-green .sh-btn-primary:hover:not(:disabled) { background: #e9f5ee; color: var(--g); }
 .sh-slide-art { display: flex; align-items: center; justify-content: center; gap: 14px; height: 100%; }
 /* A link now, not a div: each photo opens its own product. `display:block`
    stops the anchor collapsing to its inline text box, and the lift on hover
@@ -229,16 +235,18 @@
 .sh-slide-pic { display: block; flex: 0 1 200px; aspect-ratio: 1; border-radius: 16px; background: #fff; overflow: hidden; box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.45); transition: transform 0.25s, box-shadow 0.25s; }
 .sh-slide-pic:hover { transform: translateY(-4px); box-shadow: 0 24px 48px -18px rgba(0, 0, 0, 0.55); }
 .sh-slide-art-3 .sh-slide-pic:nth-child(2):hover { transform: translateY(-22px) scale(1.06); }
-.sh-slide-pic:focus-visible { outline: 3px solid var(--g); outline-offset: 3px; }
+.sh-slide-pic:focus-visible { outline: 3px solid var(--g-ink); outline-offset: 3px; }
 .sh-slide-art-3 .sh-slide-pic:nth-child(2) { transform: translateY(-18px) scale(1.06); }
 .sh-slide-img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.sh-hero-arrow { position: absolute; top: 0; bottom: 110px; width: 64px; border: none; background: none; color: rgba(0, 0, 0, 0.5); font-size: 54px; cursor: pointer; z-index: 3; }
-.sh-hero-arrow:hover { color: #000; }
+.sh-hero-arrow { position: absolute; top: 0; bottom: 110px; width: 64px; border: none; color: #fff; font-size: 40px; cursor: pointer; z-index: 3;
+  /* White on its own dark disc: slides are green, mint and sand, and no single arrow colour reads on all three. */
+  background: radial-gradient(circle 23px at 50% 50%, rgba(15, 17, 17, 0.72) 97%, transparent); }
+.sh-hero-arrow:hover { background: radial-gradient(circle 23px at 50% 50%, #0f1111 97%, transparent); }
 .sh-hero-prev { left: 0; }
 .sh-hero-next { right: 0; }
 .sh-hero-dots { position: absolute; left: 0; right: 0; bottom: 124px; display: flex; justify-content: center; gap: 8px; z-index: 3; }
 .sh-hero-dots button { width: 9px; height: 9px; padding: 0; border-radius: 999px; border: none; background: rgba(0, 0, 0, 0.25); cursor: pointer; transition: width 0.3s, background 0.3s; }
-.sh-hero-dots button.is-on { width: 26px; background: var(--g); }
+.sh-hero-dots button.is-on { width: 26px; background: var(--g-ink); }
 /* Fade the banner into the page, Amazon-style, under the overlapping cards. */
 .sh-hero::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 130px; background: linear-gradient(to bottom, rgba(238, 241, 240, 0), var(--bg)); pointer-events: none; z-index: 2; }
 
@@ -260,7 +268,7 @@
 .sh-quad-img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.4s; }
 .sh-quad-tile:hover .sh-quad-img { transform: scale(1.05); }
 .sh-quad-label { font-size: 13px; color: var(--ink-2); line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.sh-quad-tile:hover .sh-quad-label { color: var(--g); }
+.sh-quad-tile:hover .sh-quad-label { color: var(--g-ink); }
 /* The car finder is the fastest route to a part that fits, so it is the loudest card. */
 .sh-vcard { padding: 0; overflow: hidden; border: 2px solid var(--g); box-shadow: 0 8px 24px rgba(10, 92, 51, 0.18); }
 .sh-vcard-head { display: flex; align-items: center; gap: 12px; padding: 16px 18px; background: linear-gradient(135deg, var(--g) 0%, var(--g-600) 100%); color: #fff; }
@@ -269,12 +277,11 @@
 .sh-theme .sh-vcard-head .st-sub { color: rgba(255, 255, 255, 0.88); }
 .sh-vcard-body { display: flex; flex-direction: column; gap: 10px; padding: 14px 18px 18px; background: var(--g-50); flex: 1; }
 .sh-theme .sh-vcard .sh-field { color: var(--ink-2); }
-.sh-theme .sh-vcard .sh-field select { border-color: #9fbfae; }
 .sh-theme .sh-vcard-go { padding-top: 12px; padding-bottom: 12px; font-size: 15px; box-shadow: 0 4px 12px rgba(10, 92, 51, 0.25); }
 /* Before a make is picked it is still clearly THE action — faded green, not grey. */
-.sh-theme .sh-vcard-go:disabled { background: var(--g); opacity: 0.5; box-shadow: none; }
+.sh-theme .sh-vcard-go:disabled { box-shadow: none; }
 .sh-vchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-.sh-theme .sh-vcard .sh-chip { border-color: #b9d4c4; color: var(--g); background: var(--card); }
+.sh-theme .sh-vcard .sh-chip { border-color: var(--g-line); color: var(--g-ink); background: var(--card); }
 .sh-theme .sh-vcard .sh-chip:hover { background: var(--g); border-color: var(--g); color: #fff; }
 
 /* Product shelves */
@@ -313,7 +320,7 @@
 /* Trust strip */
 .sh-trust { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; padding: 18px 22px; }
 .sh-trust-item { display: flex; align-items: center; gap: 12px; }
-.sh-trust-icon { flex: 0 0 44px; height: 44px; border-radius: 50%; background: var(--g-100); color: var(--g); display: flex; align-items: center; justify-content: center; }
+.sh-trust-icon { flex: 0 0 44px; height: 44px; border-radius: 50%; background: var(--g-100); color: var(--g-ink); display: flex; align-items: center; justify-content: center; }
 .sh-trust-title { display: block; font-size: 15px; font-weight: 700; }
 .sh-trust-text { display: block; font-size: 13px; color: var(--muted); }
 
@@ -322,7 +329,7 @@
 .sh-brands::-webkit-scrollbar { display: none; }
 .sh-brand-arrow { top: calc(50% - 42px); }
 .sh-brand { scroll-snap-align: start; aspect-ratio: 3 / 2; border: 1px solid var(--line); border-radius: 10px; display: flex; align-items: center; justify-content: center; padding: 12px; background: #fff; transition: border-color 0.2s, box-shadow 0.2s; }
-.sh-brand:hover { border-color: var(--g); box-shadow: 0 4px 14px rgba(10, 92, 51, 0.12); }
+.sh-brand:hover { border-color: var(--g-ink); box-shadow: 0 4px 14px rgba(10, 92, 51, 0.12); }
 .sh-brand-img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .sh-brand-name { font-family: var(--font-montserrat), sans-serif; font-size: 15px; font-weight: 700; color: #0f1111; text-align: center; line-height: 1.2; }
 
@@ -335,7 +342,7 @@
    translucent, and on its own it let the page show through. */
 .sh-theme .sh-rv { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 20px; align-items: center; background: linear-gradient(var(--g-50), var(--g-50)), var(--card); border: 1px solid var(--g-100); padding: 16px; }
 .sh-rv-sum { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding-right: 20px; border-right: 1px solid var(--line); }
-.sh-theme .sh-rv-h2 { font-family: var(--font-montserrat), sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--g-600); margin: 0; }
+.sh-theme .sh-rv-h2 { font-family: var(--font-montserrat), sans-serif; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--g-ink); margin: 0; }
 .sh-rv-score { display: flex; align-items: center; gap: 10px; }
 .sh-rv-avg { font-family: var(--font-montserrat), sans-serif; font-size: 40px; font-weight: 800; line-height: 1; color: var(--ink); }
 .sh-rv-score-side { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
@@ -348,7 +355,7 @@
 .sh-rv-arrow { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; transition: background 0.2s, opacity 0.2s; }
 .sh-rv-arrow:hover:not(:disabled) { background: var(--g-100); }
 .sh-rv-arrow:disabled { opacity: 0.35; cursor: default; }
-.sh-rv-arrow:focus-visible, .sh-review-more:focus-visible, .sh-rv-cta:focus-visible { outline: 2px solid var(--g-600); outline-offset: 2px; }
+.sh-rv-arrow:focus-visible, .sh-review-more:focus-visible, .sh-rv-cta:focus-visible { outline: 2px solid var(--g-ink); outline-offset: 2px; }
 
 /* A scroll-snap track: swipeable on touch without any of that being code. */
 .sh-reviews { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding: 2px; min-width: 0; }
@@ -365,7 +372,7 @@
 .sh-review-sub { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
 .sh-review-date { font-size: 12px; color: var(--muted); }
 /* A tick, not a pill: says the same thing in a quarter of the room. */
-.sh-review-verified { font-size: 11.5px; font-weight: 600; color: var(--g-600); overflow: hidden; text-overflow: ellipsis; }
+.sh-review-verified { font-size: 11.5px; font-weight: 600; color: var(--g-ink); overflow: hidden; text-overflow: ellipsis; }
 .sh-review-verified::before { content: '✓ '; }
 .sh-review-date + .sh-review-verified::before { content: '· ✓ '; color: var(--muted); }
 /* Three lines, then "Read more". The clamp is what keeps every slide the same size. */
@@ -386,7 +393,8 @@
 .sf-band { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--g); color: #fff; }
 .sf-band a { display: flex; flex-direction: row; align-items: center; gap: 14px; padding: 20px 24px; border-right: 1px solid rgba(255, 255, 255, 0.14); }
 .sf-band a:last-child { border-right: none; }
-.sf-band a:hover { background: var(--g-700); }
+.sf-band a:not(.sf-band-cta):hover { background: var(--g-700); }
+[data-theme='dark'] .sf-band a:not(.sf-band-cta):hover { background: rgba(0, 0, 0, 0.18); }
 .sf-band strong { font-size: 15px; }
 .sf-band-txt > span { font-size: 13px; opacity: 0.85; overflow-wrap: anywhere; }
 .sf-main { max-width: 1500px; margin: 0 auto; display: grid; grid-template-columns: 1.4fr repeat(4, minmax(0, 1fr)); gap: 36px; padding: 40px 28px 28px; }
@@ -394,7 +402,7 @@
 .sf-logo { height: 34px; width: auto; display: block; }
 .sf-brand p { line-height: 1.6; color: var(--muted); max-width: 320px; }
 .sf-social { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.sf-social a { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--g-100); color: var(--g); transition: background 0.2s, color 0.2s, transform 0.2s; }
+.sf-social a { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--g-100); color: var(--g-ink); transition: background 0.2s, color 0.2s, transform 0.2s; }
 .sf-social a:hover { background: var(--g); color: #fff; transform: translateY(-2px); }
 .sf-band-ico { flex-shrink: 0; opacity: 0.9; }
 .sf-band-txt { display: flex; flex-direction: column; min-width: 0; }
@@ -411,7 +419,7 @@
 .sf-col h3 { font-size: 15px; font-weight: 700; color: var(--ink); margin-bottom: 12px; }
 .sf-col ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 9px; }
 .sf-col a { color: var(--muted); }
-.sf-col a:hover { color: var(--g); text-decoration: underline; }
+.sf-col a:hover { color: var(--g-ink); text-decoration: underline; }
 .sf-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 18px 120px 26px 28px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); max-width: 1500px; margin: 0 auto; }
 
 /* ── STORE PAGES (every customer page beyond the home) ─────────────────────
@@ -423,7 +431,7 @@
 .sp-head-in { max-width: 1500px; margin: 0 auto; padding: 16px 20px 22px; }
 .sp-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-bottom: 10px; }
 .sp-crumbs a { color: var(--link); }
-.sp-crumbs a:hover { color: var(--g); text-decoration: underline; }
+.sp-crumbs a:hover { color: var(--g-ink); text-decoration: underline; }
 /* Touch screens: every footer link and breadcrumb gets a full 44px tap row (WCAG
    2.5.5 / Apple HIG). Footer rows grow to real height — 18px links 9px apart were
    easy to mis-tap; crumbs only widen their hit area (padding cancelled by margin),
@@ -454,7 +462,7 @@
 .sp-tile-body { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; }
 .sp-tile-name { font-size: 15px; font-weight: 600; color: var(--ink); line-height: 1.3; }
 .sp-tile-sub { font-size: 12px; color: var(--muted); }
-.sp-tile-go { flex-shrink: 0; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--g-100); color: var(--g); transition: background 0.2s, color 0.2s; }
+.sp-tile-go { flex-shrink: 0; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--g-100); color: var(--g-ink); transition: background 0.2s, color 0.2s; }
 .sp-tile:hover .sp-tile-go { background: var(--g); color: #fff; }
 
 /* Vehicle photo placeholder */
@@ -466,9 +474,9 @@
 .sp-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
 .sp-chips::-webkit-scrollbar { display: none; }
 .sp-chip { flex-shrink: 0; display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font-size: 14px; font-weight: 500; color: var(--ink-2); cursor: pointer; transition: border-color 0.2s, color 0.2s, background 0.2s; font-family: inherit; }
-.sp-chip:hover { border-color: var(--g); color: var(--g); }
+.sp-chip:not([aria-pressed='true'], [aria-current='page'], .is-on):hover { border-color: var(--g-ink); color: var(--g-ink); }
 .sp-chip[aria-pressed='true'], .sp-chip[aria-current='page'], .sp-chip.is-on { background: var(--g); border-color: var(--g); color: #fff; }
-.sp-chip-n { font-size: 12px; opacity: 0.75; }
+.sp-chip-n { font-size: 12px; opacity: 0.85; }
 
 /* Empty / error states */
 .sp-empty { text-align: center; padding: 56px 20px; }
@@ -482,7 +490,7 @@
 .sp-help-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .sh-theme .sp-help .sh-btn-outline { background: #fff; color: var(--g); border-color: #fff; }
 .sh-theme .sp-help .sh-btn-ghost { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.6); }
-.sh-theme .sp-help .sh-btn-ghost:hover { background: rgba(255, 255, 255, 0.12); }
+.sh-theme .sp-help .sh-btn-ghost:hover { background: rgba(0, 0, 0, 0.18); border-color: #fff; }
 
 @media (max-width: 768px) {
   .sp-wrap { padding: 0 12px; }
@@ -514,6 +522,20 @@
   .sh-vehicle-big { max-width: 120px; font-size: 14px; }
   .sh-trust { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sf-band { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Upright tablets: logo, car button and account text took the whole row and squeezed the
+   search box to nothing (0px of typing room at 820px). They give way, search does not. */
+@media (min-width: 769px) and (max-width: 1023px) {
+  .sh-top { gap: 12px; padding: 0 14px; }
+  .sh-logo-img { height: 34px; }
+  .sh-account .sh-big { display: none; }
+  .sh-top .sh-vehicle-big { max-width: 104px; }
+  .sh-search { padding-left: 14px; }
+}
+/* Narrower still: the car button is its icon and arrow, the words kept for screen readers. */
+@media (min-width: 769px) and (max-width: 900px) {
+  .sh-top .sh-vehicle-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .sh-top .sh-vehicle-btn { position: relative; gap: 8px; padding-right: 10px; }
 }
 @media (max-width: 768px) {
   .sh-only-desktop { display: none !important; }
@@ -635,27 +657,12 @@
 }
 
 /* Carousel arrows are near-black on a pale slide; invert them. */
-[data-theme='dark'] .sh-hero-arrow { color: rgba(255, 255, 255, 0.55); }
-[data-theme='dark'] .sh-hero-arrow:hover { color: #fff; }
 [data-theme='dark'] .sh-hero-dots button { background: rgba(255, 255, 255, 0.3); }
 
 /* Product photography is shot on white. Keeping the tile white in dark mode is
    what every large retailer does — a cut-out on a dark tile loses its edges. */
 [data-theme='dark'] .sh-slide-pic { background: #f4f6f5; }
 
-/* Form controls: `background: #fff` is a literal, so under the dark theme the
-   field stayed white while `--ink` inverted to near-white — text on its own
-   colour. These follow the surface token instead. */
-[data-theme='dark'] .sh-theme .sh-field select {
-  background: var(--card);
-  border-color: var(--line);
-  color: var(--ink);
-}
-[data-theme='dark'] .sh-theme .sh-field select:disabled {
-  background: #101914;
-  color: #7d8b85;
-}
-[data-theme='dark'] .sh-theme .sh-vcard .sh-field select { border-color: #2f5a44; }
 /* The header search pill — the same literal-`#fff` bug as the select above, and
    the one people actually type into: the pill stayed white while `--ink`
    inverted to near-white, so the text you typed was white on white. It is a
@@ -663,10 +670,7 @@
    pill's edge visible against the darker header WITHOUT changing its height (a
    real border would, inside a fixed 50px box). The placeholder rule below
    already assumed a dark pill — it was written for a fix that never landed.
-
-   The magnifier took `--g`, which in dark is a mid-green made to carry WHITE
-   text as a surface (#0d6b3e); as ink on the dark pill it nearly vanished. On
-   dark it takes `--g-600`, the lightened twin the theme keeps for exactly this. */
+ */
 [data-theme='dark'] .sh-search {
   background: var(--card);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -674,29 +678,11 @@
 [data-theme='dark'] .sh-search:focus-within {
   box-shadow: inset 0 0 0 1px var(--line), 0 0 0 3px rgba(92, 214, 140, 0.55);
 }
-[data-theme='dark'] .sh-search-ico { color: var(--g-600); }
-[data-theme='dark'] .sh-search input::placeholder { color: var(--muted); }
 
 /* The cart badge: `color` followed --ink (which inverts to near-white) while
    its background stayed a literal white — white on white. It is a count on a
    white pill, so it takes the dark ink explicitly in both themes. */
 [data-theme='dark'] .sh-cart-count { color: #0f1212; }
-
-/* The "Back to top" band carries white text. In light it sits on --g-600
-   (#0b6b3c, 6.5:1); the dark twin lightens --g-600 to #37b074 for use as TEXT,
-   which drops white on it to 2.75:1. The band takes the mid green instead. */
-[data-theme='dark'] .sf-top { background: var(--g); }
-[data-theme='dark'] .sf-top:hover { background: var(--g-700); }
-
-/* The vehicle-picker chips print the brand green as TEXT on a card. The dark
-   --g is a surface green (it has to hold white), so as text on --card it is
-   1.9:1. These chips take the lighter step, which is the text one. */
-[data-theme='dark'] .sh-theme .sh-vcard .sh-chip { color: var(--g-600); border-color: #2f5a44; }
-
-/* The "shop this" chevron sits on the soft green chip. In dark, --g is the
-   SURFACE green (dark enough to hold white), so green-on-green measured
-   2.28:1; the lighter step is the one meant to be read as text. */
-[data-theme='dark'] .sp-tile-go { color: var(--g-600); }
 
 /* The vehicle photo placeholder keeps its light mint gradient in both themes —
    it stands in for a photograph, and photos are not inverted. Its two labels
@@ -859,17 +845,17 @@ html[data-festival] .sh-quad-media { outline: 2px solid var(--fx-accent, #f5a524
    transform/opacity (composited) and is declared only under no-preference, so
    reduced motion gets a still, complete page. Phones get the lighter set. */
 .sh-bar a.sh-bar-fx[data-fx-style='neon'] { background: linear-gradient(90deg, #ff2d46, #c8102e); color: #fff; box-shadow: 0 0 14px rgba(255, 45, 70, 0.55); }
-.sh-bar a.sh-bar-fx[data-fx-style='neon']:hover { background: linear-gradient(90deg, #ff4d63, #e0102f); }
+.sh-bar a.sh-bar-fx[data-fx-style='neon']:hover { background: linear-gradient(90deg, #d8203a, #c8102e); }
 html[data-festival-style='neon'] .sh-quad-media { outline-color: #ff2d46; }
 /* The site header in the poster colours: the brand-green accents turn deal red and
    the department bar goes night-black with a neon edge. The attribute is in the
    server HTML (from the same live check as the hero), so there is no green flash. */
-.sh[data-fx-style='neon'], .sh-header[data-fx-style='neon'] { --g: #c8102e; --g-600: #e0102f; --g-700: #8e0019; --g-100: rgba(200, 16, 46, 0.14); --g-50: rgba(200, 16, 46, 0.07); }
+.sh[data-fx-style='neon'], .sh-header[data-fx-style='neon'] { --g: #c8102e; --g-600: #e0102f; --g-700: #8e0019; --g-ink: #c8102e; --g-line: rgba(200, 16, 46, 0.6); --g-100: rgba(200, 16, 46, 0.14); --g-50: rgba(200, 16, 46, 0.07); }
+[data-theme='dark'] :is(.sh, .sh-header)[data-fx-style='neon'] { --g-ink: #ff8f9a; --g-line: #a35560; }
 .sh-header[data-fx-style='neon'] .sh-vehicle-btn { border-color: rgba(255, 45, 70, 0.55); background: rgba(200, 16, 46, 0.22); }
 .sh-header[data-fx-style='neon'] .sh-vehicle-ico { background: #c8102e; }
 .sh-header[data-fx-style='neon'] .sh-vehicle-chev { color: #ffc9d0; }
 .sh[data-fx-style='neon'] .sh-vcard { box-shadow: 0 8px 24px rgba(200, 16, 46, 0.22); }
-.sh[data-fx-style='neon'] .sh-vcard .sh-chip { border-color: rgba(200, 16, 46, 0.35); }
 .sh-header[data-fx-style='neon'] .sh-bar { background: linear-gradient(90deg, #0b0b0d, #22060c 50%, #0b0b0d); box-shadow: inset 0 -2px 0 #ff2d46, 0 4px 14px -6px rgba(255, 45, 70, 0.7); }
 
 .bfh { position: relative; overflow: hidden; color: #fff; isolation: isolate;
@@ -992,7 +978,7 @@ html[data-festival-style='neon'] .sh-quad-media { outline-color: #ff2d46; }
 .bfh-card-status { display: block; font-size: 11.5px; line-height: 16px; font-weight: 600; color: #6b7280; }
 .bfh-card-cta { position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; height: 44px; margin-top: 8px; padding: 0 8px;
   border: 0; border-radius: 11px; cursor: pointer; color: #fff; text-align: left; text-decoration: none;
-  background: linear-gradient(180deg, #22c55e, #15803d); box-shadow: 0 6px 16px rgba(22, 163, 74, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  background: linear-gradient(180deg, #17843f, #116a33); box-shadow: 0 6px 16px rgba(22, 163, 74, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.3);
   font-size: 12.5px; font-weight: 800; line-height: 1.1; letter-spacing: 0.04em; text-transform: uppercase; transition: filter 0.2s, transform 0.2s; }
 .bfh-card-cta:hover { filter: brightness(1.07); }
 .bfh-card-cta:active { transform: translateY(1px); }
@@ -1032,7 +1018,7 @@ html[data-festival-style='neon'] .sh-quad-media { outline-color: #ff2d46; }
 .bfo-card-gold { background: radial-gradient(ellipse 60% 90% at 100% 0%, rgba(255, 210, 63, 0.18), transparent 60%), #0d0d10; border: 1px solid rgba(255, 210, 63, 0.55); }
 .bfo-card-gold .bfo-big { color: #ffd23f; }
 .bfo-card-dark { background: linear-gradient(120deg, #0d0d10, #1c0a0e); border: 1px solid rgba(255, 45, 70, 0.55); box-shadow: inset 0 0 22px rgba(255, 45, 70, 0.12); }
-.bfo-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; opacity: 0.88; }
+.bfo-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
 .bfo-big { font-family: var(--font-montserrat), sans-serif; font-size: 25px; font-weight: 800; line-height: 1.1; text-transform: uppercase; transform: skewX(-6deg); transform-origin: 0 50%; }
 .bfo-text { font-size: 13px; opacity: 0.92; }
 .bfo-card-red::after { content: ''; position: absolute; top: 0; bottom: 0; left: -40%; width: 30%; transform: skewX(-20deg); background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent); opacity: 0; pointer-events: none; }
@@ -1222,9 +1208,10 @@ html[data-festival-style='neon'] .sh-quad-media { outline-color: #ff2d46; }
    [data-fx-style='christmas'] (server-rendered), so switching the theme off leaves
    nothing behind. */
 .sh-bar a.sh-bar-fx[data-fx-style='christmas'] { background: linear-gradient(90deg, #e0253f, #b3121f); color: #fff; box-shadow: 0 0 0 1px rgba(244, 199, 82, 0.55), 0 0 14px rgba(224, 37, 63, 0.45); }
-.sh-bar a.sh-bar-fx[data-fx-style='christmas']:hover { background: linear-gradient(90deg, #ef3a53, #c8102e); }
+.sh-bar a.sh-bar-fx[data-fx-style='christmas']:hover { background: linear-gradient(90deg, #d42a44, #c8102e); }
 html[data-festival-style='christmas'] .sh-quad-media { outline-color: #b3121f; }
-.sh[data-fx-style='christmas'], .sh-header[data-fx-style='christmas'] { --g: #b3121f; --g-600: #c8102e; --g-700: #7d0b16; --g-100: rgba(179, 18, 31, 0.13); --g-50: rgba(179, 18, 31, 0.06); }
+.sh[data-fx-style='christmas'], .sh-header[data-fx-style='christmas'] { --g: #b3121f; --g-600: #c8102e; --g-700: #7d0b16; --g-ink: #b3121f; --g-line: rgba(179, 18, 31, 0.6); --g-100: rgba(179, 18, 31, 0.13); --g-50: rgba(179, 18, 31, 0.06); }
+[data-theme='dark'] :is(.sh, .sh-header)[data-fx-style='christmas'] { --g-ink: #ff8f9a; --g-line: #a35560; }
 .sh-header[data-fx-style='christmas'] .sh-vehicle-btn { border-color: rgba(244, 199, 82, 0.5); background: rgba(179, 18, 31, 0.3); }
 .sh-header[data-fx-style='christmas'] .sh-vehicle-ico { background: #b3121f; }
 .sh-header[data-fx-style='christmas'] .sh-vehicle-chev { color: #ffe3a3; }
@@ -1277,7 +1264,7 @@ html[data-festival-style='christmas'] .sh-quad-media { outline-color: #b3121f; }
 .xmh-ribbon:focus-visible { outline: 3px solid #f4c752; outline-offset: 3px; }
 .bfh[data-fx-style='christmas'] .bfh-sub { color: #e4ecf3; }
 .bfh[data-fx-style='christmas'] .bfh-stats div { border-left-color: #f4c752; }
-.bfh[data-fx-style='christmas'] .bfh-stats dt { color: #c7d3de; }
+.bfh[data-fx-style='christmas'] .bfh-stats dt { color: #eef3f8; }
 .bfh[data-fx-style='christmas'] .bfh-btn-red { background: linear-gradient(90deg, #e0253f, #b3121f); box-shadow: inset 0 0 0 1.5px rgba(244, 199, 82, 0.75), 0 10px 30px rgba(224, 37, 63, 0.4); }
 .bfh[data-fx-style='christmas'] .bfh-btn-ghost { border-color: rgba(255, 255, 255, 0.75); }
 .bfh[data-fx-style='christmas'] .bfh-btn:focus-visible { outline-color: #f4c752; }
@@ -1369,15 +1356,16 @@ html[data-festival-style='christmas'] .sh-quad-media { outline-color: #b3121f; }
     radial-gradient(ellipse 30% 120% at 50% 0%, rgba(179, 18, 31, 0.25), transparent 70%),
     var(--hdr); }
 .xmc-corner { position: absolute; top: 0; z-index: 6; width: 96px; height: 78px; pointer-events: none; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.45)); }
+.sh-header[data-fx-style='christmas'] .sh-cart { z-index: 7; } /* the item count stays in front of the pine */
 .xmc-corner-l { left: 0; }
 /* Never a negative right offset: the header is page-wide and does not clip, so
    anything past the right edge widens the page (6px sideways scroll on desktop). */
 .xmc-corner-r { right: 0; }
-@media (min-width: 1200px) {
+@media (min-width: 1360px) {
   /* Room for the boughs, so they never sit over the logo or the cart. */
   .sh-header[data-fx-style='christmas'] .sh-top { padding-left: 74px; padding-right: 74px; }
 }
-@media (max-width: 1199px) { .xmc-corner { width: 58px; height: 47px; } }
+@media (max-width: 1359px) { .xmc-corner { width: 58px; height: 47px; } }
 @media (max-width: 768px) { .xmc-corner { display: none; } }
 .sh-logo { position: relative; }
 .xmc-logo-hat { position: absolute; right: -4px; top: -6px; width: 34px; height: 25px; transform: rotate(16deg); pointer-events: none; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.4)); }
@@ -1498,6 +1486,8 @@ html[data-festival-style='christmas'] .sh-quad-media { outline-color: #b3121f; }
    off, none of this matches. Colour, garland and snow only: nothing here changes
    a size, hides text or moves a control, and contrast stays at the light/dark
    theme's own levels. */
+/* Christmas red as ink; the fill stays #b3121f in both themes. */
+html[data-festival-style='christmas'][data-theme='dark'] { --xmc-ink: #ff8f9a; }
 html[data-festival-style='christmas'] {
   --xmc-flakes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg stroke='%23b3121f' stroke-opacity='.07' stroke-width='1.4' stroke-linecap='round'%3E%3Cpath d='M30 18v24M18 30h24M21.5 21.5l17 17M38.5 21.5l-17 17'/%3E%3Cpath d='M90 76v20M80 86h20M83 79l14 14M97 79 83 93' stroke='%230e4a28'/%3E%3C/g%3E%3C/svg%3E");
 }
@@ -1513,7 +1503,7 @@ html[data-festival-style='christmas'] [data-fx-card] > :first-child { border-rad
 html[data-festival-style='christmas'] [data-fx-card]:hover { border-color: rgba(201, 149, 32, 0.8); box-shadow: 0 10px 26px rgba(179, 18, 31, 0.14); }
 /* Badges: the red saving badge wears a snowflake; brand-green fills turn pine with a gold edge. */
 html[data-festival-style='christmas'] [data-testid='card-save-badge']::before { content: '❄ '; }
-html[data-festival-style='christmas'] .sh-theme .bg-gold:not(.text-gold) { background-image: linear-gradient(135deg, #0e5a2c, #0a4a23); box-shadow: inset 0 0 0 1px rgba(244, 199, 82, 0.7); }
+html[data-festival-style='christmas'] .sh-theme .bg-gold:not(.text-gold, :disabled) { background-image: linear-gradient(135deg, #0e5a2c, #0a4a23); box-shadow: inset 0 0 0 1px rgba(244, 199, 82, 0.7); }
 html[data-festival-style='christmas'] .st-badge { background: linear-gradient(135deg, #e0253f, #b3121f); }
 
 /* Footer: red "Back to top" under a garland, pine-green help band, snowy brand area. */
@@ -1526,9 +1516,10 @@ html[data-festival-style='christmas'] .sf-top::before { content: ''; position: a
     radial-gradient(ellipse 12px 6px at 50% 100%, #1f6b3a 0 98%, transparent) 0 0 / 18px 10px repeat-x,
     radial-gradient(ellipse 10px 5px at 50% 100%, #2a8a4c 0 98%, transparent) 9px 2px / 18px 9px repeat-x; }
 html[data-festival-style='christmas'] .sf-band { background: linear-gradient(90deg, #072a17, #0e4a28 50%, #072a17); border-top: 2px solid rgba(244, 199, 82, 0.6); }
-html[data-festival-style='christmas'] .sf-band a:hover { background: rgba(255, 255, 255, 0.07); }
+/* Not the white "specialist" tile: its dark words need the white behind them. */
+html[data-festival-style='christmas'] .sf-band a:not(.sf-band-cta):hover { background: rgba(255, 255, 255, 0.07); }
 html[data-festival-style='christmas'] .sf-main { background-image: var(--xmc-flakes); background-size: 120px 120px; }
-html[data-festival-style='christmas'] .sf-social a { background: rgba(179, 18, 31, 0.1); color: #b3121f; }
+html[data-festival-style='christmas'] .sf-social a { background: rgba(179, 18, 31, 0.1); color: var(--xmc-ink, #b3121f); }
 html[data-festival-style='christmas'] .sf-social a:hover { background: #b3121f; color: #fff; }
 
 /* Empty states (listing/search/brand .sp-empty, cart and wishlist [data-fx-empty]):
@@ -1541,7 +1532,7 @@ html[data-festival-style='christmas'] :is(.sp-empty, [data-fx-empty])::before { 
    components/store/StorePageHeader.tsx): a snowy pine-and-red band with a garland
    along its foot, white type. Literal colours, so it reads the same in both site
    themes (white on #0b2e1c is ~13:1). */
-html[data-festival-style='christmas'] .sp-head { position: relative; border-bottom: 0; color: #fff;
+html[data-festival-style='christmas'] .sp-head { --field-line: #a3b8ad; position: relative; border-bottom: 0; color: #fff;
   background:
     radial-gradient(rgba(255, 255, 255, 0.55) 0.9px, transparent 1.3px) 0 0 / 34px 28px,
     radial-gradient(ellipse 40% 140% at 100% 0%, rgba(179, 18, 31, 0.55), transparent 70%),
@@ -1562,7 +1553,7 @@ html[data-festival-style='christmas'] .sp-head .sp-crumbs a { color: #ffe3a3; }
 html[data-festival-style='christmas'] .sp-head .sp-crumb [aria-current] { color: #fff; }
 /* Chips and the help band. */
 html[data-festival-style='christmas'] :is(.sp-chip[aria-pressed='true'], .sp-chip[aria-current='page'], .sp-chip.is-on) { background: linear-gradient(90deg, #e0253f, #b3121f); border-color: #b3121f; box-shadow: inset 0 0 0 1px rgba(244, 199, 82, 0.6); }
-html[data-festival-style='christmas'] .sp-chip:hover { border-color: #b3121f; color: #b3121f; }
+html[data-festival-style='christmas'] .sp-chip:not([aria-pressed='true'], [aria-current='page'], .is-on):hover { border-color: var(--xmc-ink, #b3121f); color: var(--xmc-ink, #b3121f); }
 html[data-festival-style='christmas'] .sp-help { background: linear-gradient(120deg, #7d0b16, #b3121f 60%, #0e4a28); box-shadow: inset 0 0 0 1px rgba(244, 199, 82, 0.5); }
 html[data-festival-style='christmas'] :is(.sp-tile, .sp-card) { border-color: rgba(201, 149, 32, 0.35); }
 /* Product page: the gallery + buy box card gets the hero cards' snow cap and gold edge,
@@ -1570,7 +1561,7 @@ html[data-festival-style='christmas'] :is(.sp-tile, .sp-card) { border-color: rg
 html[data-festival-style='christmas'] [data-testid='pdp-main-grid'] { position: relative; box-shadow: 0 0 0 1px rgba(201, 149, 32, 0.55), 0 18px 40px -20px rgba(179, 18, 31, 0.35); }
 html[data-festival-style='christmas'] [data-testid='pdp-main-grid']::before { content: ''; position: absolute; left: 14px; right: 14px; top: -6px; height: 12px; z-index: 3; pointer-events: none;
   background: radial-gradient(ellipse 16px 8px at 50% 100%, #fff 0 95%, transparent) 0 0 / 26px 12px repeat-x; filter: drop-shadow(0 1px 1px rgba(15, 40, 60, 0.25)); }
-html[data-festival-style='christmas'] .sp > div > .sp-crumbs a { color: #b3121f; }
+html[data-festival-style='christmas'] .sp > div > .sp-crumbs a { color: var(--xmc-ink, #b3121f); }
 /* ChristmasPageBand (cart, checkout, account, orders, wishlist). */
 .xmc-band { position: relative; display: flex; align-items: center; justify-content: center; min-height: 46px; margin-bottom: 22px; padding: 10px 120px; border-radius: 12px; overflow: hidden; color: #fff;
   background:
@@ -1676,7 +1667,7 @@ html[data-festival-style='christmas'] .st-row-head .st-h2::before { left: 0; wid
 /* "See all": a quiet pill with an arrow, brand colour on hover. */
 .st-row-head .st-link { display: inline-flex; align-items: center; gap: 4px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink-2); font-size: 13px; transition: color 0.2s, border-color 0.2s, background 0.2s; }
 .st-row-head .st-link::after { content: '\203A'; font-size: 17px; line-height: 1; margin-top: -2px; transition: transform 0.2s; }
-.st-row-head .st-link:hover { text-decoration: none; color: var(--g); border-color: var(--g); background: var(--g-50); }
+.st-row-head .st-link:hover { text-decoration: none; color: var(--g-ink); border-color: var(--g-ink); background: var(--g-50); }
 .st-row-head .st-link:hover::after { transform: translateX(2px); }
 
 /* Product tiles: a hairline frame, and on hover the photo lifts with a soft shadow. */

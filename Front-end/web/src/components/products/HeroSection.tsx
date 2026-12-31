@@ -72,7 +72,7 @@ export default function HeroSection({ product }: HeroSectionProps) {
 
             {/* Price */}
             <div className="flex items-baseline gap-4 flex-wrap">
-              <span className="text-4xl lg:text-5xl font-bold text-orange-500">
+              <span className="text-4xl lg:text-5xl font-bold text-orange-700">
                 ₹{product.price.toLocaleString('en-IN')}
               </span>
               {showSale && (

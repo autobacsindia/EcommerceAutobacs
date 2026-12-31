@@ -178,7 +178,7 @@ export default function AffiliateTermsPage() {
         the last four digits of your account are shown. We use this information solely to
         pay you and to meet our tax obligations, and we do not share it with anyone other
         than our bank, our payment providers and the tax authorities. Our{' '}
-        <Link href="/privacy" className="text-gold hover:text-gold/80 underline">Privacy Policy</Link> applies. If your
+        <Link href="/privacy" className="text-gold hover:text-gold underline">Privacy Policy</Link> applies. If your
         application is declined, we delete your PAN and bank details.
       </p>
 
@@ -219,18 +219,18 @@ export default function AffiliateTermsPage() {
       <h2 className={h2}>11. Governing law</h2>
       <p className={p}>
         These terms are governed by the laws of India. The dispute-resolution provisions in
-        our <Link href="/terms" className="text-gold hover:text-gold/80 underline">Terms and Conditions</Link> apply to
+        our <Link href="/terms" className="text-gold hover:text-gold underline">Terms and Conditions</Link> apply to
         disputes under this agreement.
       </p>
 
       <h2 className={h2}>12. Contact</h2>
       <p className={p}>
         Questions about the programme:{' '}
-        <a href="mailto:info@autobacsindia.com" className="text-gold hover:text-gold/80 underline">info@autobacsindia.com</a>
+        <a href="mailto:info@autobacsindia.com" className="text-gold hover:text-gold underline">info@autobacsindia.com</a>
       </p>
 
       <div className="mt-12 pt-6 border-t border-hairline">
-        <Link href="/affiliates" className="text-gold hover:text-gold/80 underline">← Back to the affiliate programme</Link>
+        <Link href="/affiliates" className="text-gold hover:text-gold underline">← Back to the affiliate programme</Link>
       </div>
     </div>
     </main>

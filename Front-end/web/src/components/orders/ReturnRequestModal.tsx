@@ -182,7 +182,7 @@ export default function ReturnRequestModal({ orderId, orderNumber, items, exclud
         <div className="p-6 max-w-md">
           <div className="flex justify-center mb-4">
             <div className="w-16 h-16 bg-red-500/10 rounded-full flex items-center justify-center">
-              <AlertCircle className="h-10 w-10 text-red-500" />
+              <AlertCircle className="h-10 w-10 text-red-600" />
             </div>
           </div>
           <h3 className="text-xl font-bold text-center mb-2">Return window closed</h3>
@@ -208,7 +208,7 @@ export default function ReturnRequestModal({ orderId, orderNumber, items, exclud
         <div className="p-6 max-w-md">
           <div className="flex justify-center mb-4">
             <div className="w-16 h-16 bg-red-500/10 rounded-full flex items-center justify-center">
-              <AlertCircle className="h-10 w-10 text-red-500" />
+              <AlertCircle className="h-10 w-10 text-red-600" />
             </div>
           </div>
           <h3 className="text-xl font-bold text-center mb-2">This one needs a human</h3>
@@ -372,7 +372,7 @@ export default function ReturnRequestModal({ orderId, orderNumber, items, exclud
         <div className="p-6">
           <div className="flex justify-center mb-4">
             <div className="w-16 h-16 bg-green-500/10 rounded-full flex items-center justify-center">
-              <CheckCircle className="h-10 w-10 text-green-500" />
+              <CheckCircle className="h-10 w-10 text-green-700" />
             </div>
           </div>
           <h3 className="text-2xl font-bold text-center mb-2">Request submitted</h3>
@@ -526,7 +526,7 @@ export default function ReturnRequestModal({ orderId, orderNumber, items, exclud
               </label>
             )}
             <div>
-              <label htmlFor="description" className="block text-sm font-medium text-ink/80 mb-2">Describe the problem <span className="text-red-500">*</span></label>
+              <label htmlFor="description" className="block text-sm font-medium text-ink/80 mb-2">Describe the problem <span className="text-red-600">*</span></label>
               <textarea id="description" value={description} onChange={(e) => setDescription(e.target.value)} rows={4} maxLength={2000}
                 placeholder="Tell us exactly what's wrong…" className="w-full px-4 py-3 border border-hairline rounded-lg bg-obsidian-deep focus:outline-none focus:ring-2 focus:ring-gold resize-none" />
               <p className="text-xs text-ink-muted mt-1 text-right">{description.length}/2000</p>
@@ -701,12 +701,12 @@ function UploadRow({
       <div className="flex items-center gap-3">
         <div className="text-gold">{icon}</div>
         <div className="flex-1">
-          <p className="font-medium text-ink text-sm">{label}{required && <span className="text-red-500"> *</span>}</p>
+          <p className="font-medium text-ink text-sm">{label}{required && <span className="text-red-600"> *</span>}</p>
           <p className="text-xs text-ink-muted">{uploaded ? uploaded.fileName : hint}</p>
         </div>
         {uploaded ? (
           <div className="flex items-center gap-2">
-            <CheckCircle className="h-5 w-5 text-green-500" />
+            <CheckCircle className="h-5 w-5 text-green-700" />
             <button onClick={onRemove} className="text-ink-muted hover:text-red-600"><X className="h-4 w-4" /></button>
           </div>
         ) : busy !== null ? (
