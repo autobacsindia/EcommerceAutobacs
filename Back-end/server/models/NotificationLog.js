@@ -83,6 +83,8 @@ const notificationLogSchema = new mongoose.Schema({
       'refund_started',
       // A fresh payment link from the checkout-rescue queue (services/checkoutRescueService.js)
       'checkout_rescue',
+      // "We missed your call" to a salesperson's customer (services/calls/callBackText.js)
+      'missed_call_reply',
       // Progress milestones (services/orderProgressService.js)
       'order_preparing',
       'order_packed',
