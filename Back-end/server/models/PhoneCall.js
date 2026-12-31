@@ -86,6 +86,14 @@ const PhoneCallSchema = new mongoose.Schema(
       owner: personSnapshot,
       ownerName: { type: String, default: '', maxlength: 100 },
       doneAt: { type: Date, default: null },
+      // Calls back that nobody picked up, as the salesperson reported them (they call from
+      // their own phone, so no phone company tells us). The newest MAX_TRIES.
+      tries: {
+        type: [new mongoose.Schema({
+          by: personSnapshot, byName: { type: String, default: '', maxlength: 100 }, at: { type: Date, required: true },
+        }, { _id: false })],
+        default: undefined,
+      },
       // Call back by: CALLBACK_DUE_MIN office minutes after the miss. Past it, the GTM
       // head is told once (`escalatedAt`).
       dueAt: { type: Date, default: null },

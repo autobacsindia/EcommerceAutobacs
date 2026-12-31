@@ -35,6 +35,10 @@ const MAX_PAGE = 50;
 const STAFF_CACHE_MS = 60 * 1000;
 /** Office minutes to call a missed customer back before the GTM head hears of it. */
 export const CALLBACK_DUE_MIN = 15;
+/** "No answer": try again after this many office minutes. */
+export const RETRY_DUE_MIN = 60;
+const SAME_TRY_MS = 60_000;
+const MAX_TRIES = 20;
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const nameOf = (u) => String(u?.name || '').slice(0, 100);
@@ -233,6 +237,9 @@ export function rowOf(row, user, now = new Date()) {
       dueAt: cb.needed ? cb.dueAt || null : null,
       late: !!cb.needed && !!cb.dueAt && new Date(cb.dueAt).getTime() < now.getTime(),
       attempts: cb.attempts || 1,
+      noAnswer: cb.tries?.length
+        ? { count: cb.tries.length, at: cb.tries[cb.tries.length - 1].at, byName: cb.tries[cb.tries.length - 1].byName || '' }
+        : null,
       doneAt: cb.doneAt || null,
       doneByName: cb.doneByName || '',
       how: cb.how || null,
@@ -312,15 +319,27 @@ export async function callsSummary(user, { now = new Date() } = {}) {
   return { toCallBack, missedToday, answeredToday, seesAll: all };
 }
 
-/** "Called back": closes a missed call. Clicking twice (or two people) is harmless. */
-export async function markCalledBack(user, id, { now = new Date() } = {}) {
+/**
+ * What came of calling a missed customer back from one's own phone.
+ *   'answered' (default)  they spoke: closes it
+ *   'no_answer'           stays open, due again in RETRY_DUE_MIN office minutes
+ * Clicking twice (or two people) is harmless.
+ */
+export async function markCalledBack(user, id, { result = 'answered', now = new Date() } = {}) {
   assertView(user);
   const row = await phoneCalls.findById(id);
   if (!row) throw fail('Call not found', 404);
   if (row.callback?.needed && !mayCallBack(user, row)) {
     throw fail('This call is for someone else to call back. Ask the GTM head to move it.', 403);
   }
-  await phoneCalls.markCalledBack(row._id, { by: user._id, byName: nameOf(user), at: now });
+  if (!['answered', 'no_answer'].includes(result)) throw fail('Choose answered or no answer', 400);
+  const who = { by: user._id, byName: nameOf(user), at: now };
+  if (result === 'answered') await phoneCalls.markCalledBack(row._id, who);
+  else {
+    await phoneCalls.noteNoAnswer(row._id, {
+      ...who, dueAt: addOfficeMinutes(now, RETRY_DUE_MIN), quietMs: SAME_TRY_MS, keep: MAX_TRIES,
+    });
+  }
   return rowOf(await phoneCalls.findById(row._id), user, now);
 }
 

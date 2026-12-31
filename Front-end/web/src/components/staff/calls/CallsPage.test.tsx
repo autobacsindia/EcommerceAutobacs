@@ -54,8 +54,11 @@ it('opens on "To call back" with the badges, and Called back tells the server', 
   expect(screen.getByText('To call back — Nevin')).toBeInTheDocument();
   expect(screen.getByText('Missed today').previousSibling).toHaveTextContent('2');
   expect(screen.getByRole('link', { name: /Call \+919876543210/ })).toHaveAttribute('href', 'tel:+919876543210');
-  fireEvent.click(screen.getByRole('button', { name: /Called back/ }));
-  await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/calls/exotel%3Asid1/called-back', {}));
+  fireEvent.click(screen.getByRole('button', { name: 'Called back, we spoke' }));
+  await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/calls/exotel%3Asid1/called-back', { result: 'answered' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Called, no answer' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: 'Called, no answer' }));
+  await waitFor(() => expect(post).toHaveBeenLastCalledWith('/staff/calls/exotel%3Asid1/called-back', { result: 'no_answer' }));
   // A salesperson has no "everyone" filter.
   expect(screen.queryByLabelText('Salesperson')).not.toBeInTheDocument();
 });

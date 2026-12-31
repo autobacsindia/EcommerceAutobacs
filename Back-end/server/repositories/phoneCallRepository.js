@@ -211,6 +211,24 @@ class PhoneCallRepository {
     return res.modifiedCount === 1;
   }
 
+  /**
+   * "I called, no answer": noted, and due again later. A second click by the same person
+   * inside `quietMs` is the same try. Returns true if this click was counted.
+   */
+  async noteNoAnswer(id, { by, byName, at, dueAt, quietMs, keep }) {
+    const res = await PhoneCall.updateOne(
+      {
+        _id: id, 'callback.needed': true,
+        'callback.tries': { $not: { $elemMatch: { by, at: { $gt: new Date(at.getTime() - quietMs) } } } },
+      },
+      {
+        $push: { 'callback.tries': { $each: [{ by, byName, at }], $slice: -keep } },
+        $set: { 'callback.dueAt': dueAt, 'callback.escalatedAt': null },
+      },
+    );
+    return res.modifiedCount === 1;
+  }
+
   /** The salesperson who answered this caller last, before `before`. */
   async lastAnsweredBefore(callerPhone, before) {
     if (!callerPhone) return null;
