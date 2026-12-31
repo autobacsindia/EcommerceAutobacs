@@ -13,6 +13,9 @@ const staffHandoverRepository = {
   // Open and not personal. `assignee` covers a task the backfill missed (see peopleOf).
   openTasks: (user, limit) => StaffTask.find({ bucket: 'open', personal: { $ne: true }, $or: [{ 'assignees.user': user }, { assignee: user }] })
     .select('number title rev assignee assigneeName assignees').sort({ _id: 1 }).limit(limit).lean(),
+  /** The same for several people at once, ids only: the hourly check (services/staffLeaverTasks.js). */
+  openTaskIds: async (users, limit) => (await StaffTask.find({ bucket: 'open', personal: { $ne: true }, 'assignees.user': { $in: users } })
+    .select('assignees.user').sort({ _id: 1 }).limit(limit).lean()),
   openLeads: (repId, statuses, limit) => Lead.find({ assignedRep: repId, status: { $in: statuses } }).select('name email phone').sort({ _id: 1 }).limit(limit).lean(),
   openQuotations: (user, limit) => SalesQuotation.find({ salesUser: user, status: 'open' }).select('number customer.name').sort({ _id: 1 }).limit(limit).lean(),
   ownedLessons: (user, limit) => StaffLesson.find({ owner: user, archivedAt: null }).select('title').sort({ _id: 1 }).limit(limit).lean(),

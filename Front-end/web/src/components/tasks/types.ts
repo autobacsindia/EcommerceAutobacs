@@ -79,6 +79,8 @@ export type Task = {
   assignee: { id: string; name: string };
   /** Everyone doing it: one shared task, one status. */
   assignees: Person[];
+  /** Everyone on it has left: it waits for its team to finish it or take it over (leaverTask.tsx). */
+  orphaned?: boolean;
   /** People who see it and hear about it without doing it. */
   followers: Person[];
   /** The viewer follows it. */
@@ -237,7 +239,8 @@ export type TaskComment = {
 };
 export type CommentPage = { comments: TaskComment[]; nextBefore: string | null };
 
-export type Person = { id: string; name: string };
+/** `left`: no longer works here (sent for the people on an open task only). */
+export type Person = { id: string; name: string; left?: boolean };
 
 /** A manager's approval for a far due date. `auto`: set by a manager, so approved there and then. */
 export type DueApproval = {

@@ -9,6 +9,7 @@ import mongoose from 'mongoose';
 import User from '../models/User.js';
 import StaffTask from '../models/StaffTask.js';
 import StaffProject from '../models/StaffProject.js';
+import userRepository from './userRepository.js';
 
 const PERSON_FIELDS = 'name role staff.team staff.isHead staff.active';
 const TASK_FIELDS = 'number title dueOn dueTime assignee assigneeName team assignees teams project stageName rev';
@@ -45,7 +46,7 @@ const myDelaysRepository = {
   findPeople: (ids) => (ids.length ? User.find({ _id: { $in: ids } }).select(PERSON_FIELDS).lean() : Promise.resolve([])),
 
   /** Active team heads (a small set), oldest first so "the" head of a team is stable. */
-  findActiveHeads: () => User.find({ role: 'staff', 'staff.isHead': true, 'staff.active': true })
+  findActiveHeads: async () => User.find(await userRepository.withoutLeft({ role: 'staff', 'staff.isHead': true, 'staff.active': true }))
     .select(PERSON_FIELDS).sort({ _id: 1 }).limit(200).lean(),
 
   findPerson: (id) => User.findById(id).select(PERSON_FIELDS).lean(),

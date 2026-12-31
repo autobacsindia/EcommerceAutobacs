@@ -1139,6 +1139,39 @@ describe('shared tasks and followers (phase 4)', () => {
     expect(groups.map((g) => [g.label, g.tasks.map((t) => t.id)])).toEqual([['Arun', ['t1', 't2']], ['Bala', ['t1']]]);
   });
 
+  describe('everyone on it has left', () => {
+    const left = (can: Partial<Task['can']> = {}) => {
+      const t = task({ assignees: [{ id: 'u9', name: 'Kiran', left: true }], orphaned: true, overdue: true, dueOn: '2026-01-02' });
+      return { ...t, can: { ...t.can, edit: false, status: true, reassign: true, ...can } };
+    };
+
+    it('says so instead of waiting for them, and marks it done', async () => {
+      patch.mockResolvedValue({ task: task({ rev: 4 }) });
+      detail(left());
+      expect(await screen.findByText('Kiran has left.')).toBeInTheDocument();
+      expect(screen.queryByText(/Waiting for Kiran/)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Mark as done' }));
+      await waitFor(() => expect(patch).toHaveBeenCalledWith('/staff/tasks/t1', expect.objectContaining({ rev: 3, status: 'done' })));
+    });
+
+    it('gives it to someone, once, when the picker closes', async () => {
+      patch.mockResolvedValue({ task: task({ rev: 4 }) });
+      detail(left());
+      fireEvent.click(await screen.findByRole('button', { name: 'Give it to someone' }));
+      fireEvent.click(screen.getByRole('option', { name: /Bala/ }));
+      fireEvent.mouseDown(document.body);
+      await waitFor(() => expect(patch).toHaveBeenCalledWith('/staff/tasks/t1', { rev: 3, assigneeIds: ['u3'] }));
+      expect(patch).toHaveBeenCalledTimes(1);
+    });
+
+    it('someone who may not act sees who it waits for, and no buttons', async () => {
+      detail(left({ status: false, reassign: false }));
+      expect(await screen.findByText('Kiran has left.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Mark as done' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Give it to someone' })).toBeNull();
+    });
+  });
+
   it('taking everyone off is refused on the screen; nothing is sent', async () => {
     detail(task());
     fireEvent.click(await screen.findByRole('button', { name: 'Who does it' }));

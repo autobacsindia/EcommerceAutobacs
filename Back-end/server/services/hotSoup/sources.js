@@ -78,7 +78,7 @@ function source({ subject, alerts = 'ladder', read, field, steps }) {
     alerts,
     page: ({ after, limit, now, cfg }) => read(after, limit, new Date(now.getTime() - cfg.lookbackDays * DAY_MS)),
     cursor: (doc) => ({ value: field === '_id' ? doc._id : doc[field], id: doc._id }),
-    steps: (doc, cfg, now) => steps(doc, cfg, now).filter(Boolean),
+    steps: (doc, cfg, now, people) => steps(doc, cfg, now, people).filter(Boolean),
     refOf: (doc) => doc._id,
     rowRef: (row) => row.ref,
     rowFields: (step, doc) => ({
@@ -104,12 +104,16 @@ export const taskSource = source({
   alerts: 'external',
   read: (after, limit) => hotSoupRepository.tasks(after, limit),
   field: 'dueOn',
-  steps: (t, cfg) => {
+  steps: (t, cfg, now, staff) => {
     if (t.personal) return [];
     const deadline = new Date(ladderFor(t, { ...cfg, soonMin: 0, staleMin: 0 }).deadline);
     const people = (t.assignees?.length ? t.assignees.map((a) => a.user) : [t.assignee]).filter(Boolean);
     const team = t.team || t.teams?.[0] || null;
-    return [...new Set(people.map(idOf))].map((u) => soupStep(cfg, {
+    // Someone who has left holds nothing: the others on the task still have it. Only when
+    // all of them have left does it wait on the team, once, not once per leaver.
+    const ids = [...new Set(people.map(idOf))];
+    const here = staff?.byId ? ids.filter((u) => staff.byId.has(u)) : ids;
+    return (here.length ? here : ids.slice(0, 1)).map((u) => soupStep(cfg, {
       subject: 'task', stage: 'due', id: t._id, who: u, enteredAt: t.createdAt, dueAt: deadline, team,
       candidate: person(u), title: t.title, refLabel: `T-${t.number}`,
       hrefAdmin: `/admin/tasks?task=${idOf(t._id)}`, hrefTeam: `/team/tasks?task=${idOf(t._id)}`,

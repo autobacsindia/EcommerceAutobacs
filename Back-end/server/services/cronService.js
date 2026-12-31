@@ -127,6 +127,7 @@ class CronService {
     this.scheduleFollowUpSweep();
     this.scheduleHotSoup();
     this.scheduleTaskAlerts();
+    this.scheduleLeaverTasks();
     this.scheduleCustomerProgress();
     import('./hr/attendance/cronJobs.js').then((m) => m.scheduleHrAttendanceJobs(this)).catch((err) => console.error('[CronService] HR attendance jobs NOT scheduled:', err.message));
     import('./hr/leave/cronJobs.js').then((m) => m.scheduleHrLeaveJobs(this)).catch((err) => console.error('[CronService] HR leave grants NOT scheduled:', err.message));
@@ -641,6 +642,23 @@ class CronService {
       );
     }, { scheduled: true, timezone: 'Asia/Kolkata' });
     this.scheduledTasks.push({ name: 'hotSoupSummary', task: summary, schedule: '* * * * *', description: 'Hot soup: one end-of-day summary per person who holds anything (17:30 IST, office days)' });
+  }
+
+  /**
+   * Hourly in the working day: open tasks of people who have left go to whoever takes
+   * over (services/staffLeaverTasks.js). LEAVER_TASKS=off stops it.
+   */
+  scheduleLeaverTasks() {
+    const schedule = '12 9-19 * * 1-6';
+    const task = cron.schedule(schedule, () => {
+      if (process.env.LEAVER_TASKS === 'off') return undefined;
+      return this.withDistributedLock('cron:lock:leaverTasks', 10 * 60, () =>
+        import('./staffLeaverTasks.js').then((m) => m.releaseLeaverTasks())
+          .then((r) => { if (r.moved.length || r.failed) console.log(`[CronService] Leavers' tasks: ${r.moved.length} moved, ${r.failed} failed`); })
+          .catch((err) => console.error('[CronService] Leavers\' tasks failed:', err.message))
+      );
+    }, { scheduled: true, timezone: 'Asia/Kolkata' });
+    this.scheduledTasks.push({ name: 'leaverTasks', task, schedule, description: 'Open tasks of people who have left go to their replacement, team head or team' });
   }
 
   /**
