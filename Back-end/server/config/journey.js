@@ -43,6 +43,21 @@ export const CLOSE_BATCH = 500;
 export const STAGES = Object.freeze(['visit', 'product', 'cart', 'login', 'checkout', 'payment', 'order']);
 export const STAGE = Object.freeze(Object.fromEntries(STAGES.map((key, i) => [key, i])));
 
+/**
+ * What kind of visit it was. Each visit has exactly one: the furthest-reaching that fits,
+ * so the order matters (its index is stored). A person with several visits counts as the
+ * highest of them.
+ */
+export const VISIT_TYPES = Object.freeze([
+  'browsing', 'high_interest', 'repeated_search', 'cart_left', 'login_left', 'checkout_left', 'payment_left', 'converted',
+]);
+export const VISIT_TYPE = Object.freeze(Object.fromEntries(VISIT_TYPES.map((key, i) => [key, i])));
+/** "High interest": this many different products, or one product opened this often. */
+export const INTEREST_PRODUCTS = 3;
+/** "Repeated search": this many different searches, or this many that found nothing. */
+export const REPEAT_SEARCHES = 3;
+export const REPEAT_EMPTY_SEARCHES = 2;
+
 /** What a browser may send. Anything else is dropped. */
 export const EVENT_KINDS = Object.freeze([
   'page', 'product', 'search', 'cart_add', 'cart_remove', 'checkout',

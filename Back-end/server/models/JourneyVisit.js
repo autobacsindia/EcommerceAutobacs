@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { DEVICES, OUTCOMES, SOURCES, STAGES } from '../config/journey.js';
+import { DEVICES, OUTCOMES, SOURCES, STAGES, VISIT_TYPES } from '../config/journey.js';
 
 /**
  * One finished visit to the website (services/journey/foldVisit.js), kept 90 days.
@@ -28,11 +28,13 @@ const journeyVisitSchema = new mongoose.Schema({
   pages: { type: Number, default: 0 },
   pageList: { type: [String], default: [] },
   products: { type: [mongoose.Schema.Types.ObjectId], default: [] },
+  views: { type: Number, default: 0 },
   repeatViews: { type: Boolean, default: false },
   carted: { type: [mongoose.Schema.Types.ObjectId], default: [] },
   leftInCart: { type: [mongoose.Schema.Types.ObjectId], default: [] },
   searches: { type: [searchSchema], default: [] },
   stage: { type: Number, min: 0, max: STAGES.length - 1, required: true },
+  type: { type: Number, min: 0, max: VISIT_TYPES.length - 1, required: true },
   loginSeen: { type: Boolean, default: false },
   login: { type: String, enum: ['no', 'away', 'already', 'here'], default: 'no' },
   checkoutStep: { type: String, default: null },

@@ -9,9 +9,10 @@
  * from the browser.
  */
 import {
-  MAX_ERRORS, MAX_PRODUCTS, MAX_SEARCHES, STAGE, VISIT_KEEP_DAYS,
+  INTEREST_PRODUCTS, MAX_ERRORS, MAX_PRODUCTS, MAX_SEARCHES, STAGE, VISIT_KEEP_DAYS,
 } from '../../config/journey.js';
 import { istDay } from './istDay.js';
+import { visitType } from './visitType.js';
 
 const DAY_MS = 86_400_000;
 const push = (list, value, max) => { if (value && !list.includes(value) && list.length < max) list.push(value); };
@@ -92,7 +93,7 @@ export function foldVisit({ visit, events: raw, meta, order = null }) {
   const start = events[0].at;
   const end = events.at(-1).at;
   const visitor = meta.visitor || null;
-  return {
+  const doc = {
     _id: visit,
     day: istDay(start),
     start: new Date(start),
@@ -109,7 +110,8 @@ export function foldVisit({ visit, events: raw, meta, order = null }) {
     pages: pages.length,
     pageList: [...new Set(pages.map((e) => e.p))].slice(0, MAX_PRODUCTS),
     products: viewed,
-    repeatViews: Object.values(views).some((n) => n >= 3),
+    views: Object.values(views).reduce((sum, n) => sum + n, 0),
+    repeatViews: Object.values(views).some((n) => n >= INTEREST_PRODUCTS),
     carted,
     leftInCart: paid ? [] : [...cart].filter((id) => carted.includes(id)),
     searches,
@@ -124,4 +126,5 @@ export function foldVisit({ visit, events: raw, meta, order = null }) {
     problems,
     expireAt: new Date(start + VISIT_KEEP_DAYS * DAY_MS),
   };
+  return { ...doc, type: visitType(doc) };
 }

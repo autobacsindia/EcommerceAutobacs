@@ -41,7 +41,7 @@ const { forgetFlag, linkAccount } = await import('../services/journey/journeySer
 const { istDay, dayStart, isDay } = await import('../services/journey/istDay.js');
 const { default: JourneyVisit } = await import('../models/JourneyVisit.js');
 const { default: Order } = await import('../models/Order.js');
-const { MAX_NEW_VISITS_PER_10_MIN_PER_IP, STAGE } = await import('../config/journey.js');
+const { MAX_NEW_VISITS_PER_10_MIN_PER_IP, STAGE, VISIT_TYPES } = await import('../config/journey.js');
 
 const app = express();
 app.use('/visits', visitsRoutes);
@@ -258,6 +258,22 @@ describe('the furthest step reached', () => {
     ['checkout with a cart from another day', [{ k: 'checkout', s: 'address' }], { signedIn: '1' }, 'checkout'],
     ['payment window', [{ k: 'pay_open' }], { signedIn: '1' }, 'payment'],
   ])('%s', (_name, events, meta, stage) => expect(fold(events, meta).stage).toBe(STAGE[stage]));
+
+  test.each([
+    ['browsing', [{ k: 'page', p: '/' }], {}],
+    ['high_interest', [{ k: 'product', id: P1 }, { k: 'product', id: P1 }, { k: 'product', id: P1 }], {}],
+    ['repeated_search', [{ k: 'search', q: 'fog lamp', n: 0 }, { k: 'search', q: 'fog light', n: 0 }], {}],
+    ['browsing', [{ k: 'search', q: 'fog lamp', n: 0 }, { k: 'search', q: 'fog lamp', n: 0 }], {}],
+    ['cart_left', [{ k: 'cart_add', id: P1 }], { signedIn: '1' }],
+    ['login_left', [{ k: 'cart_add', id: P1 }, { k: 'page', p: '/login' }], {}],
+    ['cart_left', [{ k: 'cart_add', id: P1 }, { k: 'page', p: '/login' }, { k: 'login_away' }], {}],
+    ['checkout_left', [{ k: 'checkout', s: 'address' }], { signedIn: '1' }],
+    ['payment_left', [{ k: 'pay_open' }], { signedIn: '1' }],
+  ])('kind of visit: %s', (type, events, meta) => expect(VISIT_TYPES[fold(events, meta).type]).toBe(type));
+
+  test('paid is converted', () => {
+    expect(VISIT_TYPES[fold([{ k: 'pay_open' }], { signedIn: '1' }, { paid: true }).type]).toBe('converted');
+  });
 
   test('a wrong password is not a technical fault; a server fault is', () => {
     expect(fold([{ k: 'login_fail', r: 'wrong_details' }, { k: 'login_fail', r: 'server_500' }, { k: 'error', f: 'checkout', r: 'quote' }]).problems)
