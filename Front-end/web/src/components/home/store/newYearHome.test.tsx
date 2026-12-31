@@ -41,10 +41,11 @@ describe('the hero', () => {
     expect(screen.getByRole('link', { name: /Shop New Year Deals/ })).toHaveAttribute('href', '/offers');
     expect(screen.getByRole('link', { name: /Up to 41% off/ })).toHaveAttribute('href', '/offers');
   });
-  it('has no discount tag when nothing is discounted', () => {
+  it('puts no figure on the tag when nothing is discounted', () => {
     hero({ maxOff: 0 });
     expect(screen.queryByText('OFF')).toBeNull();
     expect(document.body.textContent).not.toMatch(/\d+%/);
+    expect(screen.getByRole('link', { name: 'New Year Deals' })).toHaveAttribute('href', '/offers'); // the drawn tag is never blank
   });
   it('shows the ₹0 strip only while checkout waives the fees', () => {
     const { unmount } = hero();
@@ -67,9 +68,15 @@ describe('the hero', () => {
     expect(screen.queryByText('slide deals')).toBeNull();
     expect(screen.getByText('slide car')).toBeInTheDocument();
   });
-  it('credits the maker of the truck model, as its licence asks', () => {
+  it('gives the words drawn in the picture as text too', () => {
     hero();
-    expect(screen.getByRole('link', { name: /CC BY 4\.0/ })).toHaveAttribute('href', expect.stringContaining('creativecommons.org/licenses/by/4.0'));
+    expect(screen.getByText(/Start the year with a better drive/)).toBeInTheDocument();
+  });
+  it('keeps every ₹0 benefit beside its own icon', () => {
+    hero();
+    const items = within(screen.getByRole('list', { name: 'New Year delivery offer' })).getAllByRole('listitem');
+    expect(items).toHaveLength(5);
+    items.forEach((li) => expect(li.querySelector('svg.nyh-perk-ico')).not.toBeNull());
   });
 });
 

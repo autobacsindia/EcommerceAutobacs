@@ -858,6 +858,7 @@ html[data-festival-style='christmas'] .st-h3::before { content: none; }
 /* ── New Year (festival style 'newyear') ── same switches and rules as the sets above. */
 .fx-ticker[data-fx-style='newyear'] { background: linear-gradient(180deg, #04331d, #032816); border-bottom: 0; box-shadow: none; }
 .fx-ticker[data-fx-style='newyear'] .fx-ticker-item { font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: #fff; }
+.fx-ticker[data-fx-style='newyear'] .fx-ticker-item:nth-child(4n) { color: #ffd76a; font-weight: 700; }
 /* A small gold firework between the words. */
 .fx-ticker[data-fx-style='newyear'] .fx-ticker-dot { width: 16px; height: 16px; margin: 0 8px; border-radius: 0; box-shadow: none; background: repeating-conic-gradient(from -5deg, #f0cd7a 0 10deg, transparent 10deg 30deg); -webkit-mask: radial-gradient(circle, #000 1.5px, transparent 2px 3px, #000 3.5px 7.5px, transparent 8px); mask: radial-gradient(circle, #000 1.5px, transparent 2px 3px, #000 3.5px 7.5px, transparent 8px); }
 .fx-countdown[data-fx-style='newyear'] { background: #084a29; color: #fff; font-size: 13px; }
