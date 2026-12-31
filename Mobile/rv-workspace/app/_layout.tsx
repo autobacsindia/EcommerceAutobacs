@@ -419,6 +419,11 @@ function Gate() {
       <Stack.Protected guard={signedIn && access.supplierCredit}>
         <Stack.Screen name="supplier-credit" options={{ title: 'Supplier credit' }} />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && access.supplierRatings}>
+        <Stack.Screen name="supplier-ratings/index" options={{ title: 'Supplier ratings' }} />
+        <Stack.Screen name="supplier-ratings/[id]" options={{ title: 'Supplier history' }} />
+        <Stack.Screen name="supplier-ratings/order/[id]" options={{ title: 'Supplier feedback' }} />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && access.profile}>
         <Stack.Screen name="profile" options={{ title: 'My profile' }} />
         <Stack.Screen name="password" options={{ title: 'Change password' }} />

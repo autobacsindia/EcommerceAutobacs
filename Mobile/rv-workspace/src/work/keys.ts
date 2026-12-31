@@ -21,6 +21,7 @@ export const RETURNS_KEY = ['returns'] as const;
 export const EXTRAS_KEY = ['extra-charges'] as const;
 export const PAY_LATER_KEY = ['pay-later'] as const;
 export const SUPPLIERS_KEY = ['suppliers'] as const;
+export const SUPPLIER_FEEDBACK_KEY = ['supplier-feedback'] as const;
 export const ENQUIRIES_KEY = ['supplier-enquiries'] as const;
 export const SITE_ERRORS_KEY = ['site-errors'] as const;
 export const GST_KEY = ['gst-invoices'] as const;

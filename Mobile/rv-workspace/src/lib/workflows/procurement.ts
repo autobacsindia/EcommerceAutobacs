@@ -15,6 +15,7 @@ const P = { href: '/team/procurement', label: 'Orders' };
 const PAY = { href: '/team/payments', label: 'Payments' };
 const RET = { href: '/team/returns', label: 'Returns' };
 const SUP = { href: '/team/suppliers', label: 'Suppliers' };
+const RATE = { href: '/team/supplier-ratings', label: 'Supplier ratings' };
 const PART = { href: '/team/partners', label: 'Supplier partners' };
 const DEL = { href: '/team/deliveries', label: 'Deliveries' };
 const ENQ = { href: '/team/supplier-enquiries', label: 'Supplier enquiries' };
@@ -164,6 +165,17 @@ export const PROCUREMENT_WORKFLOWS: Workflow[] = [
       { title: 'Add the supplier', icon: 'plus', link: SUP, do: ['Press **Add supplier**. Fill the name, contact, GST number and the city they ship from.'] },
       { title: 'Add how we pay them', icon: 'bank', link: SUP, do: ['Choose bank transfer or UPI and type the details. Call the supplier and read the number back to them.'], notes: [{ kind: 'rule', text: 'Without bank or UPI details they cannot be paid. After a change of bank details, payments show a warning for 30 days.' }] },
       { title: 'Stop using one', icon: 'pause', link: SUP, do: ['Press **Mark inactive**. Press **Reactivate** to bring them back.'], notes: [{ kind: 'rule', text: 'A supplier is never deleted.' }] },
+    ],
+  },
+  {
+    id: 'rate-a-supplier', title: 'Rate a supplier after an order', group: SUPPLIERS, icon: 'trophy', for: ALL, page: '/team/supplier-ratings',
+    summary: 'Judge suppliers on real orders, then buy from the better ones.',
+    keywords: 'supplier rating feedback quality damaged wrong product packaging late stars history',
+    steps: [
+      { title: 'Open the finished orders', icon: 'list', link: RATE, do: ['Open **Supplier ratings**. **Past orders** shows every finished order still waiting for feedback, old ones too.'] },
+      { title: 'Rate each supplier', icon: 'edit', link: RATE, do: ['Press **Open**. Give 1 to 5 stars for quality, accuracy, packaging, delivery time and service.', 'Tick what went wrong and write a comment.'], notes: [{ kind: 'tip', text: 'Do not know? Choose **Can’t say**. It does not lower the rating.' }, { kind: 'rule', text: 'One feedback for each supplier on each order. A low score needs a comment.' }] },
+      { title: 'Made a mistake?', icon: 'return', link: RATE, do: ['Press **Correct this** and say why. The earlier version stays in the history.'], notes: [{ kind: 'rule', text: 'Only the person who wrote it, or the Procurement head, can correct it.' }] },
+      { title: 'Choose a better supplier', icon: 'trophy', link: RATE, do: ['Open **Suppliers** to see the best and the lowest rated.', 'You also see the rating beside each name when you pick a supplier.'], notes: [{ kind: 'rule', text: 'A rating never blocks an order. Suppliers and customers never see it.' }] },
     ],
   },
   {

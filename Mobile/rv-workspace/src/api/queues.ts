@@ -15,6 +15,7 @@
  * Kept on RV web on purpose: making/editing an enquiry and typing in quotes. (Shipping with photos is
  * in api/desk.ts; refunds, return refunds and supplier payments in api/money.ts.)
  */
+import type { SupplierRating } from './supplierFeedback';
 import type { ListQuery } from '../lib/listFilters';
 import type { SalesTypeView, typeChangeBody } from '../lib/shipBeforePay';
 import type { Http } from './http';
@@ -219,6 +220,8 @@ export type SupplierRow = {
   bankChangedBy?: string;
   /** The server's own flags: procurement/admin edit; accounts may ask for the full number (logged). */
   can?: { edit?: boolean; revealAccount?: boolean };
+  /** How they did on past orders: sent to procurement and the admin only. */
+  rating?: SupplierRating;
 };
 export type SupplierStatus = 'active' | 'inactive' | 'all';
 
@@ -235,6 +238,7 @@ export function listRow(s: SupplierRow & { payment?: Record<string, unknown> | n
     payment: p ? { method: p.method as string, accountMasked: p.accountMasked as string, upiId: p.upiId as string, bankName: p.bankName as string } : null,
     bankChangedAt: s.bankChangedAt ?? null, bankChangedBy: s.bankChangedBy,
     can: { edit: s.can?.edit === true, revealAccount: s.can?.revealAccount === true },
+    ...(s.rating ? { rating: s.rating } : {}),
   };
 }
 export type SupplierPage = { suppliers: SupplierRow[]; nextAfter: string | null };
