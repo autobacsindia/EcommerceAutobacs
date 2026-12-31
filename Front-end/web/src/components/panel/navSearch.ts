@@ -64,6 +64,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
   'past-sales': 'offline old import history',
   payments: 'expenses claims pay supplier fuel reimbursement bill money',
   suppliers: 'vendors credit dues',
+  'supplier-ratings': 'supplier feedback quality performance stars review past orders',
   partners: 'supplier partner app sign ups',
   'supplier-partners': 'partner app sign ups',
   'supplier-enquiries': 'quotes prices procurement whatsapp',

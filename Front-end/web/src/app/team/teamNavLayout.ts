@@ -68,7 +68,7 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
   procurement: [
     HEAD_ACTION,
     { title: 'Orders', hrefs: ['/team/procurement', '/team/pre-orders', '/team/supplier-enquiries', '/team/deliveries', '/team/installer-requests', '/team/returns', '/team/orders/delivered'] },
-    { title: 'Suppliers', hrefs: ['/team/suppliers', '/team/partners', '/team/couriers'] },
+    { title: 'Suppliers', hrefs: ['/team/suppliers', '/team/supplier-ratings', '/team/partners', '/team/couriers'] },
     { title: 'Tools', hrefs: ['/team/price-calculator', '/team/shipping-calculator'] },
   ],
   // "To do today" follows the hot-soup time limits: bank transfers and extra
