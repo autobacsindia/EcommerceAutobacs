@@ -18,6 +18,7 @@ import LevelBadge from './LevelBadge';
  */
 const QUICK_AMOUNTS = [50000, 100000, 250000, 500000];
 const pts2 = (n: number) => n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const rate = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
 const percent = (share: number) => `${Math.round(share * 10000) / 100}%`;
 const errorText = (e: unknown) =>
   (e as { rawData?: { message?: string } })?.rawData?.message || 'Could not work out the points. Please try again.';
@@ -296,8 +297,9 @@ function Levels({ data, withSale }: { data: PointsEstimate; withSale: boolean })
   const after = withSale ? data.after : null;
   const head = 'text-xs font-semibold text-gray-600';
   const cols = `md:grid md:items-center md:gap-3 ${after ? 'md:grid-cols-[1.4fr_1fr_0.8fr_1fr_1.2fr_1.4fr]' : 'md:grid-cols-[1.4fr_1fr_0.8fr_1fr_1.2fr]'}`;
-  const cell = (label: string, value: ReactNode) => (
-    <p className="flex justify-between gap-3 text-sm tabular-nums text-gray-800 md:block md:text-right"><span className="text-gray-600 md:hidden">{label}</span><span>{value}</span></p>
+  // `wideOnly`: an empty table cell on a wide screen, nothing on a phone card.
+  const cell = (label: string, value: ReactNode, wideOnly = false) => (
+    <p className={`justify-between gap-3 text-sm tabular-nums text-gray-800 md:block md:text-right ${wideOnly ? 'hidden' : 'flex'}`}><span className="text-gray-600 md:hidden">{label}</span><span>{value}</span></p>
   );
   return (
     <section className={CARD} aria-labelledby="calc-levels">
@@ -318,10 +320,10 @@ function Levels({ data, withSale }: { data: PointsEstimate; withSale: boolean })
                 {isAfter && <span className="text-xs font-semibold text-blue-700">After this sale</span>}
               </p>
               {cell('Points needed', points(l.minPoints))}
-              {cell('Per point', `₹${l.ratePerPoint}`)}
+              {cell('Per point', rate(l.ratePerPoint))}
               {cell('Points to go', l.sales ? points(l.pointsToGo) : 'Reached')}
-              {cell('In one more order', !l.sales ? '–' : l.sales.oneOrder === null ? 'Not reachable' : wholeRupees(l.sales.oneOrder))}
-              {after && cell('In orders like this', l.sales?.sameOrders ? `${l.sales.sameOrders.count.toLocaleString('en-IN')} (${wholeRupees(l.sales.sameOrders.total)})` : '–')}
+              {cell('In one more order', !l.sales ? '–' : l.sales.oneOrder === null ? 'Not reachable' : wholeRupees(l.sales.oneOrder), !l.sales)}
+              {after && cell('In orders like this', l.sales?.sameOrders ? `${l.sales.sameOrders.count.toLocaleString('en-IN')} (${wholeRupees(l.sales.sameOrders.total)})` : '–', !l.sales)}
             </li>
           );
         })}
