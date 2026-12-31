@@ -2,7 +2,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
+import { staffKeys } from '@/hooks/queries/keys';
 import CompanyCalendar from './CompanyCalendar';
+import CompanyEventForm from './CompanyEventForm';
 import { WithLinks, valueText } from './CompanyEventPopup';
 import { presetsFor, repeatBody, repeatForDay, repeatForm, repeatProblem, repeatText } from './recurrence';
 import { addMinutes } from './timeLayout';
@@ -198,3 +200,23 @@ it('an end time stops at midnight', () => {
   expect(addMinutes('23:30', 60)).toBe('23:59');
   expect(addMinutes('09:15', 45)).toBe('10:00');
 });
+
+describe('office hours by date', () => {
+  const HOURS = [{ from: '2000-01-01', start: '10:00', end: '18:00' }, { from: '2027-01-01', start: '09:00', end: '17:00' }];
+  const formOn = async (day: string) => {
+    api.get.mockImplementation(async (url: string) => (url.endsWith('/people') ? { teams: [], people: [] } : { officeHours: HOURS }));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(staffKeys.officeHours(), HOURS);
+    const { unmount } = render(<QueryClientProvider client={client}><CompanyEventForm you={ADMIN} calendars={[]} day={day} onSaved={jest.fn()} onDirty={jest.fn()} onCancel={jest.fn()} /></QueryClientProvider>);
+    const start = (screen.getByLabelText('Start time') as HTMLInputElement).value;
+    fireEvent.click(screen.getByLabelText('All day'));
+    const said = screen.getByText(/An all-day event counts from/).textContent;
+    unmount();
+    return [start, said];
+  };
+  it('a new event starts at 10 up to 31 December and at 9 from 1 January', async () => {
+    expect(await formOn('2026-12-31')).toEqual(['10:00', 'An all-day event counts from 10 am.']);
+    expect(await formOn('2027-01-01')).toEqual(['09:00', 'An all-day event counts from 9 am.']);
+  });
+});
+

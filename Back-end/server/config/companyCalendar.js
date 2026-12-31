@@ -57,7 +57,6 @@ export const REPLIES_KEPT_DAYS = 60;
 /** What makes somebody busy when it has a time. */
 export const BUSY_KINDS = Object.freeze([...REPLY_KINDS, PERSONAL]);
 export const AVAILABILITY_DAYS_MAX = 14;
-export const OFFICE_DAY = Object.freeze({ from: '10:00', to: '18:00' });
 export const SUGGEST_MAX = 6;
 export const SUGGEST_PER_DAY = 2;
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { formatDueTime, timeIST } from '@/components/tasks/types';
+import { hoursOn, useOfficeHours } from '@/hooks/queries/useOfficeHours';
 import { dayLabel, longDayLabel } from '@/lib/monthGrid';
 import { Chip, isDone, placeOf, type GrabItem, type OpenItem } from './ItemChip';
 import { byDays, canMove, daysBetween, stretch, toEnd, toStart, type When } from './move';
@@ -13,8 +14,6 @@ import { elsewhere, hereTime } from './zone';
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const hourLabel = (h: number) => (h === 0 ? '' : `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`);
-/** The office day, drawn lighter than the rest. */
-const OFFICE = { from: 10, to: 18 };
 const OPENS_AT_HOUR = 8;
 const NOW_EVERY_MS = 60_000;
 /** Dragging this near the top or bottom scrolls the hours. */
@@ -28,6 +27,7 @@ export default function TimeView({ days, today, items, byDay, closed, canAdd, on
   onItem: OpenItem; onDay: (day: string) => void; onSlot: (day: string, time: string, at: DOMRect, endTime?: string) => void; onMove: (item: CompanyOccurrence, to: When) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
+  const hours = useOfficeHours();
   const [now, setNow] = useState(() => timeIST(new Date()));
   useEffect(() => { const t = setInterval(() => setNow(timeIST(new Date())), NOW_EVERY_MS); return () => clearInterval(t); }, []);
   useEffect(() => { if (scroller.current) scroller.current.scrollTop = OPENS_AT_HOUR * HOUR_PX; }, []);
@@ -106,7 +106,9 @@ export default function TimeView({ days, today, items, byDay, closed, canAdd, on
           <div aria-hidden>{HOURS.map((h) => <div key={h} style={{ height: HOUR_PX }} className="relative"><span className="absolute -top-2 right-1.5 text-[10px] text-gray-600 sm:text-[11px]">{abroad && h > 0 && <span className="mr-1.5 text-gray-500">{hereTime(days[0], `${String(h).padStart(2, '0')}:00`)}</span>}{hourLabel(h)}</span></div>)}</div>
           {days.map((d) => {
             const adds = canAdd && d >= today;
-            const office = closed.has(d) ? 'var(--color-gray-100) 0 100%' : `var(--color-gray-50) 0 ${OFFICE.from * HOUR_PX}px, transparent 0 ${OFFICE.to * HOUR_PX}px, var(--color-gray-50) 0 100%`;
+            // The office day is drawn lighter than the rest.
+            const open = hoursOn(hours, d);
+            const office = closed.has(d) ? 'var(--color-gray-100) 0 100%' : open ? `var(--color-gray-50) 0 ${pxOf(open.start)}px, transparent 0 ${pxOf(open.end)}px, var(--color-gray-50) 0 100%` : 'transparent 0 100%';
             return (
               // A shortcut for the mouse; the Create button does the same by keyboard.
               <div key={d} data-day={d} onClick={adds ? (e) => slot(e, d) : undefined} onPointerDown={adds ? (e) => draw(e, d) : undefined} className={`relative min-w-0 border-l border-gray-200 ${adds ? 'cursor-pointer' : ''}`}
