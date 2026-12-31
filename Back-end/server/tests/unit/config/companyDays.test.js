@@ -1,7 +1,7 @@
 /** HR's holidays reach every office clock and the AI. Pure: the list is set by hand. */
 import { setCompanyDays } from '../../../config/companyHolidays.js';
 import { backText, teamDayLines } from '../../../config/teamDays.js';
-import { HOURS_TEXT } from '../../../config/rexaPersona.js';
+import { hoursText } from '../../../config/rexaPersona.js';
 import { isWithinSupportHours, nextOpeningDay } from '../../../config/supportHours.js';
 import { loadFollowUpConfig } from '../../../config/followUp.js';
 import { officeCalendar } from '../../../services/myDelaysService.js';
@@ -51,20 +51,20 @@ describe('the AI', () => {
     expect(baseWaitMs(config, ist('2027-01-27T12:00'))).toBe(180_000);
   });
   it('knows the holiday by name and the day the team is back', () => {
-    expect(text(noon)).toMatch(/closed right now[\s\S]*company holiday \(Republic Day\)[\s\S]*back on Wednesday,? 27 January from 10 AM/);
-    expect(backText(noon)).toMatch(/^after the holiday, on Wednesday,? 27 January from 10 AM$/);
+    expect(text(noon)).toMatch(/closed right now[\s\S]*company holiday \(Republic Day\)[\s\S]*back on Wednesday,? 27 January from 9 AM/);
+    expect(backText(noon)).toMatch(/^after the holiday, on Wednesday,? 27 January from 9 AM$/);
     expect(text(ist('2027-01-25T20:00'))).toMatch(/A company holiday is next[\s\S]*27 January/);
   });
   it('an ordinary night, Sunday or working day reads as before', () => {
     setCompanyDays({ holidays: [] });
     for (const at of [ist('2027-01-27T21:00'), ist('2027-01-24T12:00'), noon]) {
-      expect(backText(at)).toBe(HOURS_TEXT);
+      expect(backText(at)).toBe(hoursText(at));
       expect(teamDayLines(isWithinSupportHours(at), at)).toHaveLength(1);
     }
   });
   it('a holiday on a Sunday changes nothing about when we are back', () => {
     setCompanyDays({ holidays: [{ date: '2027-08-15', name: 'Independence Day' }] });
-    expect(backText(ist('2027-08-15T12:00'))).toBe(HOURS_TEXT);
+    expect(backText(ist('2027-08-15T12:00'))).toBe('Monday to Saturday, 9 AM to 5 PM (India time)');
   });
   it('tells of a holiday within a week, not of one further off', () => {
     expect(text(ist('2027-01-20T12:00'))).toMatch(/also away on: Tuesday,? 26 January \(Republic Day\)/);

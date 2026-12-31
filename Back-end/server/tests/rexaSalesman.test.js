@@ -718,30 +718,30 @@ describe('the replies the owner approved (2026-12-21)', () => {
   beforeEach(liveEnv);
 
   it('are in the salesman prompt only, and leave Rexa and the website chat alone', async () => {
-    const { personaFor, APPROVED_REPLIES, STORE_FACTS } = await import('../config/rexaPersona.js');
-    expect(personaFor('Rexa', 'salesman')).toContain(APPROVED_REPLIES);
+    const { personaFor, approvedReplies, storeFacts } = await import('../config/rexaPersona.js');
+    expect(personaFor('Rexa', 'salesman')).toContain(approvedReplies());
     expect(personaFor('Rexa', 'every_message')).not.toContain('Approved replies');
-    expect(STORE_FACTS).not.toContain('Approved replies');
+    expect(storeFacts()).not.toContain('Approved replies');
   });
 
   it('every approved line passes the check a real reply must pass (no price, link or seller talk)', async () => {
-    const { APPROVED_REPLIES } = await import('../config/rexaPersona.js');
+    const { approvedReplies } = await import('../config/rexaPersona.js');
     const { checkReply } = await import('../services/rexa/guard.js');
-    const lines = [...APPROVED_REPLIES.matchAll(/"([^"]{12,})"/g)].map((m) => m[1]);
+    const lines = [...approvedReplies().matchAll(/"([^"]{12,})"/g)].map((m) => m[1]);
     expect(lines.length).toBeGreaterThan(20);
     for (const line of lines) expect([line, checkReply(line)]).toEqual([line, { ok: true }]);
   });
 
   it('name only hand-over reasons the tool accepts, and take days and hours from the policy files', async () => {
-    const { APPROVED_REPLIES, CLOSED_LINE } = await import('../config/rexaPersona.js');
+    const { approvedReplies, closedLine } = await import('../config/rexaPersona.js');
     const { MODEL_HANDOFF_REASONS, HANDOFF_LABELS } = await import('../config/whatsappAssistant.js');
     const { RETURN_WINDOW_DAYS, RETURN_WINDOW_DAYS_BY_FAULT } = await import('../config/returnPolicy.js');
-    const named = [...APPROVED_REPLIES.matchAll(/reason ([a-z_]+)/g)].map((m) => m[1]);
+    const named = [...approvedReplies().matchAll(/reason ([a-z_]+)/g)].map((m) => m[1]);
     expect(new Set(named)).toEqual(new Set(MODEL_HANDOFF_REASONS));
     for (const r of MODEL_HANDOFF_REASONS) expect(HANDOFF_LABELS[r]).toBeTruthy();
-    expect(APPROVED_REPLIES).toContain(`within ${RETURN_WINDOW_DAYS_BY_FAULT.ours} days of delivery`);
-    expect(APPROVED_REPLIES).toContain(`within ${RETURN_WINDOW_DAYS} days, unused`);
-    expect(CLOSED_LINE).toBe('Our team is back Monday to Saturday, 10 AM to 6 PM.');
+    expect(approvedReplies()).toContain(`within ${RETURN_WINDOW_DAYS_BY_FAULT.ours} days of delivery`);
+    expect(approvedReplies()).toContain(`within ${RETURN_WINDOW_DAYS} days, unused`);
+    expect(closedLine(new Date('2026-12-31T12:00:00+05:30'))).toBe('Our team is back Monday to Saturday, 10 AM to 6 PM.');
   });
 
   it('a business offer: one polite line, the team is told, the AI stays on', async () => {
@@ -783,9 +783,9 @@ describe('the replies the owner approved (2026-12-21)', () => {
 
 describe('the CEO\'s sales guide (2026-12-22)', () => {
   it('is in the salesman prompt only, after the rules that win over it', async () => {
-    const { personaFor, SALES_GUIDE, SALESMAN_PERSONA, APPROVED_REPLIES } = await import('../config/rexaPersona.js');
+    const { personaFor, SALES_GUIDE, SALESMAN_PERSONA, approvedReplies } = await import('../config/rexaPersona.js');
     const prompt = personaFor('Rexa', 'salesman');
-    expect(prompt).toBe(`${SALESMAN_PERSONA}\n\n${APPROVED_REPLIES}\n\n${SALES_GUIDE}`);
+    expect(prompt).toBe(`${SALESMAN_PERSONA}\n\n${approvedReplies()}\n\n${SALES_GUIDE}`);
     expect(SALES_GUIDE).toMatch(/numbered rules, the approved replies and the hand-over list above always win/);
     expect(personaFor('Rexa', 'every_message')).not.toContain('How we sell');
   });
@@ -812,9 +812,9 @@ describe('the CEO\'s sales guide (2026-12-22)', () => {
 
 describe('who fits the accessories (owner 2026-12-22: "we have both, our own team and partner installers")', () => {
   it('the store facts and the approved reply both say own team or partner installer, and promise no city', async () => {
-    const { STORE_FACTS, APPROVED_REPLIES } = await import('../config/rexaPersona.js');
-    for (const text of [STORE_FACTS, APPROVED_REPLIES]) expect(text).toMatch(/through our own team or a partner installer/);
-    expect(STORE_FACTS).toMatch(/you do not promise a city, a date, a place or a fitting price/);
+    const { storeFacts, approvedReplies } = await import('../config/rexaPersona.js');
+    for (const text of [storeFacts(), approvedReplies()]) expect(text).toMatch(/through our own team or a partner installer/);
+    expect(storeFacts()).toMatch(/you do not promise a city, a date, a place or a fitting price/);
   });
 });
 

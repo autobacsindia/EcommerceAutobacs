@@ -21,7 +21,7 @@
  * exists inside this module. Mongo keeps storing UTC, as it should.
  */
 
-import { BUSINESS_HOURS } from '../config/supportPolicy.js';
+import { BUSINESS_HOURS, supportHoursAt } from '../config/supportPolicy.js';
 
 /** IST is UTC+05:30, always. */
 const IST_OFFSET_MS = 330 * 60 * 1000;
@@ -86,13 +86,13 @@ const isWorkingDay = (date, holidays) => {
 /** Opening instant of the IST day containing `date`. */
 const openingOf = (date) => {
   const p = istParts(date);
-  return fromIstParts(p.year, p.month, p.day, BUSINESS_HOURS.startHour, 0);
+  return fromIstParts(p.year, p.month, p.day, supportHoursAt(date).startHour, 0);
 };
 
 /** Closing instant of the IST day containing `date`. */
 const closingOf = (date) => {
   const p = istParts(date);
-  return fromIstParts(p.year, p.month, p.day, BUSINESS_HOURS.endHour, 0);
+  return fromIstParts(p.year, p.month, p.day, supportHoursAt(date).endHour, 0);
 };
 
 /** Midnight IST at the start of the day after the one containing `date`. */
@@ -124,7 +124,7 @@ export const isWithinBusinessHours = (value, holidays = []) => {
  * Returns the instant unchanged when it is already inside business hours.
  *
  * This is what stops a Saturday-19:00 email from being measured as if the clock
- * had been running all Sunday: its SLA starts Monday at 10:00 IST.
+ * had been running all Sunday: its SLA starts at Monday's opening.
  *
  * @param {Date} date
  * @param {Set<string>} holidays

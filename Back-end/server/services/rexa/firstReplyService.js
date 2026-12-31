@@ -4,7 +4,7 @@ import conversations from '../../repositories/whatsappConversationRepository.js'
 import { toE164India } from '../../utils/identity.js';
 import { isWithinSupportHours } from '../../config/supportHours.js';
 import { assistantConfig, FIRST_REPLY_CLOSED_WAIT_MS, MAX_INBOUND_CHARS } from '../../config/whatsappAssistant.js';
-import { STORE_FACTS, HOURS_TEXT } from '../../config/rexaPersona.js';
+import { storeFacts } from '../../config/rexaPersona.js';
 import { backText, teamDayLines } from '../../config/teamDays.js';
 import { runLoop } from '../sprocket/claudeLoop.js';
 import { budgetExhausted, recordUsage } from '../sprocket/limits.js';
@@ -50,7 +50,8 @@ const JOB_BACKOFF_MS = 15_000;
 /** What the customer gets when Sprocket cannot write (budget, AI down, held back). */
 export const WELCOME_TEXT = Object.freeze({
   open: 'Hi, thanks for messaging Autobacs India! Our team will reply to you here shortly. To help us, please tell us your car model and what you are looking for.',
-  closed: `Hi, thanks for messaging Autobacs India! Our team is away right now and will reply here when we are back (${HOURS_TEXT}). Meanwhile, please tell us your car model and what you are looking for.`,
+  // {when} is filled when it is sent.
+  closed: 'Hi, thanks for messaging Autobacs India! Our team is away right now and will reply here when we are back ({when}). Meanwhile, please tell us your car model and what you are looking for.',
 });
 
 const queueConfigured = () => !!(process.env.REDIS_URL || process.env.QUEUE_REDIS_URL);
@@ -119,7 +120,7 @@ Write as the team ("we"), warm and professional, in plain English (or the custom
 - NEVER give a price, a discount, stock, a delivery date, a fitting slot or a link, and never promise anything. The team answers those.
 - Never say you are an AI or a bot, and never give yourself a name.
 
-${STORE_FACTS}`,
+${storeFacts(now)}`,
     },
     {
       type: 'text',
@@ -144,7 +145,7 @@ export function firstReplyMessages(conv) {
  * @returns {Promise<{ text: string, by: 'assistant'|'system', note?: string }>}
  */
 async function writeWelcome(conv, config, { teamOpen, now }) {
-  const fixed = (note) => ({ text: teamOpen ? WELCOME_TEXT.open : WELCOME_TEXT.closed.replace(HOURS_TEXT, backText(now)), by: 'system', note });
+  const fixed = (note) => ({ text: teamOpen ? WELCOME_TEXT.open : WELCOME_TEXT.closed.replace('{when}', backText(now)), by: 'system', note });
   if (!process.env.ANTHROPIC_API_KEY) return fixed('Fixed welcome (no AI key).');
   try {
     if (await budgetExhausted(config, now)) return fixed('Fixed welcome (the AI budget is used up this month).');

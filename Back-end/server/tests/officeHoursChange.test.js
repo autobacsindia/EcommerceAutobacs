@@ -144,9 +144,10 @@ describe('deadlines that cross the change', () => {
     expect(leads.snapToOffice(at(DEC, '17:30'), undefined, holidays)).toEqual(at(DEC, '17:30'));
     expect(leads.snapToOffice(at(JAN, '17:30'), undefined, holidays)).toEqual(at('2027-01-04', '09:00'));
   });
-  it('customer support hours are a separate setting and have not moved', () => {
-    expect(isWithinSupportHours(at(JAN, '09:30'), new Set())).toBe(false);
-    expect(isWithinSupportHours(at(JAN, '17:30'), new Set())).toBe(true);
+  it('customer support hours moved the same day, from a list of their own', () => {
+    const open = (day, hhmm) => isWithinSupportHours(at(day, hhmm), new Set());
+    expect([open(DEC, '09:30'), open(DEC, '17:30')]).toEqual([false, true]);
+    expect([open(JAN, '09:30'), open(JAN, '17:30')]).toEqual([true, false]);
   });
 });
 
