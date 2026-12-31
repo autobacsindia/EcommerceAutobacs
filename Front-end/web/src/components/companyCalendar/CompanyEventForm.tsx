@@ -6,6 +6,7 @@ import { Loader2, Plus, X } from 'lucide-react';
 import DateField from '@/components/ui/DateField';
 import { errorMessage } from '@/components/staff/sales/types';
 import { firstTime } from '@/components/staff/calendar/EventForm';
+import { clock, hoursOn, useOfficeHours } from '@/hooks/queries/useOfficeHours';
 import { FIELD, LABEL, PLAIN, PRIMARY, Problem } from '@/components/staff/calendar/Popup';
 import { newClientId, todayIST } from '@/components/tasks/types';
 import { addDays, dayLabel, longDayLabel } from '@/lib/monthGrid';
@@ -44,16 +45,20 @@ export default function CompanyEventForm({ day, time, draft, you, calendars = []
   const [rev, setRev] = useState(existing?.rev ?? 0);
   const [theirs, setTheirs] = useState<CompanyEvent | null>(null);
   const picks = usePickList();
+  const hours = useOfficeHours();
   const everyone = you.role === 'admin' || you.role === 'hr';
   const only = scope === 'one' ? on : undefined;
   const base = existing ?? copyOf;
+  const [openedAt] = useState(() => new Date());
+  // From this date on: the series as it stands, starting here.
+  const [startDay] = useState(copyOf ? day : scope === 'following' && on ? on.onDay : (only ?? base)?.day ?? day);
+  const usual = firstTime(startDay, openedAt, hoursOn(hours, startDay)?.start);
+  const [offered, setOffered] = useState(usual);
   const [f, setF] = useState(() => {
-    // From this date on: the series as it stands, starting here.
-    const startDay = copyOf ? day : scope === 'following' && on ? on.onDay : (only ?? base)?.day ?? day;
     const from = only ?? base;
     const own = only && existing?.exceptions.find((x) => x.day === only.onDay);
     const kind = base && (existing || you.canAdd.includes(base.category)) ? base.category : draft?.kind ?? you.canAdd[0];
-    const startTime = from?.time ?? time ?? firstTime(startDay);
+    const startTime = from?.time ?? time ?? usual;
     const span = from && from.day !== from.endDay ? Math.round((Date.parse(from.endDay) - Date.parse(from.day)) / 86_400_000) : 0;
     return {
       kind,
@@ -79,6 +84,12 @@ export default function CompanyEventForm({ day, time, draft, you, calendars = []
   const [first] = useState(f);
   const set = (change: Partial<typeof f>) => { setF((was) => ({ ...was, ...change })); onDirty(); };
   // The end keeps its distance when the start moves, as people expect of a one-hour meeting.
+  const opens = hoursOn(hours, f.day)?.start;
+  // The office hours can arrive after the form: a time nobody has touched follows them.
+  if (offered !== usual) {
+    setOffered(usual);
+    if (!base && !time && f.startTime === offered) setF({ ...f, startTime: usual, endTime: f.endTime === addMinutes(offered, NEW_EVENT_MIN) ? addMinutes(usual, NEW_EVENT_MIN) : f.endTime });
+  }
   const length = useRef(minutesBetween(f.startTime, f.endTime));
   const setStart = (startTime: string) => set({ startTime, ...(startTime && length.current > 0 && !f.several ? { endTime: addMinutes(startTime, length.current) } : {}) });
   const setEnd = (endTime: string) => { length.current = minutesBetween(f.startTime, endTime); set({ endTime }); };
@@ -273,7 +284,7 @@ export default function CompanyEventForm({ day, time, draft, you, calendars = []
           </ul>
           {!f.reminders.length && <p className="text-sm text-gray-600">No reminder.</p>}
           {f.reminders.length < REMINDERS_MAX && <button type="button" onClick={() => set({ reminders: [...f.reminders, REMINDER_CHOICES.find((c) => c.value >= 10 && !f.reminders.includes(c.value))!.value] })} className="mt-1 inline-flex items-center gap-1 rounded-lg py-1.5 text-sm font-semibold text-green-800 hover:underline"><Plus aria-hidden className="h-4 w-4" /> Add a reminder</button>}
-          {f.allDay && f.reminders.length > 0 && <p className="mt-1 text-xs text-gray-600">An all-day event counts from 10 am.</p>}
+          {f.allDay && f.reminders.length > 0 && opens && <p className="mt-1 text-xs text-gray-600">An all-day event counts from {clock(opens)}.</p>}
         </fieldset>
       )}
       <div><label htmlFor="cc-details" className={LABEL}>Details (optional)</label>

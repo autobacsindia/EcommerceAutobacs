@@ -207,6 +207,15 @@ describe('quiet hours', () => {
 });
 
 describe('reminders', () => {
+  it('an all-day reminder set for the old opening time still goes out, once', async () => {
+    const owner = await h.admin(); await h.member('accounts');
+    const day = workDay(5);
+    const e = await make(owner, { day, startTime: '', endTime: '', reminderMin: 30 });
+    const old = new Date(Date.parse(`${day}T10:00:00+05:30`) - 30 * 60_000);
+    await CompanyEvent.updateOne({ _id: e.id }, { $set: { remindAt: old } });
+    expect(await runCompanyReminders(old)).toMatchObject({ sent: 1, dropped: 0 });
+    expect(await runCompanyReminders(old)).toMatchObject({ sent: 0, dropped: 0 });
+  });
   it('each date once, even with two runs at the same time; the next date is lined up', async () => {
     const [owner, joe] = [await h.admin(), await h.member('accounts')];
     await profile(joe);

@@ -9,7 +9,8 @@ import salesRepo from '../../repositories/calendarEventRepository.js';
 import holidayRepository from '../../repositories/hr/holidayRepository.js';
 import teamOverviewRepository from '../../repositories/hr/teamOverviewRepository.js';
 import userRepository from '../../repositories/userRepository.js';
-import { AVAILABILITY_DAYS_MAX, BUSY_KINDS, EVENTS_CAP, OFFICE_DAY, PEOPLE_MAX, PERSONAL, SUGGEST_MAX, SUGGEST_PER_DAY } from '../../config/companyCalendar.js';
+import { AVAILABILITY_DAYS_MAX, BUSY_KINDS, EVENTS_CAP, PEOPLE_MAX, PERSONAL, SUGGEST_MAX, SUGGEST_PER_DAY } from '../../config/companyCalendar.js';
+import { officeHoursOn } from '../../config/officeHours.js';
 import { MAX_SCOPE } from '../hr/team/calendar.js';
 import { CURRENT } from '../hr/team/scope.js';
 import { addDays, daysBetween, readDay, timeIST, todayIST } from '../salesCalendar/when.js';
@@ -51,8 +52,9 @@ export function freeTimes({ people, days, closed, length, now }) {
   for (const day of days) {
     if (day < today || weekday(day) === 0 || closed.has(day) || people.some((p) => p.away.some((a) => a.day === day))) continue;
     const busy = people.flatMap((p) => p.busy.filter((b) => b.day === day));
+    const office = officeHoursOn(day);
     let found = 0;
-    for (let at = min(OFFICE_DAY.from); at + length <= min(OFFICE_DAY.to) && found < SUGGEST_PER_DAY; at += STEP_MIN) {
+    for (let at = office.startMinute; at + length <= office.endMinute && found < SUGGEST_PER_DAY; at += STEP_MIN) {
       if ((day === today && at <= nowMin) || busy.some((b) => b.start < at + length && b.end > at)) continue;
       out.push({ day, start: clock(at), end: clock(at + length) });
       if (out.length >= SUGGEST_MAX) return out;

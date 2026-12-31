@@ -253,7 +253,8 @@ export async function runCompanyReminders(now = new Date()) {
       const at = sendTime(now, starts);
       if (starts && at > now && at < starts) { if (await eventRepo.moveReminder(e, { remindAt: at, remindDay: e.remindDay, remindMin: e.remindMin ?? null })) out.waiting += 1; continue; }
       if (!(await eventRepo.moveReminder(e, nextReminder(e, now)))) continue;
-      if (!starts || starts < later(now, -1) || now - new Date(e.remindAt) > REMINDER_LATE_MAX_MIN * MIN_MS) { out.dropped += 1; continue; }
+      // An all-day event has no start to be late for: its reminder may have been set when the office opened later.
+      if (!starts || (o.startTime && starts < later(now, -1)) || now - new Date(e.remindAt) > REMINDER_LATE_MAX_MIN * MIN_MS) { out.dropped += 1; continue; }
       users ??= await userRepository.findChatUsers();
       await tell(users.filter((u) => isInvited(u, e) && replyFor(e, o, u._id) !== 'no'), {
         reminder: true, key: `cal:${idOf(e._id)}:remind:${o.onDay}:${starts.getTime()}${e.remindMin == null ? '' : `:${e.remindMin}`}`, tag: `company-calendar-${idOf(e._id)}`, path: idOf(e._id), title: `Reminder: ${o.title || e.title}`, body: [whenText(o), o.location ?? e.location].filter(Boolean).join('. '),
