@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CheckCircle2, ClipboardCheck, MessageCircle, Wrench, Home, ShoppingBag, Phone } from 'lucide-react';
+import { supportHoursText } from '@/lib/supportHours';
 import { SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_TEL, whatsappLink } from '@/lib/contactInfo';
 
 /**
@@ -17,7 +18,10 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false, nocache: true },
 };
 
-const NEXT_STEPS = [
+/** The page names our hours, which change by date. */
+export const revalidate = 300;
+
+const nextSteps = () => [
   {
     icon: ClipboardCheck,
     title: 'We review your request',
@@ -26,7 +30,7 @@ const NEXT_STEPS = [
   {
     icon: MessageCircle,
     title: 'We get in touch',
-    desc: 'Expect a WhatsApp message or call within one working day (Mon–Sat, 10 AM – 6 PM).',
+    desc: `Expect a WhatsApp message or call within one working day (${supportHoursText()}).`,
   },
   {
     icon: Wrench,
@@ -56,7 +60,7 @@ export default function ConsultationThankYouPage() {
         <div className="mt-12 rounded-lg border border-hairline bg-obsidian p-6 sm:p-8">
           <h2 className="mb-6 font-display text-sm font-bold uppercase tracking-[0.12em] text-ink/70">What happens next</h2>
           <ol className="grid gap-6 sm:grid-cols-3">
-            {NEXT_STEPS.map(({ icon: Icon, title, desc }, i) => (
+            {nextSteps().map(({ icon: Icon, title, desc }, i) => (
               <li key={title} className="flex gap-4 sm:flex-col sm:gap-3">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-gold/10">
                   <Icon className="h-5 w-5 text-gold" />

@@ -19,9 +19,9 @@ import apiClient from '@/lib/api';
 import { formatDateTimeIST } from '@/lib/datetime';
 import {
   STATUS_LABELS,
-  SUPPORT_HOURS_LABEL,
   type TicketStatus,
 } from '@/lib/supportConstants';
+import { supportHoursLabel } from '@/lib/supportHours';
 import StorePageHeader from '@/components/store/StorePageHeader';
 import FaqSection from '@/components/faq/FaqSection';
 
@@ -136,7 +136,7 @@ export default function SupportPage() {
 
   return (
     <div className="sp sh-theme">
-      <StorePageHeader crumbs={[{ label: 'Your requests' }]} title={'Your requests'} subtitle={<>{SUPPORT_HOURS_LABEL}</>} />
+      <StorePageHeader crumbs={[{ label: 'Your requests' }]} title={'Your requests'} subtitle={<>{supportHoursLabel()}</>} />
 
       <section className="py-12">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">

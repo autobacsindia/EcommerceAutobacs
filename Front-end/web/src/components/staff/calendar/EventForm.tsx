@@ -61,7 +61,8 @@ export default function EventForm({ day, you, people, existing, moveOnly = false
     reminderMin: existing ? existing.reminderMin : 10,
     description: existing?.description ?? '',
   }));
-  const open = hoursOn(useOfficeHours(), f.day)?.start ?? '10:00';
+  const hours = hoursOn(useOfficeHours(), f.day);
+  const open = hours?.start ?? '10:00';
   const startTime = f.startTime ?? firstTime(f.day, new Date(), open);
   const [lead, setLead] = useState<LeadPick | null>(null);
   const set = (change: Partial<typeof f>) => { setF((was) => ({ ...was, ...change })); onDirty(); };
@@ -143,7 +144,7 @@ export default function EventForm({ day, you, people, existing, moveOnly = false
       {picksLead && (lead ? (
         <div className="flex items-start justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm">
           <p className="text-gray-800"><b>{lead.name}</b>{lead.about && ` · ${lead.about}`}<br />
-            <span className="text-xs text-gray-600">Saving moves the next follow-up on this lead{lead.holder && !lead.holder.mine ? `, for ${lead.holder.name}` : ''}. The lead page shows the same date. Follow-up times are 10 am to 7 pm, Monday to Saturday.</span></p>
+            <span className="text-xs text-gray-600">Saving moves the next follow-up on this lead{lead.holder && !lead.holder.mine ? `, for ${lead.holder.name}` : ''}. The lead page shows the same date. {hours && `Follow-up times are ${clock(hours.start)} to ${clock(hours.end)}, Monday to Saturday.`}</span></p>
           <button type="button" className="shrink-0 text-sm font-medium text-blue-700 hover:underline" onClick={() => setLead(null)}>Remove</button>
         </div>
       ) : <LeadPicker onPick={(l) => { setLead(l); set({ allDay: false }); }} />)}

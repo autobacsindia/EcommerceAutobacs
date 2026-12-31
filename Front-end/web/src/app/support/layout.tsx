@@ -10,6 +10,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
+/** The page names our hours, which change by date. */
+export const revalidate = 300;
+
 export default function Layout({ children }: { children: React.ReactNode }) {
   return children;
 }

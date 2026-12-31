@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Field } from '../../src/account/AuthShell';
 import { FieldError, Panel } from '../../src/account/AccountParts';
 import { contactProblems, MESSAGE_MAX, SUBJECT_MAX, type ContactForm } from '../../src/account/formRules';
-import { SUPPORT_HOURS_LABEL } from '../../src/account/supportRules';
+import { supportHoursLabel } from '../../src/account/supportHours';
 import { openTicket } from '../../src/api/support';
 import { goBack } from '../../src/net/leave';
 import { useApp } from '../../src/store';
@@ -68,7 +68,7 @@ export default function NewMessageScreen() {
         <Panel>
           <Text style={s.doneTitle}>Message sent</Text>
           <Text style={s.body}>{sent.message}</Text>
-          <Text style={[s.body, { marginTop: spacing.sm }]}>We reply by email {SUPPORT_HOURS_LABEL}.</Text>
+          <Text style={[s.body, { marginTop: spacing.sm }]}>We reply by email {supportHoursLabel()}.</Text>
           {signedIn ? (
             <PremiumButton
               label="Open this request"

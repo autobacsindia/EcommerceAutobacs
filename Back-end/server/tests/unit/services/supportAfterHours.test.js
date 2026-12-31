@@ -1,6 +1,6 @@
 /**
  * After-hours auto-reply on support email ("Nothing Extra", 2026-11-23).
- * Hours: the published support hours, Mon–Sat 10 am – 6 pm IST, plus SUPPORT_HOLIDAYS. One note per ticket per closed stretch;
+ * Hours: the published support hours, Mon–Sat, by date (10 am – 6 pm IST until 31 Dec 2026), plus SUPPORT_HOLIDAYS. One note per ticket per closed stretch;
  * never to auto-replies, no-reply senders or our own address. Email sending is a
  * stub — nothing real is sent.
  */
@@ -22,7 +22,7 @@ jest.unstable_mockModule('../../../repositories/supportTicketRepository.js', () 
 }));
 jest.unstable_mockModule('../../../repositories/supportMessageRepository.js', () => ({ default: { find: mockFindMessages } }));
 
-const { isWithinSupportHours, nextOpeningDay, afterHoursKey, SUPPORT_HOURS_TEXT } = await import('../../../config/supportHours.js');
+const { isWithinSupportHours, nextOpeningDay, afterHoursKey, supportHoursText } = await import('../../../config/supportHours.js');
 const { followUpInbound, sendAfterHoursReply, sendAcknowledgement, AFTER_HOURS_LINES, ACK_LINES } =
   await import('../../../services/supportEmailService.js');
 
@@ -84,7 +84,7 @@ describe('support hours (IST) — the published BUSINESS_HOURS', () => {
   });
 
   it('customer text names the hours, no weekday names', () => {
-    expect(SUPPORT_HOURS_TEXT).toBe('10 am to 6 pm India time, six days a week');
+    expect(supportHoursText(ist('2026-11-25T12:00:00'))).toBe('10 am to 6 pm India time, six days a week');
   });
 });
 
@@ -96,7 +96,7 @@ describe('followUpInbound', () => {
     const mail = mockSendEmail.mock.calls[0][0];
     expect(mail.to).toBe('c@example.com');
     expect(mail.headers['Auto-Submitted']).toBe('auto-generated');
-    expect(mail.text).toContain(AFTER_HOURS_LINES.body);
+    expect(mail.text).toContain(AFTER_HOURS_LINES.body(NIGHT));
     for (const re of PROMISES) {
       expect(mail.text).not.toMatch(re);
       expect(mail.html).not.toMatch(re);
@@ -164,12 +164,12 @@ describe('followUpInbound', () => {
     expect(mockSendEmail).toHaveBeenCalledTimes(1);
     const { text } = mockSendEmail.mock.calls[0][0];
     expect(text).toContain(ACK_LINES.body);
-    expect(text).toContain(AFTER_HOURS_LINES.body);
+    expect(text).toContain(AFTER_HOURS_LINES.body(NIGHT));
   });
 
   it('a NEW ticket during hours → the plain acknowledgement, no after-hours line', async () => {
     await sendAcknowledgement(ticket(), { now: ist('2026-11-25T11:00:00') });
-    expect(mockSendEmail.mock.calls[0][0].text).not.toContain(AFTER_HOURS_LINES.body);
+    expect(mockSendEmail.mock.calls[0][0].text).not.toContain('offline right now');
   });
 
   it('a failed send throws for the retry and releases tonight\'s key', async () => {
@@ -180,6 +180,6 @@ describe('followUpInbound', () => {
   });
 
   it('the fixed copy carries no promises', () => {
-    for (const line of Object.values(AFTER_HOURS_LINES)) for (const re of PROMISES) expect(line).not.toMatch(re);
+    for (const line of [AFTER_HOURS_LINES.heading, AFTER_HOURS_LINES.body(NIGHT)]) for (const re of PROMISES) expect(line).not.toMatch(re);
   });
 });

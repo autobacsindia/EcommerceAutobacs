@@ -22,6 +22,7 @@
  * Staff only: /team is behind sign-in, noindex (app/team/layout.tsx) and
  * disallowed in robots.ts — never put this in the sitemap or a public page.
  */
+import { supportHoursText } from '@/lib/supportHours';
 import { GENERAL_DELIVERY_DAYS, HEAVY_DELIVERY_DAYS } from '@/lib/deliveryWindow';
 import { RETURN_WINDOW_DAYS, RETURN_WINDOW_DAYS_OURS } from '@/lib/constants';
 import { PANEL_RULES as R } from './panelRules';
@@ -504,14 +505,14 @@ export const ETIQUETTE: EtiquetteGroup[] = [
   },
   {
     title: 'Phone calls',
-    points: [
+    get points() { return [
       'Say your name and "Autobacs India" first. Ask "is this a good time?".',
-      'Call during our working hours: Monday to Saturday, 10 AM to 6 PM.',
+      `Call during our working hours: ${supportHoursText()}.`,
       'Listen more than you talk. Let them finish.',
       'Do not call people who never asked us anything.',
       'If there is no answer, send one WhatsApp message. Do not call again and again.',
       'After the call, send a short message with what was agreed.',
-    ],
+    ]; },
   },
   {
     title: 'Tone',
@@ -539,7 +540,7 @@ export const FACTS: Fact[] = [
   { topic: 'Return — their own reason', say: `Within ${RETURN_WINDOW_DAYS} days, unused, not installed and in its box. The pickup cost is deducted.` },
   { topic: 'Unboxing video', say: 'Every return or replacement needs one continuous unboxing video, starting with the sealed parcel and label in view.' },
   { topic: 'Cancelling', say: 'An order can be cancelled any time before it ships. A few custom-made, made-to-order or installation products cannot be cancelled once paid. After dispatch it cannot be cancelled; the return policy applies.' },
-  { topic: 'Working hours', say: 'Monday to Saturday, 10 AM to 6 PM.' },
+  { topic: 'Working hours', get say() { return `${supportHoursText()}.`; } },
 ];
 
 /** Things nobody on the team should say. */

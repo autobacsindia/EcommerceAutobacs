@@ -76,7 +76,7 @@ export const MESSAGE_DIRECTIONS = Object.freeze(['inbound', 'outbound']);
 
 /**
  * First-response SLA in BUSINESS hours, by priority. Business hours are
- * Mon–Sat 10:00–18:00 IST (mirrors the hours published on /contact); the clock
+ * Mon–Sat, the published hours of each day (SUPPORT_HOURS below); the clock
  * does not run on Sundays or overnight, so a Saturday-evening email is not
  * already breached by Monday morning.
  *
@@ -99,11 +99,27 @@ export const RESOLUTION_SLA_HOURS = Object.freeze({
   low:    120,
 });
 
-/** Published support hours, in IST. Keep in lockstep with the /contact page. */
+/**
+ * The hours customers are told, by date, oldest first; `from` is the first India day.
+ * A change is a new line, never an edit: an old ticket keeps the hours it was measured by.
+ * The website and the customer app show the same list (Front-end/web/src/lib/supportHours.ts,
+ * Mobile/roavion/src/account/supportHours.ts); tests/supportHoursChange.test.js compares them.
+ * Staff hours are separate: config/officeHours.js.
+ */
+export const SUPPORT_HOURS = Object.freeze([
+  Object.freeze({ from: '2000-01-01', startHour: 10, endHour: 18 }),
+  Object.freeze({ from: '2027-01-01', startHour: 9, endHour: 17 }), // owner, 2026-12-31
+]);
+
+/** The published hours in force at a moment. */
+export const supportHoursAt = (at = Date.now()) => {
+  const day = new Date(Number(at) + 330 * 60_000).toISOString().slice(0, 10);
+  return SUPPORT_HOURS.filter((h) => h.from <= day).pop() ?? SUPPORT_HOURS[0];
+};
+
+/** The published support week, in IST. The hours are in SUPPORT_HOURS. */
 export const BUSINESS_HOURS = Object.freeze({
   timezone: 'Asia/Kolkata',
-  startHour: 10,          // 10:00 IST
-  endHour: 18,            // 18:00 IST
   workingDays: Object.freeze([1, 2, 3, 4, 5, 6]), // Mon–Sat; 0 = Sunday is closed
 });
 
@@ -217,6 +233,8 @@ export default {
   FIRST_RESPONSE_SLA_HOURS,
   RESOLUTION_SLA_HOURS,
   BUSINESS_HOURS,
+  SUPPORT_HOURS,
+  supportHoursAt,
   SUPPORT_HOLIDAYS,
   REOPEN_WINDOW_DAYS,
   LOOP_GUARD_MAX_OUTBOUND,

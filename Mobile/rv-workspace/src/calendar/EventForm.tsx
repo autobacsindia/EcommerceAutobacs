@@ -38,7 +38,8 @@ export function EventForm({ day, you, people, existing, moveOnly = false, onSave
   const [clientId] = useState(newClientId);
   const lines = useOfficeHours();
   const [f, setF] = useState<Form>(() => startForm(day, you, existing, hoursOn(lines, day)?.start));
-  const open = hoursOn(lines, f.day)?.start ?? '09:00';
+  const hours = hoursOn(lines, f.day);
+  const open = hours?.start ?? '09:00';
   const [lead, setLead] = useState<LeadPick | null>(null);
   const [rev, setRev] = useState(existing?.rev ?? 0);
   const [theirs, setTheirs] = useState<EventDetail | null>(null);
@@ -94,7 +95,7 @@ export function EventForm({ day, you, people, existing, moveOnly = false, onSave
           {picksLead ? (lead ? (
             <View style={{ gap: spacing.sm, backgroundColor: colors.greenSoft, borderRadius: radius.md, padding: spacing.md }}>
               <T kind="bodyBold">{[lead.name, lead.about].filter(Boolean).join(' · ')}</T>
-              <T kind="small">{`Saving moves the next follow-up on this lead${lead.holder && !lead.holder.mine ? `, for ${lead.holder.name}` : ''}. The lead page shows the same date. Follow-up times are 10 am to 7 pm, Monday to Saturday.`}</T>
+              <T kind="small">{`Saving moves the next follow-up on this lead${lead.holder && !lead.holder.mine ? `, for ${lead.holder.name}` : ''}. The lead page shows the same date. ${hours ? `Follow-up times are ${clockText(hours.start)} to ${clockText(hours.end)}, Monday to Saturday.` : ''}`}</T>
               <Button label="Remove lead" onPress={() => setLead(null)} />
             </View>
           ) : <LeadPicker onPick={(l) => { setLead(l); set({ allDay: false }); }} />) : null}

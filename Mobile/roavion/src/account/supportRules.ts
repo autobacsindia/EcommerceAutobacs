@@ -4,8 +4,6 @@
  * public fields of their own tickets.
  */
 
-export const SUPPORT_HOURS_LABEL = 'Mon–Sat, 10:00 AM – 6:00 PM IST';
-
 export type TicketStatus = 'new' | 'open' | 'pending_customer' | 'on_hold' | 'resolved' | 'closed';
 
 /** Same words as the website. */

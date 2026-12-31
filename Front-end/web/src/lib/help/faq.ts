@@ -23,6 +23,7 @@
 import {
   RETURN_POLICY_QUESTION, RETURN_POLICY_SUMMARY, RETURN_WINDOW_DAYS, RETURN_WINDOW_DAYS_OURS, UNBOXING_VIDEO_RULE,
 } from '@/lib/constants';
+import { supportHoursText } from '@/lib/supportHours';
 import { SUPPORT_EMAIL, SUPPORT_PHONE_DISPLAY } from '@/lib/contactInfo';
 
 export interface FaqLink {
@@ -251,7 +252,8 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
       {
         id: 'contact-us',
         question: 'How do I contact you?',
-        answer: `Call or WhatsApp us on ${SUPPORT_PHONE_DISPLAY}, email ${SUPPORT_EMAIL}, or send a message from our Contact page. We are available Monday to Saturday, 10 AM to 6 PM.`,
+        // Read each time: the hours change by date.
+        get answer() { return `Call or WhatsApp us on ${SUPPORT_PHONE_DISPLAY}, email ${SUPPORT_EMAIL}, or send a message from our Contact page. We are available ${supportHoursText()}.`; },
         links: [{ label: 'Contact us', href: '/contact' }],
       },
     ],
