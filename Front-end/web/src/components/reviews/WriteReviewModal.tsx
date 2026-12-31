@@ -144,7 +144,7 @@ export default function WriteReviewModal({
                 ))}
                 <span className="ml-2 text-sm font-medium text-ink-muted">
                   {hoverRating || rating ? (
-                    <span className="text-yellow-600">
+                    <span className="text-yellow-700">
                       {hoverRating || rating} Star{(hoverRating || rating) > 1 ? 's' : ''}
                     </span>
                   ) : (
@@ -183,7 +183,7 @@ export default function WriteReviewModal({
                 className="w-full px-3 py-2 border border-hairline rounded-lg focus:ring-2 focus:ring-gold focus:border-gold transition resize-none"
               />
               <div className="flex justify-end">
-                <span className={`text-xs ${comment.length > 0 && comment.length < 10 ? 'text-red-500' : 'text-ink-muted'}`}>
+                <span className={`text-xs ${comment.length > 0 && comment.length < 10 ? 'text-red-600' : 'text-ink-muted'}`}>
                   {comment.length} characters (min. 10)
                 </span>
               </div>

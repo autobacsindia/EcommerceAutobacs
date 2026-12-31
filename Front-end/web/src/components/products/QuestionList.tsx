@@ -96,7 +96,7 @@ export default function QuestionList({ productId, legacyQna = [] }: QuestionList
           
           {item.answer && (
             <div className="flex items-start gap-3 pl-9 border-t border-hairline pt-3 mt-3">
-              <span className="flex-shrink-0 h-6 w-6 rounded-full bg-green-100 text-green-600 flex items-center justify-center font-bold text-xs">A</span>
+              <span className="flex-shrink-0 h-6 w-6 rounded-full bg-green-100 text-green-700 flex items-center justify-center font-bold text-xs">A</span>
               <p className="text-ink/80 leading-relaxed">{item.answer}</p>
             </div>
           )}

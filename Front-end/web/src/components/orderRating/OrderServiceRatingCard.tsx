@@ -37,7 +37,7 @@ export default function OrderServiceRatingCard({ orderId, status }: { orderId: s
         <div className="mt-3 flex items-center gap-3">
           <span className="flex gap-0.5" aria-label={`${rating.stars} out of 5 stars`}>
             {[1, 2, 3, 4, 5].map((n) => (
-              <Star key={n} className={`h-5 w-5 ${rating.stars >= n ? 'fill-gold text-gold' : 'text-hairline'}`} aria-hidden />
+              <Star key={n} className={`h-5 w-5 ${rating.stars >= n ? 'fill-gold text-gold' : 'text-[var(--field-line)]'}`} aria-hidden />
             ))}
           </span>
           <span className="text-[14px] text-ink-muted">{ratingEditNote(rating)}</span>

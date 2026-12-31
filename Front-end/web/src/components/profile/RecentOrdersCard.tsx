@@ -36,7 +36,7 @@ export default function RecentOrdersCard() {
         {orders.length > 0 && (
           <Link
             href="/orders"
-            className="text-xs font-display text-gold hover:text-gold/80 inline-flex items-center gap-1"
+            className="text-xs font-display text-gold hover:text-gold inline-flex items-center gap-1"
           >
             View all <ChevronRight className="h-3 w-3" />
           </Link>

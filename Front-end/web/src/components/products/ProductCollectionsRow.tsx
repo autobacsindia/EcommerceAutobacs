@@ -240,14 +240,14 @@ export default function ProductCollectionsRow({
                             >
                               <Heart className={`h-4 w-4 transition-colors duration-200 ${
                                 isInWishlist(product._id) 
-                                  ? 'text-red-500 fill-current' 
+                                  ? 'text-red-600 fill-current' 
                                   : 'text-ink-muted'
                               }`} />
                             </button>
 
                             {/* Sale Badge - Smaller */}
                             {product.originalPrice && product.originalPrice > product.price && (
-                              <div className="absolute top-2 left-2 bg-red-500 text-white px-2 py-0.5 rounded-full text-xs font-bold">
+                              <div className="absolute top-2 left-2 bg-red-600 text-white px-2 py-0.5 rounded-full text-xs font-bold">
                                 SALE
                               </div>
                             )}

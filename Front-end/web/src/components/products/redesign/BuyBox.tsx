@@ -304,7 +304,7 @@ export default function BuyBox({
           mrp={onSale ? activeOriginal : null}
         />
         {needsSelection && festivalRange?.anyOffer && (
-          <span className="w-full text-[13px] font-semibold text-[#b4231a] dark:text-[#ff8a7a]">
+          <span className="w-full text-[13px] font-semibold text-danger">
             {offerLabel.icon} {offerLabel.name} prices — pick a model to see its saving
           </span>
         )}

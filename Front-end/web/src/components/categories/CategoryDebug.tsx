@@ -31,7 +31,7 @@ export default function CategoryDebug() {
   }
 
   if (error) {
-    return <div className="p-6 text-red-500">Error: {error}</div>;
+    return <div className="p-6 text-red-600">Error: {error}</div>;
   }
 
   // Find specific categories
@@ -60,7 +60,7 @@ export default function CategoryDebug() {
                 {bodyKitsCategory.parent && <p>Parent ID: {typeof bodyKitsCategory.parent === 'string' ? bodyKitsCategory.parent : bodyKitsCategory.parent._id}</p>}
               </div>
             ) : (
-              <p className="text-red-500">Not found</p>
+              <p className="text-red-600">Not found</p>
             )}
           </div>
           
@@ -75,7 +75,7 @@ export default function CategoryDebug() {
                 {audioCategory.parent && <p>Parent ID: {typeof audioCategory.parent === 'string' ? audioCategory.parent : audioCategory.parent._id}</p>}
               </div>
             ) : (
-              <p className="text-red-500">Not found</p>
+              <p className="text-red-600">Not found</p>
             )}
           </div>
           
@@ -90,7 +90,7 @@ export default function CategoryDebug() {
                 {lightsCategory.parent && <p>Parent ID: {typeof lightsCategory.parent === 'string' ? lightsCategory.parent : lightsCategory.parent._id}</p>}
               </div>
             ) : (
-              <p className="text-red-500">Not found</p>
+              <p className="text-red-600">Not found</p>
             )}
           </div>
         </div>

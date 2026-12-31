@@ -791,11 +791,11 @@ export default function OrderDetailPage() {
           <div className="bg-orange-500/10 border border-orange-500/30 rounded-lg p-6 mb-6">
             <h2 className="font-display font-bold text-orange-700 uppercase tracking-wide mb-4">Return Request</h2>
             <div className="grid md:grid-cols-2 gap-4">
-              <div><p className="text-xs text-orange-700/70 font-display mb-1">Status</p><p className="text-orange-700 font-display font-bold">{(order.returnRequest.status || 'pending').toUpperCase()}</p></div>
+              <div><p className="text-xs text-orange-700 font-display mb-1">Status</p><p className="text-orange-700 font-display font-bold">{(order.returnRequest.status || 'pending').toUpperCase()}</p></div>
               {order.returnRequest.reason && (
-                <div><p className="text-xs text-orange-700/70 font-display mb-1">Reason</p><p className="text-orange-700 font-display text-sm">{order.returnRequest.reason}</p></div>
+                <div><p className="text-xs text-orange-700 font-display mb-1">Reason</p><p className="text-orange-700 font-display text-sm">{order.returnRequest.reason}</p></div>
               )}
-              <div><p className="text-xs text-orange-700/70 font-display mb-1">Requested On</p><p className="text-orange-700 font-display text-sm">{formatDate(order.returnRequest.requestedAt)}</p></div>
+              <div><p className="text-xs text-orange-700 font-display mb-1">Requested On</p><p className="text-orange-700 font-display text-sm">{formatDate(order.returnRequest.requestedAt)}</p></div>
             </div>
           </div>
         )}
@@ -805,9 +805,9 @@ export default function OrderDetailPage() {
           <div className="bg-gold/10 border border-gold/30 rounded-lg p-6 mb-6">
             <h2 className="font-display font-bold text-gold uppercase tracking-wide mb-4">Refund Information</h2>
             <div className="grid md:grid-cols-3 gap-4">
-              <div><p className="text-xs text-gold/70 font-display mb-1">Refund Amount</p><p className="text-xl font-display font-bold text-gold">{formatRupees((order.refundDetails.amount || 0), { exact: true })}</p></div>
-              <div><p className="text-xs text-gold/70 font-display mb-1">Status</p><p className="text-ink/70 font-display font-bold">{order.refundDetails.status.toUpperCase()}</p></div>
-              <div><p className="text-xs text-gold/70 font-display mb-1">Method</p><p className="text-ink/70 font-display font-bold">{(order.refundDetails.refundMethod || '').replace(/_/g, ' ').toUpperCase()}</p></div>
+              <div><p className="text-xs text-gold font-display mb-1">Refund Amount</p><p className="text-xl font-display font-bold text-gold">{formatRupees((order.refundDetails.amount || 0), { exact: true })}</p></div>
+              <div><p className="text-xs text-gold font-display mb-1">Status</p><p className="text-ink/70 font-display font-bold">{order.refundDetails.status.toUpperCase()}</p></div>
+              <div><p className="text-xs text-gold font-display mb-1">Method</p><p className="text-ink/70 font-display font-bold">{(order.refundDetails.refundMethod || '').replace(/_/g, ' ').toUpperCase()}</p></div>
             </div>
           </div>
         )}
@@ -1159,7 +1159,7 @@ export default function OrderDetailPage() {
                   <div className="text-right flex flex-col items-end gap-2 shrink-0">
                     <p className="font-display font-bold text-gold">{formatRupees(((item.price || 0) * (item.quantity || 0)), { exact: true })}</p>
                     {product?._id && !order.preOrder && (
-                      <button onClick={() => handleBuyAgain(item)} disabled={addingToCart === item._id} className="flex items-center gap-1 text-[15px] text-gold hover:text-obsidian hover:bg-gold border border-gold/30 px-2 py-1 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-display font-bold">
+                      <button onClick={() => handleBuyAgain(item)} disabled={addingToCart === item._id} className="flex items-center gap-1 text-[15px] text-gold hover:text-white hover:bg-gold border border-gold/30 px-2 py-1 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-display font-bold">
                         {addingToCart === item._id ? <div className="w-3 h-3 border border-current border-t-transparent rounded-full animate-spin" /> : <ShoppingCart className="h-3 w-3" />}
                         Buy Again
                       </button>
@@ -1188,7 +1188,7 @@ export default function OrderDetailPage() {
                         ? ['delivered', 'returned'].includes(order.status)
                         : state === 'delivered';
                     })() && product?._id && (
-                      <button onClick={() => handleWriteReview(item)} className="flex items-center gap-1 text-[15px] text-gold hover:text-obsidian hover:bg-gold border border-gold/30 px-2 py-1 rounded-full transition-colors font-display font-bold">
+                      <button onClick={() => handleWriteReview(item)} className="flex items-center gap-1 text-[15px] text-gold hover:text-white hover:bg-gold border border-gold/30 px-2 py-1 rounded-full transition-colors font-display font-bold">
                         <Star className="h-3 w-3" />
                         Review
                       </button>
@@ -1240,7 +1240,7 @@ export default function OrderDetailPage() {
             >
               <h3 className="text-[12px] font-display font-bold text-ink-muted uppercase tracking-[0.12em]">
                 Order Timeline
-                <span className="ml-2 text-ink/40 normal-case tracking-normal">({order.statusHistory.length})</span>
+                <span className="ml-2 text-ink-muted normal-case tracking-normal">({order.statusHistory.length})</span>
               </h3>
               <ChevronDown className={`w-4 h-4 text-ink-muted transition-transform ${showTimeline ? 'rotate-180' : ''}`} />
             </button>

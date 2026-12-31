@@ -159,7 +159,7 @@ export default function VehicleFilterSidebar() {
     return (
       <div className="bg-obsidian rounded-lg shadow-md p-4">
         <h3 className="font-semibold text-ink mb-4">Filter by Vehicle</h3>
-        <div className="text-red-500 text-sm">
+        <div className="text-red-600 text-sm">
           {error}
         </div>
       </div>

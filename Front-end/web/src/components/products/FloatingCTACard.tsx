@@ -156,7 +156,7 @@ export default function FloatingCTACard({ product }: FloatingCTACardProps) {
           whileTap={{ scale: 0.98 }}
           onClick={handleAddToCart}
           disabled={product.stock === 'out' || cartLoading}
-          className="w-full bg-orange-500 hover:bg-orange-600 disabled:bg-obsidian-deep disabled:text-ink-muted text-white font-bold py-4 px-6 rounded-xl transition-all duration-200 flex items-center justify-center gap-3 text-lg shadow-lg shadow-orange-500/30"
+          className="w-full bg-orange-700 hover:bg-orange-800 disabled:bg-obsidian-deep disabled:text-ink-muted text-white font-bold py-4 px-6 rounded-xl transition-all duration-200 flex items-center justify-center gap-3 text-lg shadow-lg shadow-orange-500/30"
         >
           <ShoppingCart className="w-6 h-6" />
           {cartLoading ? 'Adding...' : 'Add to Cart'}
