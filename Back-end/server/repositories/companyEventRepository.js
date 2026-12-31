@@ -1,7 +1,9 @@
 import mongoose from 'mongoose';
 import CompanyEvent from '../models/CompanyEvent.js';
 import CompanyEventChange from '../models/CompanyEventChange.js';
+import AppError from '../utils/AppError.js';
 import { PERSONAL } from '../config/companyCalendar.js';
+import calendarRepo, { sharedFields } from './companyCalendarRepository.js';
 import noticeRepo from './companyNoticeRepository.js';
 
 /** Data access for the company calendar. Who may do what: services/companyCalendar/access.js. */
@@ -16,7 +18,9 @@ async function inTransaction(fn) {
 const changeRow = (e, log) => ({ _id: `${e._id}:${e.rev}`, event: e._id, rev: e.rev, title: e.title, at: new Date(), ...(e.kind === PERSONAL && { personal: true }), ...log });
 
 async function insert(doc, log, notice, session) {
-  const [row] = await CompanyEvent.create([doc], { session });
+  const cal = doc.calendar ? await calendarRepo.hold(doc.calendar, session) : null;
+  if (doc.calendar && !cal) throw new AppError('This calendar was closed just now.', 409, { expose: true });
+  const [row] = await CompanyEvent.create([cal ? { ...doc, ...sharedFields(cal) } : doc], { session });
   const e = row.toObject();
   await CompanyEventChange.create([changeRow(e, log)], { session });
   if (notice) await noticeRepo.add(notice, session);
@@ -45,6 +49,19 @@ const companyEventRepository = {
   split: (old, next) => inTransaction(async (session) => {
     if (!(await change({ ...old, status: 'live' }, session))) return null;
     return insert(next.doc, next.log, next.notice, session);
+  }),
+
+  /**
+   * One person's answer in place of their last one, in one atomic step: two people answering at
+   * once both count. Not a change to the event: no rev, no history, updatedAt stays. null = cancelled.
+   */
+  reply: (id, reply, { forgetBefore, notice }) => inTransaction(async (session) => {
+    const isMine = { $and: [{ $eq: ['$$r.user', reply.user] }, ...(reply.onDay ? [{ $eq: ['$$r.onDay', reply.onDay] }] : [])] };
+    const isOld = { $and: [{ $ne: ['$$r.onDay', ''] }, { $lt: ['$$r.onDay', forgetBefore] }] };
+    const kept = { $filter: { input: { $ifNull: ['$replies', []] }, as: 'r', cond: { $not: [{ $or: [isMine, isOld] }] } } };
+    const e = await CompanyEvent.findOneAndUpdate({ _id: id, status: 'live' }, [{ $set: { replies: { $concatArrays: [kept, reply.answer ? [{ $literal: reply }] : []] } } }], { new: true, timestamps: false, updatePipeline: true, session }).lean();
+    if (e && notice) await noticeRepo.add(notice, session);
+    return e;
   }),
 
   /** Live events that can fall in [from, to] and match `scope`. */

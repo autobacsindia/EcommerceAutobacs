@@ -33,6 +33,11 @@ export const COMPANY_REMINDERS = Object.freeze([0, 5, 10, 15, 30, 60, 120, 1440,
 export const REMINDERS_MAX = 5;
 export const AUDIENCES = Object.freeze(['all', 'teams', 'people']);
 
+/** Shared calendars with a name (models/CompanyCalendar.js). */
+export const CALENDARS_MAX = 100;
+export const CALENDAR_NAME_MAX = 60;
+export const CALENDAR_LOG_MAX = 100;
+
 export const PEOPLE_MAX = 100;
 /** Longest single event, and how far one date of a repeating event may be moved. */
 export const SPAN_DAYS_MAX = 31;
@@ -42,6 +47,20 @@ export const CANCEL_NOTE_MAX = 300;
 export const NO_END = '9999-12-31';
 /** Most events read for one view; past it the answer says `capped`. */
 export const EVENTS_CAP = 1000;
+/** The kinds people say yes or no to. A deadline and an announcement are only told. */
+export const REPLY_KINDS = Object.freeze(['meeting', 'event', 'hr_event']);
+export const ANSWERS = Object.freeze(['yes', 'no', 'maybe']);
+export const REPLY_NOTE_MAX = 200;
+/** An answer for one date of a repeating event is dropped this long after it. */
+export const REPLIES_KEPT_DAYS = 60;
+
+/** What makes somebody busy when it has a time. */
+export const BUSY_KINDS = Object.freeze([...REPLY_KINDS, PERSONAL]);
+export const AVAILABILITY_DAYS_MAX = 14;
+export const OFFICE_DAY = Object.freeze({ from: '10:00', to: '18:00' });
+export const SUGGEST_MAX = 6;
+export const SUGGEST_PER_DAY = 2;
+
 /** Search looks a year back and as far ahead as an event can be made. */
 export const SEARCH_BACK_DAYS = 365;
 export const SEARCH_AHEAD_DAYS = 730;

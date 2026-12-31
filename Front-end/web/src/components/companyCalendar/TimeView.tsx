@@ -6,7 +6,7 @@ import { dayLabel, longDayLabel } from '@/lib/monthGrid';
 import { Chip, isDone, placeOf, type GrabItem, type OpenItem } from './ItemChip';
 import { byDays, canMove, daysBetween, stretch, toEnd, toStart, type When } from './move';
 import { HOUR_PX, minutes, placeDay, slotAt } from './timeLayout';
-import { allDayOn, lookOf, spoken, timeText, type CompanyOccurrence, type FeedItem } from './types';
+import { allDayOn, isWaiting, lookOf, spoken, timeText, type CompanyOccurrence, type FeedItem } from './types';
 import { dayAt, useDrag } from './useDrag';
 import { layoutRow } from './weekLayout';
 import { elsewhere, hereTime } from './zone';
@@ -86,7 +86,7 @@ export default function TimeView({ days, today, items, byDay, closed, canAdd, on
             <span className="self-end pb-1 pr-1.5 text-right text-[10px] text-gray-600">{abroad && <span className="mr-2">You</span>}India</span>
             {days.map((d) => (
               <button key={d} type="button" onClick={() => onDay(d)} aria-label={`${d === today ? 'Today, ' : ''}open ${longDayLabel(d)}`} className="group border-l border-gray-200 py-1 text-center">
-                <span className={`block text-[11px] font-medium uppercase ${d === today ? 'text-[#0a6b3b]' : 'text-gray-600'}`}>{dayLabel(d).slice(0, 3)}</span>
+                <span className={`block text-[11px] font-medium uppercase ${d === today ? 'text-green-800' : 'text-gray-600'}`}>{dayLabel(d).slice(0, 3)}</span>
                 <span className={`mx-auto grid h-8 w-8 place-items-center rounded-full text-lg sm:h-9 sm:w-9 sm:text-xl ${d === today ? 'bg-[#0a6b3b] text-[#ffffff]' : 'text-gray-900 group-hover:bg-gray-200'}`}>{Number(d.slice(8))}</span>
               </button>
             ))}
@@ -120,7 +120,7 @@ export default function TimeView({ days, today, items, byDay, closed, canAdd, on
                   const look = lookOf(item);
                   return (
                     <button key={item.key} type="button" data-item={item.key} onClick={(e) => onItem(item, placeOf(e))} onPointerDown={(e) => grab(e, item)} aria-label={spoken(item)} title={`${item.title} · ${timeText(item)}`}
-                      style={{ top: y + 1, height: height - 2, left: `calc(${(lane / lanes) * 100}% + 1px)`, width: `calc(${100 / lanes}% - 6px)`, background: look.soft, color: look.ink, borderLeft: `3px solid ${look.main}` }}
+                      style={{ top: y + 1, height: height - 2, left: `calc(${(lane / lanes) * 100}% + 1px)`, width: `calc(${100 / lanes}% - 6px)`, background: isWaiting(item) ? 'var(--color-white)' : look.soft, color: isWaiting(item) ? 'var(--color-gray-900)' : look.ink, borderColor: look.main, borderStyle: isWaiting(item) ? 'dashed dashed dashed solid' : 'solid', borderWidth: isWaiting(item) ? '1px 1px 1px 3px' : '0 0 0 3px' }}
                       className={`absolute flex flex-col justify-start overflow-hidden rounded px-1 py-0.5 text-left text-xs leading-tight hover:brightness-95 sm:px-1.5 ${isDone(item) ? 'line-through opacity-60' : ''} ${drag.preview?.key === item.key ? 'opacity-40' : ''}`}>
                       {/* Half an hour has room for one line. */}
                       <span className={`block w-full font-semibold ${height < HOUR_PX ? 'truncate' : 'line-clamp-2'}`}>{item.title}{height < HOUR_PX && <span className="font-normal">, {formatDueTime(item.time)}</span>}</span>

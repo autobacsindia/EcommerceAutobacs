@@ -3,7 +3,7 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
-import type { Change, Clashes, CompanyEvent, CompanyFeed, EventWrite, FeedItem, HistoryPage, PickList } from './types';
+import type { Answer, Availability, Change, Clashes, CompanyEvent, CompanyFeed, EventWrite, FeedItem, HistoryPage, PickList, SharedCalendar } from './types';
 
 const BASE = '/staff/company-calendar';
 /** Tells the server this page knows personal events and the person's own repeat rules. */
@@ -64,6 +64,20 @@ export const useClashes = (ask: object | null) => useQuery({
   retry: false,
   staleTime: 60_000,
 });
+export const useAvailability = (ask: object) => useQuery({
+  queryKey: staffKeys.companyAvailability(JSON.stringify(ask)),
+  queryFn: () => apiClient.post<Availability>(`${BASE}/availability`, ask),
+  placeholderData: keepPreviousData,
+  retry: false,
+  staleTime: 60_000,
+});
+const CALENDARS = `${BASE}/calendars`;
+type Saved = { success: boolean; calendar: SharedCalendar };
+export const createSharedCalendar = (body: object) => apiClient.post<Saved>(CALENDARS, body);
+export const updateSharedCalendar = (id: string, body: object) => apiClient.patch<Saved>(`${CALENDARS}/${id}`, body);
+export const closeSharedCalendar = (id: string, rev: number) => apiClient.post<Saved>(`${CALENDARS}/${id}/close`, { rev });
+export const reopenSharedCalendar = (id: string, rev: number) => apiClient.post<Saved>(`${CALENDARS}/${id}/reopen`, { rev });
+export const replyToCompanyEvent = (id: string, body: { answer: Answer | ''; onDay?: string; note?: string }) => apiClient.post<{ success: boolean; event: CompanyEvent }>(`${BASE}/events/${id}/reply?${V}`, body);
 export const setSalaryDate = (month: string, body: { date: string | null; was: string }) => apiClient.put<{ success: boolean }>(`${BASE}/salary/${month}`, body);
 
 export const createCompanyEvent = (body: object) => apiClient.post<EventWrite>(`${BASE}/events`, body);

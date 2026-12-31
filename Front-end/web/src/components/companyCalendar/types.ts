@@ -10,16 +10,25 @@ export type Repeat = '' | 'workdays' | 'weekly' | 'fortnightly' | 'monthly' | 'c
 export type Rule = { freq: 'day' | 'week' | 'month' | 'year'; every: number; weekdays: number[]; by: 'date' | 'nth' | 'last'; count: number | null };
 export type ColourName = 'red' | 'orange' | 'yellow' | 'green' | 'teal' | 'blue' | 'purple' | 'pink' | 'brown' | 'grey';
 /** Optional: a server from before them does not send these. */
-type Extras = { location?: string; colour?: ColourName | ''; free?: boolean };
+type Extras = { /** The shared calendar it is in. */ calendar?: string | null; location?: string; colour?: ColourName | ''; free?: boolean };
 export type AudienceMode = 'all' | 'teams' | 'people';
 export type Person = { id: string; name: string };
 export type Audience = { mode: AudienceMode; teams: string[]; label: string };
+
+export type Answer = 'yes' | 'no' | 'maybe';
+/** `onDay` null = for every date. The note comes only to whoever runs the event, and to its writer. */
+export type Reply = { id: string; name: string; answer: Answer; onDay: string | null; note?: string };
+export type Availability = {
+  people: (Person & { busy: { day: string; start: string; end: string }[]; away: { day: string; half: boolean }[] })[];
+  closed: { day: string; name: string }[]; suggest: { day: string; start: string; end: string }[];
+};
 
 /** One date of a company event. `onDay` names it in its series, also after it was moved. */
 export type CompanyOccurrence = Extras & {
   key: string; kind: 'company'; id: string; title: string; category: CompanyKind; repeat: Repeat; rev: number; mine: boolean;
   audience: Audience; can: { edit: boolean };
   onDay: string; day: string; endDay: string; time: string | null; endTime: string | null; moved: boolean;
+  /** Is the viewer asked if they come, and what they said. */ asked?: boolean; reply?: Answer | '';
 };
 /** A sales-calendar item or the viewer's own task, exactly as the sales calendar sends it. */
 export type SalesItem = CalendarItem & { endDay: string };
@@ -32,15 +41,20 @@ export type HrItem = {
 export type FeedItem = CompanyOccurrence | SalesItem | HrItem;
 export type Clashes = { holidays: { day: string; name: string }[]; away: string[] };
 
+/** A calendar with a name (services/companyCalendar/calendars.js). `audience` and `editors` come only to whoever runs it. */
+export type SharedCalendar = {
+  id: string; name: string; colour: ColourName; rev: number; kinds: CompanyKind[]; label: string; can: { add: boolean; run: boolean };
+  audience?: { mode: AudienceMode; teams: string[]; people: Person[] }; editors?: Person[];
+};
 export type CompanyFeed = {
-  from: string; to: string; today: string; items: FeedItem[]; missing: string[]; capped: string[];
-  you: { id: string; name: string; team: string; role: 'admin' | 'hr' | 'head' | 'employee'; canAdd: CompanyKind[]; hr?: boolean; sales: boolean };
+  from: string; to: string; today: string; items: FeedItem[]; calendars?: SharedCalendar[]; missing: string[]; capped: string[];
+  you: { id: string; name: string; team: string; role: 'admin' | 'hr' | 'head' | 'employee'; canAdd: CompanyKind[]; /** May make shared calendars. */ canShare?: boolean; hr?: boolean; sales: boolean };
 };
 export type CompanyEvent = Extras & {
   kind: 'company'; id: string; title: string; category: CompanyKind; kindLabel: string; description: string; repeat: Repeat; rule?: Rule | null; repeatUntil: string | null;
   day: string; endDay: string; time: string | null; endTime: string | null;
   exceptions: { day: string; cancelled: boolean; toDay: string | null; time: string | null; endTime: string | null; title?: string; description?: string; location?: string }[];
-  audience: Audience & { people: Person[] }; reminderMin: number | null; reminders?: number[]; rev: number; can: { edit: boolean };
+  audience: Audience & { people: Person[] }; reminderMin: number | null; reminders?: number[]; replies?: Reply[]; asked?: boolean; rev: number; can: { edit: boolean };
   cancelled: boolean; cancelNote: string; createdByName: string; updatedByName: string; updatedAt: string;
 };
 export type PickList = { teams: { key: string; label: string }[]; people: (Person & { team: string })[] };
@@ -110,7 +124,7 @@ export const reminderText = (min: number | null) => (min === null ? 'No reminder
 export const remindersOf = (e: Pick<CompanyEvent, 'reminders' | 'reminderMin'>): number[] => e.reminders ?? (e.reminderMin === null ? [] : [e.reminderMin]);
 
 const SOURCES: Record<string, string> = {
-  company: 'meetings and company events', holidays: 'holidays', salary: 'the salary date', away: 'leave and home days', sales: 'the sales calendar', tasks: 'your tasks', events: 'sales meetings', meta: 'Meta leads', leads: 'website leads', dues: 'pending dues',
+  company: 'meetings and company events', calendars: 'the shared calendars', holidays: 'holidays', salary: 'the salary date', away: 'leave and home days', sales: 'the sales calendar', tasks: 'your tasks', events: 'sales meetings', meta: 'Meta leads', leads: 'website leads', dues: 'pending dues',
 };
 export const sourcesText = (keys: string[]) => keys.map((k) => SOURCES[k] ?? k).join(', ');
 
@@ -123,8 +137,10 @@ export function whenText(i: Timed): string {
 }
 /** "All day" says nothing about a holiday. */
 export const itemTime = (i: FeedItem) => (i.kind !== 'hr' ? timeText(i) : i.half ? 'Half day' : i.optional ? 'Optional' : '');
-export const spoken = (i: FeedItem) => [lookOf(i).one, i.title, itemTime(i), i.kind === 'company' ? i.audience.label : ''].filter(Boolean).join(', ');
+export const spoken = (i: FeedItem) => [lookOf(i).one, i.title, itemTime(i), i.kind === 'company' ? i.audience.label : '', i.kind === 'company' && i.reply && { yes: 'you are coming', maybe: 'you may come', no: 'you are not coming' }[i.reply]].filter(Boolean).join(', ');
 
+/** Invited by name, and not answered yet. */
+export const isWaiting = (i: FeedItem) => i.kind === 'company' && !!i.asked && i.mine && !i.reply;
 /** The item's bar on one day: a timed event over several days fills the days between. */
 export const allDayOn = (i: FeedItem) => !i.time || i.day !== i.endDay;
 

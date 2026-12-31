@@ -17,6 +17,7 @@ import { byWhen, calendarFeed, taskItems } from '../salesCalendar/feed.js';
 import { readRange, todayIST } from '../salesCalendar/when.js';
 import { assertStaff, fail, idOf, isHeadUser, kindsFor, scopeQuery, teamOf } from './access.js';
 import { shapeOccurrence } from './events.js';
+import { calendarsOf, mayMakeCalendar } from './calendars.js';
 import { awayItems, holidayItems, salaryItems } from './hrFacts.js';
 import { occurrences } from './occurrences.js';
 
@@ -39,8 +40,10 @@ export async function companyFeed(actor, params = {}) {
   assertStaff(actor);
   const range = readRange(params.from, params.to);
   const now = new Date();
+  let calendars = [];
   const sources = {
     company: companyItems(actor, range),
+    calendars: calendarsOf(actor).then((list) => { calendars = list; return { items: [] }; }),
     holidays: holidayItems(actor, range).then((items) => ({ items })),
     salary: salaryItems(actor, range).then((items) => ({ items })),
     away: awayItems(actor, range),
@@ -63,11 +66,11 @@ export async function companyFeed(actor, params = {}) {
   // An admin only oversees: nothing on this calendar is late on them.
   if (isAdminUser(actor)) for (const it of items) if (it.late) it.late = false;
   return {
-    ...range, today: todayIST(now), items: items.sort(byWhen), missing, capped,
+    ...range, today: todayIST(now), items: items.sort(byWhen), calendars, missing, capped,
     you: {
       id: idOf(actor._id), name: actor.name || '', team: teamOf(actor),
       role: isAdminUser(actor) ? 'admin' : isHrUser(actor) ? 'hr' : isHeadUser(actor) ? 'head' : 'employee',
-      canAdd: kindsFor(actor), hr: isHrOrAdmin(actor), sales: !!calendarRole(actor),
+      canAdd: kindsFor(actor), canShare: mayMakeCalendar(actor), hr: isHrOrAdmin(actor), sales: !!calendarRole(actor),
     },
   };
 }

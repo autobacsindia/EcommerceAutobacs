@@ -8,6 +8,7 @@
  *              their own team (whoever was head when it was made)
  *   HR         the same as any employee, and makes and changes HR events for anyone
  *   admin      sees and changes everything, except personal events
+ *   editors    of a shared calendar (calendars.js) also make and change the events in it
  *   everyone   makes personal events: seen and changed by whoever made them, and nobody else
  *
  * Rights follow the person's CURRENT team and role, read on every request: someone who
@@ -15,7 +16,7 @@
  * may not see answers 404, so its existence does not leak.
  */
 import { COMPANY_KINDS, HEAD_KINDS, PERSONAL } from '../../config/companyCalendar.js';
-import { STAFF_TEAMS } from '../../config/staff.js';
+import { STAFF_TEAMS, STAFF_TEAM_LABELS } from '../../config/staff.js';
 import { isActiveStaffUser, isAdminUser, isHrUser } from '../../middleware/hrAuth.js';
 import { fail, idOf, same } from '../salesCalendar/access.js';
 
@@ -48,21 +49,26 @@ export const ownerTeamFor = (u, kind) => (kind === 'hr_event' ? STAFF_TEAMS.HR :
 
 export function isInvited(u, e) {
   if (isPersonal(e)) return same(e.createdBy, u._id);
-  const { mode, teams = [], people = [] } = e.audience;
+  return sees(u, e.audience);
+}
+/** Is an event or calendar with this audience for them? */
+export function sees(u, { mode, teams = [], people = [] }) {
   if (mode === 'all') return true;
   if (mode === 'teams') return !!teamOf(u) && teams.includes(teamOf(u));
   return people.some((p) => same(p.user, u._id));
 }
 
+export const audienceLabel = ({ mode, teams, people }) => (mode === 'all' ? 'Everyone' : mode === 'teams' ? teams.map((t) => STAFF_TEAM_LABELS[t]).join(', ') : `${people.length} ${people.length === 1 ? 'person' : 'people'}`);
+
 export function canEdit(u, e) {
   if (isPersonal(e)) return same(e.createdBy, u._id);
-  if (isAdminUser(u)) return true;
+  if (isAdminUser(u) || e.editors?.some((p) => same(p.user, u._id))) return true;
   if (!e.ownerTeam || e.ownerTeam !== teamOf(u)) return false;
   return e.kind === 'hr_event' ? isHrUser(u) : isHeadUser(u);
 }
 export const canSee = (u, e) => isInvited(u, e) || canEdit(u, e);
 
-/** The Mongo twin of canEdit; null = nothing. */
+/** The events they run: the Mongo twin of canEdit but for shared calendars they only add to. null = nothing. */
 export function editQuery(u) {
   if (isAdminUser(u)) return { kind: { $ne: PERSONAL } };
   const or = [];
@@ -71,13 +77,15 @@ export function editQuery(u) {
   return or.length ? { $or: or } : null;
 }
 
+/** The Mongo twin of `sees`, as a list for $or. */
+export function audienceScope(u) {
+  const team = teamOf(u);
+  return [{ 'audience.mode': 'all' }, { 'audience.mode': 'people', 'audience.people.user': u._id }, ...(team ? [{ 'audience.mode': 'teams', 'audience.teams': team }] : [])];
+}
 /** The Mongo twin of canSee. */
 export function scopeQuery(u) {
   if (isAdminUser(u)) return { $or: [{ kind: { $ne: PERSONAL } }, { createdBy: u._id }] };
-  const team = teamOf(u);
-  const or = [{ 'audience.mode': 'all' }, { 'audience.mode': 'people', 'audience.people.user': u._id }];
-  if (team) or.push({ 'audience.mode': 'teams', 'audience.teams': team });
-  return { $or: [...or, ...(editQuery(u)?.$or ?? [])] };
+  return { $or: [...audienceScope(u), { 'editors.user': u._id }, ...(editQuery(u)?.$or ?? [])] };
 }
 
 /** Who else is on an HR event is nobody else's business: an appraisal, an exit talk. */
