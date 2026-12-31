@@ -3,7 +3,7 @@ import Link from 'next/link';
 import PreOrderFooterLink from '@/components/preorder/PreOrderFooterLink';
 import Img from './Img';
 import { Facebook, Instagram, YouTube, LinkedIn, Phone, Mail, WhatsApp, Headset, Lock } from './icons';
-import { brand, footer } from './homeContent';
+import { brand, footer, footerCopyright } from './homeContent';
 import { SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_TEL, SUPPORT_EMAIL, whatsappLink } from '@/lib/contactInfo';
 
 const SOCIAL_ICONS: Record<string, FC<SVGProps<SVGSVGElement>>> = {
@@ -100,7 +100,7 @@ export default function RedesignFooter() {
       </div>
 
       <div className="footer-bottom">
-        <p><span>{footer.copyright}</span> <span>{footer.ownership}</span></p>
+        <p><span suppressHydrationWarning>{footerCopyright()}</span> <span>{footer.ownership}</span></p>
         <p className="footer-secure">
           <Lock aria-hidden="true" /> Secure payments by Razorpay · UPI · Cards · Net Banking · EMI
         </p>

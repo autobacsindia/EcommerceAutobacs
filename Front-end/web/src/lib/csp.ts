@@ -150,8 +150,11 @@ function buildPolicy(scriptSrc: string): string {
     // dropped on every product page while www.google.com sat in the list looking
     // like it covered it. Same trap as the clarity.ms → c.bing.com redirect above.
     //
+    // Sentry: our project is in the EU region, so the browser posts to
+    // o<id>.ingest.de.sentry.io, which `*.ingest.sentry.io` does NOT match.
+    //
     // apiOrigin(): the live visitor count calls the backend directly (lib/live/livePresence.ts).
-    `connect-src 'self' ${apiOrigin()} ${R2_UPLOAD_ORIGIN} https://api.cloudinary.com https://*.ingest.sentry.io https://r.lr-ingest.io https://api.razorpay.com https://cdn.razorpay.com https://lumberjack.razorpay.com https://maps.googleapis.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://analytics.google.com https://www.google.com https://www.google.co.in https://google.com https://google.co.in https://googleads.g.doubleclick.net https://stats.g.doubleclick.net https://www.googleadservices.com https://ad.doubleclick.net https://www.facebook.com https://connect.facebook.net https://*.clarity.ms`,
+    `connect-src 'self' ${apiOrigin()} ${R2_UPLOAD_ORIGIN} https://api.cloudinary.com https://*.ingest.sentry.io https://*.ingest.de.sentry.io https://r.lr-ingest.io https://api.razorpay.com https://cdn.razorpay.com https://lumberjack.razorpay.com https://maps.googleapis.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://analytics.google.com https://www.google.com https://www.google.co.in https://google.com https://google.co.in https://googleads.g.doubleclick.net https://stats.g.doubleclick.net https://www.googleadservices.com https://ad.doubleclick.net https://www.facebook.com https://connect.facebook.net https://*.clarity.ms`,
     // Razorpay renders its payment UI (checkout) and the EMI affordability
     // widget's "View plans" modal inside iframes. googletagmanager.com is the
     // GTM <noscript> ns.html iframe (layout.tsx) — without it that fallback is

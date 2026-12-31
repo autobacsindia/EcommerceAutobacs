@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { socialLoginErrorMessage, type AuthPageParams } from '@/lib/authPageParams';
 import Link from 'next/link';
+import { currentYearIST } from '@/lib/datetime';
 import { useAuth } from '@/context/AuthContext';
 import { useRateLimitTimer } from '@/lib/hooks/useRateLimitTimer';
 import { navigateTo } from '@/lib/utils/navigation';
@@ -311,8 +312,8 @@ export default function LoginClient({ reason, redirect, offer, error: errorCode 
               <Link href={LEGAL_LINKS.privacy.href} className="hover:text-ink transition-colors">{LEGAL_LINKS.privacy.label}</Link>
               <Link href="/help" className="hover:text-ink transition-colors">Help</Link>
             </div>
-            <p className="text-xs text-ink-muted font-display">
-              Copyright © {new Date().getFullYear()} {BRAND_NAME}. All rights reserved
+            <p className="text-xs text-ink-muted font-display" suppressHydrationWarning>
+              Copyright © {currentYearIST()} {BRAND_NAME}. All rights reserved
             </p>
           </div>
         </div>

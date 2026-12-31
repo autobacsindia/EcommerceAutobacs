@@ -16,6 +16,7 @@
  */
 
 import { LEGAL_LINK_LIST, BRAND_NAME, BRAND_OWNERSHIP_LINE, SOCIAL_LINKS } from '@/lib/constants';
+import { currentYearIST } from '@/lib/datetime';
 
 /** Neutral placeholder shown when an `image` is empty/missing. */
 export const FALLBACK_IMAGE = '';
@@ -526,7 +527,6 @@ export const footer = {
       links: LEGAL_LINK_LIST.map((l) => ({ label: l.label, href: l.href })),
     },
   ],
-  copyright: `© ${new Date().getFullYear()} ${BRAND_NAME}. All rights reserved.`,
   ownership: BRAND_OWNERSHIP_LINE,
   social: [
     { label: 'Facebook', href: SOCIAL_LINKS.facebook },
@@ -535,3 +535,6 @@ export const footer = {
     { label: 'LinkedIn', href: SOCIAL_LINKS.linkedin },
   ],
 };
+
+/** A function, not a constant: a server that stays up over New Year must not keep the old year. */
+export const footerCopyright = (now?: Date) => `© ${currentYearIST(now)} ${BRAND_NAME}. All rights reserved.`;

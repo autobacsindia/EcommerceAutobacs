@@ -185,6 +185,12 @@ describe('tags delivered through GTM', () => {
     expect(allows(directive(await csp(), 'connect-src'), url)).toBe(true);
   });
 
+  test.each(['o1.ingest.de.sentry.io', 'o1.ingest.sentry.io'])('connect-src allows browser error reports to %s', async (host) => {
+    // Our Sentry project is in the EU region. `*.ingest.sentry.io` does not cover
+    // `ingest.de.sentry.io`, so every browser report was dropped until 2027-01-01.
+    expect(allows(directive(await csp(), 'connect-src'), `https://${host}/api/1/envelope/`)).toBe(true);
+  });
+
   test('script-src still lists the tag host for browsers without strict-dynamic', async () => {
     expect(allows(directive(await csp(), 'script-src'), 'https://www.clarity.ms/tag/abc123')).toBe(true);
   });
