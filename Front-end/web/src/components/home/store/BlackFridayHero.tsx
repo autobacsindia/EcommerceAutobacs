@@ -11,6 +11,7 @@ import type { FestiveHeroPhoto } from './FestiveHome';
 import { useCardFeeWaivers } from '@/hooks/queries/useCardFeeWaivers';
 import BlackFridayHeroCard from './BlackFridayHeroCard';
 import { ChristmasScene } from './ChristmasDecor';
+import { NewYearScene } from './NewYearDecor';
 import GenerateCouponButton from '@/components/gift/GenerateCouponButton';
 import type { HomeCouponOffer } from '@/lib/homeCoupon';
 import HeroRatingBadge from './HeroRatingBadge';
@@ -67,9 +68,12 @@ export default function BlackFridayHero({
   // Black Friday: "Save ₹X+" also counts the delivery fees waived (server figures).
   const fee = useCardFeeWaivers(art.map((p) => p.id ?? '').filter(Boolean));
   const xmas = tokens.style === 'christmas';
+  const newYear = tokens.style === 'newyear';
+  /** A full-bleed picture carries the look: no neon stage, tag, seal or cubes over it. */
+  const scenic = xmas || newYear;
   // Christmas: the ₹0 promise is carried by the "Christmas benefits" strip and the
   // offer tile (as on the owner's poster), so no round seal over the deal cards.
-  const seal = showSeal && !xmas ? tokens.freeDeliverySeal : undefined;
+  const seal = showSeal && !scenic ? tokens.freeDeliverySeal : undefined;
   // While checkout really waives the fees (the same server check as the seal) the
   // offer covers the whole catalogue, so the stat says so with the real count.
   // Otherwise — or if the count is unknown — it stays "N products on sale".
@@ -82,7 +86,7 @@ export default function BlackFridayHero({
 
   return (
     <section className="bfh" style={festivalVars(tokens)} aria-label={copy.heroEyebrow} data-testid="festive-hero" data-fx-style={tokens.style}>
-      {!xmas && (
+      {!scenic && (
         <div className="bfh-stage" aria-hidden="true">
           <span className="bfh-beam bfh-beam-1" />
           <span className="bfh-beam bfh-beam-2" />
@@ -95,13 +99,13 @@ export default function BlackFridayHero({
         <PerksCarousel perks={tokens.perks} lead={tokens.perksLead ?? ['Zero', 'hidden fees']} label={`${tokens.name} delivery offer`} garland={xmas} />
       ) : null}
 
-      <SceneBody xmas={xmas}>
+      <SceneBody scene={xmas ? <ChristmasScene /> : newYear ? <NewYearScene /> : null}>
       <div className="bfh-inner">
         {/* Phones and tablets put the deal cards above the copy, a full screen before the
             buttons, so there this one stands on top instead (CSS shows only one). */}
         <GenerateCouponButton offer={couponOffer} className="bfh-btn bfh-btn-coupon bfh-coupon-top" />
         <div className="bfh-copy">
-          <p className="bfh-eyebrow">{copy.heroEyebrow}</p>
+          {!newYear && <p className="bfh-eyebrow">{copy.heroEyebrow}</p>}
           <h2 className="bfh-title">
             <span className="bfh-t1">{line1}{xmas && <HollySprig className="xmh-holly" />}</span>
             <span className="bfh-t2">{line2}</span>
@@ -111,6 +115,11 @@ export default function BlackFridayHero({
           {xmas && maxOff > 0 && (
             <Link href="/offers" className="xmh-ribbon" aria-label={`Up to ${maxOff}% off — shop the deals`}>
               <span className="xmh-ribbon-up">Up to</span> <b>{maxOff}%</b> <span className="xmh-ribbon-off">Off</span>
+            </Link>
+          )}
+          {newYear && maxOff > 0 && (
+            <Link href="/offers" className="nyh-save" aria-label={`Up to ${maxOff}% off — shop the deals`}>
+              Up to <b>{maxOff}%</b> off
             </Link>
           )}
           <p className="bfh-sub">{copy.heroSubtitle}</p>
@@ -140,7 +149,7 @@ export default function BlackFridayHero({
         </div>
 
         <div className="bfh-art">
-          {!xmas && maxOff > 0 && (
+          {!scenic && maxOff > 0 && (
             <Link href="/offers" className="bfh-tag" aria-label={`Up to ${maxOff}% off — shop the deals`}>
               <span className="bfh-tag-glow" aria-hidden="true" />
               <span className="bfh-tag-up">Up to</span>
@@ -156,8 +165,8 @@ export default function BlackFridayHero({
               <TruckIcon />
             </p>
           )}
-          {!xmas && <span className="bfh-cube bfh-cube-1" aria-hidden="true">%</span>}
-          {!xmas && <span className="bfh-cube bfh-cube-2" aria-hidden="true">%</span>}
+          {!scenic && <span className="bfh-cube bfh-cube-1" aria-hidden="true">%</span>}
+          {!scenic && <span className="bfh-cube bfh-cube-2" aria-hidden="true">%</span>}
           {art.length > 0 && (
             <div className={`bfh-cards bfh-cards-${art.length}`}>
               {art.map((p, k) => (
@@ -180,16 +189,16 @@ export default function BlackFridayHero({
 }
 
 /**
- * Christmas: the full-bleed scene picture (ChristmasDecor) sits behind the copy and
+ * Christmas and New Year: the full-bleed scene picture (ChristmasDecor, NewYearDecor) sits behind the copy and
  * the deal cards, below the benefits strip — as on the owner's design. The design's
  * title and card areas are empty, so the live HTML lands on clear sky.
  * Other themes: unchanged.
  */
-function SceneBody({ xmas, children }: { xmas: boolean; children: ReactNode }) {
-  if (!xmas) return <>{children}</>;
+function SceneBody({ scene, children }: { scene: ReactNode; children: ReactNode }) {
+  if (!scene) return <>{children}</>;
   return (
     <div className="xmh-body">
-      <ChristmasScene />
+      {scene}
       {children}
     </div>
   );

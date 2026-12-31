@@ -1581,6 +1581,158 @@ html[data-festival-style='christmas'] .sp > div > .sp-crumbs a { color: var(--xm
   .xmc-band-pine { display: none; }
 }
 
+/* ── NEW YEAR 2027 (festival style 'newyear'; BlackFridayHero.tsx + NewYearDecor.tsx) ──
+   The Christmas sale-event layout on a midnight highway: midnight blue, champagne gold,
+   and one repeated detail, the "light trail" (white → gold → tail-light red), used
+   where Christmas had garlands. Same rules as the other sets: literal colours, fixed
+   sizes (no CLS), scoped to the style attribute, and the single animation (2027 being
+   written, once) exists only under no-preference. */
+:is(.sh, .sh-header, .bfh, .fxw, .nyc-band)[data-fx-style='newyear'], html[data-festival-style='newyear'] {
+  --ny-trail: linear-gradient(90deg, transparent, #fff6e0 12%, #e9c77b 45%, #ff4a45 82%, transparent); }
+.sh-bar a.sh-bar-fx[data-fx-style='newyear'] { background: linear-gradient(180deg, #f6dfa6, #dcb35c); color: #141a3a; }
+.sh-bar a.sh-bar-fx[data-fx-style='newyear']:hover { background: #f6dfa6; color: #141a3a; }
+.sh[data-fx-style='newyear'], .sh-header[data-fx-style='newyear'] { --g: #243a97; --g-600: #2d47b0; --g-700: #182868; --g-ink: #243a97; --g-line: rgba(36, 58, 151, 0.6); --g-100: rgba(36, 58, 151, 0.13); --g-50: rgba(36, 58, 151, 0.06); }
+[data-theme='dark'] :is(.sh, .sh-header)[data-fx-style='newyear'] { --g-ink: #b3c1ff; --g-line: #6474b8; }
+.sh-header[data-fx-style='newyear'] .sh-top { background: linear-gradient(180deg, #060a1c, #0a1030); }
+.sh-bar a.sh-bar-fx[data-fx-style='newyear'] > span { display: none; } /* a gold sparkle on a gold pill reads as a smudge */
+.sh-header[data-fx-style='newyear'] .sh-mobile-vehicle { background: #0a1030; }
+.sh-header[data-fx-style='newyear'] .sh-vehicle-btn { border-color: rgba(233, 199, 123, 0.5); background: rgba(52, 78, 184, 0.28); }
+.sh-header[data-fx-style='newyear'] .sh-vehicle-ico { background: #2d47b0; }
+.sh-header[data-fx-style='newyear'] .sh-vehicle-chev { color: #f3dcaa; }
+.sh-header[data-fx-style='newyear'] .sh-bar { position: relative; background: #101a48; box-shadow: none; }
+.sh-header[data-fx-style='newyear'] .sh-bar::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; pointer-events: none; background: var(--ny-trail); }
+html[data-festival-style='newyear'] .sh-quad-media { outline-color: #2d47b0; }
+
+/* Page: the same night sky either side of the content. */
+.sh[data-fx-style='newyear'] { --bg: #0a1030; overflow-x: clip; background-color: var(--bg);
+  background-image: radial-gradient(42% 40% at 100% 34%, rgba(64, 86, 190, 0.24), transparent 72%), radial-gradient(38% 36% at 0% 74%, rgba(233, 150, 90, 0.1), transparent 72%);
+  background-attachment: fixed; }
+.sh[data-fx-style='newyear'] .st-card { border: 1px solid rgba(233, 199, 123, 0.28); box-shadow: 0 18px 40px -20px rgba(0, 0, 0, 0.7); }
+
+/* Hero */
+.bfh[data-fx-style='newyear'] { margin-left: calc(50% - 50vw); margin-right: calc(50% - 50vw); background: linear-gradient(180deg, #060a1c 0%, #0b1230 60%, #0a1030 100%); }
+.bfh[data-fx-style='newyear']::before { display: none; }
+.nyh-scene { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; isolation: isolate; }
+.nyh-scene picture { display: block; }
+.nyh-img { display: block; width: 100%; height: auto; aspect-ratio: 1920 / 682; }
+.nyh-year { position: absolute; left: 0; top: 0; mix-blend-mode: screen; }
+/* Night behind the copy column, and the road dissolving into the page. */
+.nyh-scene::after { content: ''; position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 1920 / 684; background: linear-gradient(180deg, transparent 72%, #0a1030 99%), linear-gradient(90deg, rgba(6, 10, 28, 0.86) 0%, rgba(6, 10, 28, 0.74) 27%, rgba(6, 10, 28, 0.2) 39%, transparent 46%); }
+.bfh[data-fx-style='newyear'] .bfh-title { margin: 0 0 14px; text-transform: none; line-height: 1; letter-spacing: -0.035em; }
+.bfh[data-fx-style='newyear'] :is(.bfh-t1, .bfh-t2) { padding: 0; transform: none; white-space: nowrap; color: #fff; background: none; -webkit-text-fill-color: #fff; filter: none; font-size: clamp(44px, 4.7vw, 100px); font-weight: 700; }
+.bfh[data-fx-style='newyear'] .bfh-t2::after { display: none; }
+.nyh-save { position: relative; display: inline-flex; align-items: baseline; gap: 9px; margin: 0 0 18px; padding-bottom: 12px; font-family: var(--font-montserrat), sans-serif; font-size: 21px; font-weight: 600; color: #f6ead0; }
+.nyh-save b { font-size: 46px; line-height: 1; font-weight: 800; letter-spacing: -0.03em; color: #f3d28a; }
+.nyh-save::after { content: ''; position: absolute; left: 0; right: -60px; bottom: 0; height: 3px; border-radius: 3px; background: linear-gradient(90deg, #fff6e0, #e9c77b 50%, #ff4a45 86%, transparent); }
+.nyh-save:focus-visible { outline: 3px solid #f3d28a; outline-offset: 4px; }
+.bfh[data-fx-style='newyear'] .bfh-sub { color: #dfe4f6; }
+.bfh[data-fx-style='newyear'] .bfh-stats div { border-left: 0; padding-left: 0; }
+.bfh[data-fx-style='newyear'] .bfh-stats dt { color: #c3cbe8; }
+.bfh[data-fx-style='newyear'] .bfh-btn { border-radius: 10px; }
+.bfh[data-fx-style='newyear'] .bfh-btn-red { background: linear-gradient(180deg, #f8e3b0, #dcb35c); color: #141a3a; box-shadow: 0 10px 28px rgba(220, 170, 80, 0.28); }
+.bfh[data-fx-style='newyear'] .bfh-btn-red:hover { background: #f8e3b0; box-shadow: 0 12px 32px rgba(220, 170, 80, 0.42); }
+.bfh[data-fx-style='newyear'] .bfh-btn-coupon { background: rgba(10, 16, 48, 0.7); color: #f6e3b4; box-shadow: inset 0 0 0 1.5px #e9c77b; }
+.bfh[data-fx-style='newyear'] .bfh-btn-ghost { border-color: rgba(255, 255, 255, 0.55); background: rgba(10, 16, 48, 0.45); }
+.bfh[data-fx-style='newyear'] .bfh-btn:focus-visible { outline-color: #f3d28a; }
+.bfh[data-fx-style='newyear'] .bfh-count { margin-top: 20px; }
+.bfh[data-fx-style='newyear'] .bfh-count-label { font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; color: #f3dcaa; }
+.bfh[data-fx-style='newyear'] .bfh-count-box { height: 64px; border-radius: 10px; background: rgba(16, 26, 72, 0.88); border-color: rgba(233, 199, 123, 0.45); box-shadow: none; }
+.bfh[data-fx-style='newyear'] .bfh-count-unit { font-size: 11px; letter-spacing: 0; text-transform: none; color: #c3cbe8; }
+.bfh[data-fx-style='newyear'] .bfh-card { box-shadow: 0 0 0 1px rgba(233, 199, 123, 0.75), 0 26px 50px rgba(0, 0, 0, 0.6); }
+.bfh[data-fx-style='newyear'] .bfh-card:hover .bfh-card-name { color: #243a97; }
+.bfh[data-fx-style='newyear'] .bfh-card-tag { background: #243a97; box-shadow: none; }
+.bfh[data-fx-style='newyear'] .bfh-card-cta-quiet { box-shadow: inset 0 0 0 1px rgba(233, 199, 123, 0.5); }
+.bfh[data-fx-style='newyear'] .bfh-floor { display: none; }
+.bfh[data-fx-style='newyear'] :is(.bfh-card-link, .bfh-card-cta):focus-visible { outline-color: #f3d28a; }
+
+/* ₹0 benefits strip */
+.bfh[data-fx-style='newyear'] .bfh-perks { max-width: min(1440px, calc(100% - 40px)); margin: 10px auto 0; border: 1px solid rgba(233, 199, 123, 0.4); border-radius: 10px; background: rgba(16, 26, 72, 0.7); box-shadow: none; overflow: hidden; }
+.bfh[data-fx-style='newyear'] .bfh-perks-lead { background: linear-gradient(180deg, #f6dfa6, #dcb35c); color: #141a3a; text-shadow: none; }
+.bfh[data-fx-style='newyear'] .bfh-perks-lead b { color: #141a3a; text-shadow: none; }
+.bfh[data-fx-style='newyear'] .bfh-perks-lead-icon { color: #141a3a; filter: none; }
+.bfh[data-fx-style='newyear'] .bfh-perks-lead-icon path + path { stroke: #f6dfa6; }
+.bfh[data-fx-style='newyear'] .bfh-perk { border-color: transparent; background: none; box-shadow: none; }
+.bfh[data-fx-style='newyear'] .bfh-perk-icon { color: #e9c77b; }
+.bfh[data-fx-style='newyear'] .bfh-perk strong { color: #f3d28a; }
+
+@media (min-width: 1101px) {
+  .bfh[data-fx-style='newyear'] .bfh-inner { max-width: none; min-height: 35.5vw; padding: 2.4vw 5.5vw 84px 6vw; grid-template-columns: 31vw 44vw; column-gap: 13.5vw; align-items: start; }
+  .bfh[data-fx-style='newyear'] .bfh-art { min-height: 0; padding-top: 16.2vw; align-items: flex-start; }
+  .bfh[data-fx-style='newyear'] .bfh-cards { max-width: none; }
+  .bfh[data-fx-style='newyear'] .bfh-cards-3 .bfh-card:nth-child(2) { transform: none; }
+  .bfh[data-fx-style='newyear'] .bfh-ctas { gap: 10px; }
+}
+@media (max-width: 1100px) {
+  .nyh-scene { position: relative; inset: auto; }
+  .nyh-img { aspect-ratio: 1080 / 600; }
+  .nyh-scene::after { aspect-ratio: 1080 / 601; background: linear-gradient(180deg, transparent 66%, #0a1030 98%); }
+  .bfh[data-fx-style='newyear'] .bfh-perks { max-width: none; margin: 8px 10px 0; }
+  .bfh[data-fx-style='newyear'] .bfh-cards-3 .bfh-card:nth-child(2) { transform: none; }
+  .bfh[data-fx-style='newyear'] .bfh-inner { padding-top: 0; margin-top: -13vw; }
+  .bfh[data-fx-style='newyear'] .bfh-art { padding-top: 0; min-height: 0; }
+}
+@media (max-width: 768px) {
+  .bfh[data-fx-style='newyear'] :is(.bfh-t1, .bfh-t2) { font-size: clamp(42px, 13vw, 56px); }
+  .nyh-save { font-size: 18px; }
+  .nyh-save b { font-size: 38px; }
+}
+/* The one moment: 2027 is written from the road upwards, once, as the page opens. */
+@media (prefers-reduced-motion: no-preference) {
+  .nyh-year { animation: nyh-write 1.9s 0.25s cubic-bezier(.45, .05, .35, 1) both; }
+}
+@keyframes nyh-write { from { clip-path: inset(0 60% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@media (max-width: 1100px) and (prefers-reduced-motion: no-preference) {
+  .nyh-year { animation-name: nyh-write-m; }
+}
+@keyframes nyh-write-m { from { clip-path: inset(0 95% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+/* Offer tiles, budget picks, closing band */
+.sh[data-fx-style='newyear'] .bfo { order: -1; position: relative; z-index: 3; margin-top: -64px; }
+.sh[data-fx-style='newyear'] .sh-quads { margin-top: 0; }
+@media (max-width: 768px) { .sh[data-fx-style='newyear'] .bfo { margin-top: -40px; } }
+.bfo[data-fx-style='newyear'] .bfo-card { padding-left: 92px; border: 1px solid rgba(233, 199, 123, 0.4); box-shadow: none; background: linear-gradient(120deg, #101a48, #1b2a6b); }
+.bfo[data-fx-style='newyear'] .bfo-card-gold { background: linear-gradient(120deg, #f8e6b8, #dcb35c); }
+.bfo[data-fx-style='newyear'] .bfo-card-gold :is(.bfo-kicker, .bfo-big, .bfo-text, .bfo-ico) { color: #141a3a; }
+.bfo[data-fx-style='newyear'] .bfo-kicker { color: #f3dcaa; letter-spacing: 0; text-transform: none; font-size: 14px; }
+.bfo[data-fx-style='newyear'] .bfo-card:focus-visible { outline-color: #f3d28a; }
+@media (max-width: 768px) { .bfo[data-fx-style='newyear'] .bfo-card { padding-left: 74px; } }
+.fxg[data-fx-style='newyear'] { background: linear-gradient(135deg, #101a48, #1b2a6b 60%, #101a48); border: 1px solid rgba(233, 199, 123, 0.35); color: #fff; }
+.fxg[data-fx-style='newyear'] .fxg-title { font-family: var(--font-montserrat), sans-serif; letter-spacing: -0.02em; color: #fff; }
+.fxg[data-fx-style='newyear'] .fxg-sub { color: #cfd6f0; }
+.fxg[data-fx-style='newyear'] :is(.fxg-link, .fxg-tier-name) { color: #f3d28a; }
+.fxg[data-fx-style='newyear'] .fxg-tier-name { font-size: 14px; letter-spacing: 0; text-transform: none; }
+.fxg[data-fx-style='newyear'] .fxg-tier-amt { font-family: var(--font-montserrat), sans-serif; letter-spacing: -0.02em; }
+.fxg[data-fx-style='newyear'] .fxg-tier { border-color: rgba(233, 199, 123, 0.28); }
+.fxw[data-fx-style='newyear'] { position: relative; overflow: hidden; background: #101a48; border-top: 0; color: #dfe4f6; }
+.fxw[data-fx-style='newyear']::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--ny-trail); }
+.fxw[data-fx-style='newyear'] .fxw-title { font-family: var(--font-montserrat), sans-serif; letter-spacing: -0.02em; color: #fff; }
+
+/* Every other store page (set by FestivalThemeProvider; calm on checkout). */
+html[data-festival-style='newyear'] [data-fx-card] { border-color: rgba(190, 146, 58, 0.4); }
+html[data-festival-style='newyear'] [data-fx-card]:hover { border-color: rgba(190, 146, 58, 0.85); box-shadow: 0 10px 26px rgba(20, 31, 86, 0.16); }
+html[data-festival-style='newyear'] .st-badge { background: #243a97; }
+html[data-festival-style='newyear'] .sf-top { position: relative; background: #1b2a6b; }
+html[data-festival-style='newyear'] .sf-top:hover { background: #243a97; }
+html[data-festival-style='newyear'] .sf-top::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; pointer-events: none; background: var(--ny-trail); }
+html[data-festival-style='newyear'] .sf-band { background: #101a48; }
+html[data-festival-style='newyear'] .sf-band a:not(.sf-band-cta):hover { background: rgba(255, 255, 255, 0.07); }
+html[data-festival-style='newyear'] .sp-head { --field-line: #a5b0d6; position: relative; border-bottom: 0; color: #fff;
+  background: radial-gradient(ellipse 45% 170% at 100% 100%, rgba(233, 150, 90, 0.28), transparent 70%), linear-gradient(100deg, #0a1030, #16225c); }
+html[data-festival-style='newyear'] .sp-head::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; pointer-events: none; background: var(--ny-trail); }
+html[data-festival-style='newyear'] .sp-head .sp-title { color: #fff; }
+html[data-festival-style='newyear'] .sp-head .sp-title .text-gold { color: #f3d28a; }
+html[data-festival-style='newyear'] .sp-head :is(.sp-sub, .sp-head-aside, .sp-crumbs) { color: #d3daf2; }
+html[data-festival-style='newyear'] .sp-head .sp-crumbs a { color: #f3dcaa; }
+html[data-festival-style='newyear'] .sp-head .sp-crumb [aria-current] { color: #fff; }
+html[data-festival-style='newyear'] :is(.sp-chip[aria-pressed='true'], .sp-chip[aria-current='page'], .sp-chip.is-on) { background: #243a97; border-color: #243a97; }
+html[data-festival-style='newyear'] .sp-help { background: linear-gradient(120deg, #101a48, #243a97); }
+html[data-festival-style='newyear'] [data-testid='pdp-main-grid'] { box-shadow: 0 0 0 1px rgba(190, 146, 58, 0.45), 0 18px 40px -22px rgba(20, 31, 86, 0.45); }
+.nyc-band { position: relative; display: flex; align-items: center; justify-content: center; min-height: 46px; margin-bottom: 22px; padding: 10px 24px; border-radius: 10px; overflow: hidden; color: #fff; background: linear-gradient(100deg, #0a1030, #1b2a6b); }
+.nyc-band::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: linear-gradient(90deg, transparent, #fff6e0 12%, #e9c77b 45%, #ff4a45 82%, transparent); }
+.nyc-band-text { margin: 0; font-family: var(--font-montserrat), sans-serif; font-weight: 600; font-size: 16px; text-align: center; }
+.nyc-band.xmc-band-slim { min-height: 38px; }
+@media (max-width: 640px) { .nyc-band, .nyc-band.xmc-band-slim { min-height: 36px; padding: 8px 12px; margin-bottom: 12px; } .nyc-band-text { font-size: 13.5px; } }
+
 /* ── Hero rating badge (HeroRatingBadge.tsx) ─────────────────────────────────
    A quiet glass pill — "★★★★★ 5.0 ⌄" — that links down to Customer reviews.
    It takes its tint from the text colour around it (currentColor), so the same

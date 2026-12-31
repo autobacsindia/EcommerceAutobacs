@@ -8,9 +8,10 @@ import {
   isFestiveRoute,
   isStaffPanelRoute,
   msUntilNextBoundary,
+  themeAt,
   type PublicFestivalTheme,
 } from '@/lib/festival/festivalTheme';
-import { FESTIVAL_THEMES, getThemeTokens, type FestivalThemeTokens } from '@/lib/festival/themes';
+import { FESTIVAL_THEMES, getThemeTokens, hasCalmChrome, type FestivalThemeTokens } from '@/lib/festival/themes';
 
 interface FestivalState {
   theme: PublicFestivalTheme | null;
@@ -37,10 +38,11 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
  * the HTML (no hydration mismatch, and the toran's space is already in the SSR
  * markup). After mount it is re-checked on the visitor's clock and a timer flips
  * it at the start/end time — so a page cached before the end date still switches
- * itself off on time, with no deploy.
+ * itself off on time, with no deploy. A queued theme (Christmas → New Year) is
+ * swapped in the same way, on an open page, the moment it starts.
  */
 export function FestivalThemeProvider({
-  theme,
+  theme: served,
   initialLive,
   children,
 }: {
@@ -49,6 +51,7 @@ export function FestivalThemeProvider({
   children: ReactNode;
 }) {
   const [live, setLive] = useState(initialLive);
+  const [theme, setTheme] = useState(served);
   // Read once here rather than in every consumer: a badge on every product
   // tile then costs a context read, not a router subscription each.
   const pathname = usePathname();
@@ -56,18 +59,20 @@ export function FestivalThemeProvider({
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = () => {
-      setLive(isFestivalLive(theme));
-      const wait = msUntilNextBoundary(theme);
+      const current = themeAt(served);
+      setTheme(current);
+      setLive(isFestivalLive(current));
+      const wait = msUntilNextBoundary(current);
       if (wait !== null) timer = setTimeout(tick, Math.min(wait + 50, MAX_TIMER_MS));
     };
     tick();
     return () => clearTimeout(timer);
-  }, [theme]);
+  }, [served]);
 
   const tokens = getThemeTokens(theme?.themeKey);
   const active = live && !!tokens && isFestiveRoute(pathname);
   const trailActive = active || (live && !!tokens && isStaffPanelRoute(pathname));
-  const chromeActive = active || (live && tokens?.style === 'christmas' && isCalmFestiveRoute(pathname));
+  const chromeActive = active || (live && !!tokens && hasCalmChrome(tokens) && isCalmFestiveRoute(pathname));
 
   // Page-wide accents (rangoli behind headings) hang off <html data-festival>.
   // Set after hydration and purely decorative: it adds a background, never size.
@@ -135,7 +140,7 @@ export function useFestivalTrail(): FestivalThemeTokens | null {
 
 /**
  * The theme tokens for the page CHROME (header colours, garland), or null: every
- * decorated route, plus checkout while Christmas runs. Looks only — no offers,
+ * decorated route, plus checkout while Christmas or New Year runs. Looks only — no offers,
  * no motion, never money.
  */
 export function useFestivalChrome(): FestivalThemeTokens | null {
