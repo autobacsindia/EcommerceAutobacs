@@ -38,13 +38,15 @@ describe('follow-up form rules (same as RV web; the server re-checks)', () => {
 });
 
 describe('next follow-up choices are India time, whatever the phone zone', () => {
-  test('morning IST offers this evening; after 5 pm IST it does not', () => {
+  test('morning IST offers this evening; an hour before that it does not', () => {
     const morning = new Date('2026-12-01T04:30:00Z'); // 10:00 IST
-    const keys = nextChoices(morning).map((c) => c.key);
+    const keys = nextChoices(morning, '18:00').map((c) => c.key);
     expect(keys).toEqual(['hour', 'evening', 'tomorrow', 'three']);
-    const evening = nextChoices(morning).find((c) => c.key === 'evening')!;
-    expect(evening.at.toISOString()).toBe('2026-12-01T12:30:00.000Z'); // 18:00 IST
-    expect(nextChoices(new Date('2026-12-01T12:00:00Z')).map((c) => c.key)).toEqual(['hour', 'tomorrow', 'three']); // 17:30 IST
+    const evening = nextChoices(morning, '18:00').find((c) => c.key === 'evening')!;
+    expect(evening.at.toISOString()).toBe('2026-12-01T11:30:00.000Z'); // 17:00 IST, an hour before closing
+    const january = nextChoices(new Date('2027-01-02T04:30:00Z'), '17:00')[1];
+    expect([january.label, january.at.toISOString()]).toEqual(['This evening 4 pm', '2027-01-02T10:30:00.000Z']);
+    expect(nextChoices(new Date('2026-12-01T12:00:00Z'), '18:00').map((c) => c.key)).toEqual(['hour', 'tomorrow', 'three']); // 17:30 IST
   });
 
   test('just before IST midnight, "tomorrow" is the next IST day', () => {

@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { fromIstInput, nextChoices, toIstInput } from './nextFollowUp';
+import { hoursOn, hoursText, useOfficeHours } from '@/hooks/queries/useOfficeHours';
 import { DateTimeField } from '@/components/ui/DateField';
 
 /**
@@ -16,7 +17,10 @@ export default function NextFollowUpPicker({ id, value, onChange, label = 'Next 
   onChange: (iso: string) => void;
   label?: string;
 }) {
-  const choices = useMemo(() => nextChoices(), []);
+  const lines = useOfficeHours();
+  const closing = hoursOn(lines)?.end;
+  const hours = value ? hoursText(lines, toIstInput(new Date(value)).slice(0, 10)) : '';
+  const choices = useMemo(() => nextChoices(new Date(), closing), [closing]);
   const [custom, setCustom] = useState('');
   const picked = choices.find((c) => c.at.toISOString() === value)?.key ?? (value ? 'custom' : '');
   const min = useMemo(() => toIstInput(new Date()), []);
@@ -37,7 +41,7 @@ export default function NextFollowUpPicker({ id, value, onChange, label = 'Next 
       <DateTimeField id={id} min={min} value={custom}
         onChange={(v) => { setCustom(v); onChange(fromIstInput(v)); }}
         className="mt-1 w-full max-w-xs rounded-lg border border-gray-300 px-3 py-1.5 text-sm" />
-      {value && <p className="mt-1 text-xs text-gray-600">Due {formatDateTimeIST(value)}. A time outside 10 am – 7 pm (Mon – Sat) moves to the next opening.</p>}
+      {value && <p className="mt-1 text-xs text-gray-600">Due {formatDateTimeIST(value)}. A time outside {hours || 'office hours'} (Mon – Sat) moves to the next opening.</p>}
     </fieldset>
   );
 }

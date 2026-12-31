@@ -32,7 +32,7 @@ export const SHARED_WORKFLOWS: Workflow[] = [
     summary: 'The same five looks every morning, so nothing is missed.',
     keywords: 'dashboard morning routine new joiner first day',
     steps: [
-      { title: 'Clock in', icon: 'clock', do: ['Open the RV Team app on your phone and clock in.'], notes: [{ kind: 'time', text: 'Office hours are 10 AM to 6 PM, Monday to Saturday.' }] },
+      { title: 'Clock in', icon: 'clock', do: ['Open the RV Team app on your phone and clock in.'], notes: [{ kind: 'time', text: 'Office hours are 9 AM to 5 PM, Monday to Saturday (10 AM to 6 PM until 31 December 2026).' }] },
       { title: 'Look at the Dashboard', icon: 'home', link: { href: '/team', label: 'Dashboard' }, do: ['Open the panel. The Dashboard shows what waits for you today.'] },
       { title: 'Cool the Hot soup', icon: 'flame', link: SOUP, do: ['Open **Hot soup** and do the hottest item first.'] },
       { title: 'Check your tasks', icon: 'list', link: TASKS, do: ['Open **Tasks** and see what is due today.', 'Move the one you are doing to **In progress**.'] },

@@ -6,6 +6,7 @@ import { MapPin, Plus } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { hrApi } from '@/lib/hr/api';
 import { hrKeys } from '@/lib/hr/keys';
+import { hoursText, useOfficeHours } from '@/hooks/queries/useOfficeHours';
 import { describeHrError } from '@/lib/hr/errors';
 import type { HrSettings, HrSettingsInput, Shift, WorkSite } from '@/lib/hr/types';
 import StatusChip from './StatusChip';
@@ -136,12 +137,13 @@ function Sites() {
 }
 
 function Shifts() {
+  const hours = hoursText(useOfficeHours());
   const list = useHrList<Shift>(hrKeys.shifts(), (cursor) => hrApi.listShifts(cursor));
   return (
     <section aria-labelledby="hr-shifts" className="mb-8">
       <h2 id="hr-shifts" className="mb-2 text-lg font-bold text-gray-900">Shifts</h2>
       {list.isError ? <HrErrorState error={list.error} /> : list.isPending ? <HrLoading /> : !list.rows.length ? (
-        <HrEmpty title="No shifts yet">Until one is added, everyone works 10:00 am – 7:00 pm with Sunday off.</HrEmpty>
+        <HrEmpty title="No shifts yet">Until one is added, everyone works {hours || 'the company hours'} with Sunday off.</HrEmpty>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
           {list.rows.map((s) => (

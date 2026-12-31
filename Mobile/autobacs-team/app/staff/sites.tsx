@@ -4,7 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { errorMessage, hrSetupApi } from '../../src/api';
 import type { SiteInput, SiteSetup } from '../../src/api/hrSetup';
 import { Note, Picks } from '../../src/calendar/ui';
-import { formatClock } from '../../src/lib/dates';
+import { useHoursOn } from '../../src/hooks/useOfficeHours';
+import { formatClock, istDate } from '../../src/lib/dates';
+import { hoursText } from '../../src/lib/officeHours';
 import { readLocation } from '../../src/punch/capture';
 import { HrGate } from '../../src/staff/Gate';
 import { placeFromText, placeText, siteForm, siteInput, siteOnMap, weeklyOffText, type SiteForm as SiteFields } from '../../src/staff/hrSettings';
@@ -19,6 +21,7 @@ export default function SitesScreen() {
 }
 
 function Sites() {
+  const hours = useHoursOn(istDate());
   const sites = useQuery({ queryKey: ['hr-setup', 'sites'], queryFn: () => hrSetupApi.sites() });
   const shifts = useQuery({ queryKey: ['hr-setup', 'shifts'], queryFn: () => hrSetupApi.shifts() });
   const [form, setForm] = useState<'new' | SiteSetup | null>(null);
@@ -53,7 +56,7 @@ function Sites() {
       )}
       <T kind="h2">Shifts</T>
       {shifts.isPending ? <SkeletonList rows={2} /> : !shifts.data ? <ErrorState message={errorMessage(shifts.error)} onRetry={() => void shifts.refetch()} /> : !shifts.data.length ? (
-        <Card><T kind="small">No shifts yet. Until one is added, everyone works 10:00 am to 7:00 pm with Sunday off.</T></Card>
+        <Card><T kind="small">No shifts yet. Until one is added, everyone works {hours ? hoursText(hours) : 'the company hours'} with Sunday off.</T></Card>
       ) : shifts.data.map((s) => (
         <Card key={s.id} style={{ gap: spacing.sm }}>
           <T kind="bodyBold">{s.name}</T>
