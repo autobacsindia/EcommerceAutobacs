@@ -6,11 +6,13 @@ import { staffKeys } from '@/hooks/queries/keys';
 import type { Change, Clashes, CompanyEvent, CompanyFeed, EventWrite, HistoryPage, PickList } from './types';
 
 const BASE = '/staff/company-calendar';
+/** Tells the server this page knows personal events and the person's own repeat rules. */
+const V = 'v=2';
 
 /** The days on screen. Re-read every minute and on return to the tab: RV Team and colleagues write here too. */
 export const useCompanyFeed = (from: string, to: string) => useQuery({
   queryKey: staffKeys.companyCalendar(from, to),
-  queryFn: () => apiClient.get<CompanyFeed>(`${BASE}?from=${from}&to=${to}`),
+  queryFn: () => apiClient.get<CompanyFeed>(`${BASE}?from=${from}&to=${to}&${V}`),
   placeholderData: keepPreviousData,
   staleTime: 0,
   refetchInterval: 60_000,
@@ -18,7 +20,7 @@ export const useCompanyFeed = (from: string, to: string) => useQuery({
 });
 export const useCompanyEvent = (id: string) => useQuery({
   queryKey: staffKeys.companyEvent(id),
-  queryFn: () => apiClient.get<{ event: CompanyEvent }>(`${BASE}/events/${id}`).then((r) => r.event),
+  queryFn: () => apiClient.get<{ event: CompanyEvent }>(`${BASE}/events/${id}?${V}`).then((r) => r.event),
   staleTime: 0,
 });
 export const useCompanyHistory = (id: string, enabled: boolean) => useQuery({
@@ -54,6 +56,8 @@ export const setSalaryDate = (month: string, body: { date: string | null; was: s
 export const createCompanyEvent = (body: object) => apiClient.post<EventWrite>(`${BASE}/events`, body);
 export const updateCompanyEvent = (id: string, body: object) => apiClient.patch<EventWrite>(`${BASE}/events/${id}`, body);
 export const cancelCompanyEvent = (id: string, body: object) => apiClient.post<EventWrite>(`${BASE}/events/${id}/cancel`, body);
+/** Put back a cancelled event or, with `onDay`, one cancelled date. */
+export const restoreCompanyEvent = (id: string, body: { rev: number; onDay?: string }) => apiClient.post<EventWrite>(`${BASE}/events/${id}/restore`, body);
 
 /** The 409 body: someone saved first, and this is the event as it now is. */
 export const conflictOf = (e: unknown): CompanyEvent | null => {

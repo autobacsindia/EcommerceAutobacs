@@ -57,13 +57,13 @@ afterEach(() => jest.useRealTimers());
 it('month, week and day ask for just those days, and the view is remembered', async () => {
   serve([occ()]);
   await show();
-  expect(api.get).toHaveBeenCalledWith('/staff/company-calendar?from=2026-11-30&to=2027-01-03');
+  expect(api.get).toHaveBeenCalledWith('/staff/company-calendar?from=2026-11-30&to=2027-01-03&v=2');
   fireEvent.click(screen.getByRole('button', { name: 'Week' }));
-  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2026-12-28&to=2027-01-03'));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2026-12-28&to=2027-01-03&v=2'));
   fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
-  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2027-01-04&to=2027-01-10'));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2027-01-04&to=2027-01-10&v=2'));
   fireEvent.click(screen.getByRole('button', { name: 'Day' }));
-  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2027-01-04&to=2027-01-04'));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2027-01-04&to=2027-01-04&v=2'));
   expect(localStorage.getItem('company-calendar-view')).toBe('day');
 });
 
@@ -116,7 +116,7 @@ it('a head is offered their own team only', async () => {
   expect(await box.findByRole('checkbox', { name: 'Joe' })).toBeInTheDocument();
 });
 
-it('one date of a repeating event: only its day and time are sent', async () => {
+it('one date of a repeating event: only what changed is sent, and the end follows the start', async () => {
   serve([occ({ repeat: 'weekly' })], ADMIN, full({ repeat: 'weekly', rev: 4 }));
   api.patch.mockResolvedValue({ success: true, outcome: 'saved', event: full({ repeat: 'weekly', rev: 5 }) });
   await show();
@@ -125,7 +125,7 @@ it('one date of a repeating event: only its day and time are sent', async () => 
   fireEvent.click(screen.getByRole('button', { name: 'Only Mon 28 Dec' }));
   fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '09:30' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await waitFor(() => expect(api.patch).toHaveBeenCalledWith(`/staff/company-calendar/events/${ID}`, { rev: 4, onDay: TODAY, day: TODAY, startTime: '09:30', endTime: '12:00' }));
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith(`/staff/company-calendar/events/${ID}`, { rev: 4, onDay: TODAY, day: TODAY, startTime: '09:30', endTime: '10:30' }));
 });
 
 it('someone else saved first: nothing is lost, and saving again uses the new version', async () => {
@@ -286,7 +286,7 @@ describe('HR records', () => {
     expect(await screen.findByText(/Salary date: The usual date → Wednesday 6 January 2027/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Review' }));
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith(`/staff/company-calendar/events/${'a'.repeat(24)}`));
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(`/staff/company-calendar/events/${'a'.repeat(24)}?v=2`));
   });
   it('someone who only looks has no History button', async () => {
     serve([], { ...ADMIN, role: 'employee', canAdd: [] });
