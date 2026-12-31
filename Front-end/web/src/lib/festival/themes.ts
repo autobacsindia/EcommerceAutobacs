@@ -14,8 +14,8 @@ export interface FestivalThemeTokens {
    * Which artwork set draws the decoration. 'diwali' = toran, lanterns and diyas;
    * 'neon' = the Black Friday night stage (neon ticker strip, red light beams,
    * neon price tag); 'christmas' = the Christmas Drive (snowy night, pine
-   * garland, Santa presenting the deals, snow cursor); 'newyear' = midnight highway,
-   * light trails and a sparkler "2027". Colours and words still
+   * garland, Santa presenting the deals, snow cursor); 'newyear' = Autobacs green and gold,
+   * our pickup carrying gifts under fireworks. Colours and words still
    * come from the tokens below.
    */
   style: 'diwali' | 'neon' | 'christmas' | 'newyear';
@@ -263,9 +263,9 @@ export const FESTIVAL_THEMES: Record<string, FestivalThemeTokens> = {
     saleEvent: true,
     perksLead: ['New Year', 'benefits'],
     colors: {
-      primary: '#141f56',
+      primary: '#0a5c33',
       onPrimary: '#ffffff',
-      accent: '#e9c77b',
+      accent: '#f0cd7a',
       glow: 'rgba(255, 206, 130, 0.8)',
     },
     particles: ['#fff6e0', '#ffe2a8', '#e9c77b', '#ffffff', '#ffb454', '#ff6b5e'],
@@ -280,22 +280,22 @@ export const FESTIVAL_THEMES: Record<string, FestivalThemeTokens> = {
       offerName: 'New Year offer',
       offerBefore: 'Before New Year',
     },
-    ticker: ['Happy New Year 2027', 'New Year offers on premium car upgrades', 'Start the year with a better drive'],
+    ticker: ['Start the year with a better drive', 'Happy New Year 2027', 'New Year offers on premium car upgrades'],
     freeDeliverySeal: { top: 'New Year special', middle: '₹0 shipping & packing', bottom: 'No delivery charges' },
     // Same real fee lines as Black Friday and Christmas (word for word with checkout).
     perks: [
-      { strong: '₹0', text: 'Remote area fee' },
       { strong: '₹0', text: 'GST on fees' },
       { strong: '₹0', text: 'Shipping fee' },
       { strong: '₹0', text: 'Packing fee' },
       { strong: '₹0', text: 'Handling fee' },
+      { strong: '₹0', text: 'Remote area fee' },
     ],
     home: {
       navLabel: 'New Year Deals',
-      heroEyebrow: 'New Year Sale 2027',
-      heroTitle: ['New year.', 'New drive.', ''],
-      heroSubtitle: 'Begin 2027 with the upgrade your car has been waiting for. New Year offers on premium parts and accessories.',
-      heroCta: 'Shop New Year deals',
+      heroEyebrow: 'Upgrade Your Ride This New Year',
+      heroTitle: ['Happy', 'New Year', '2027'],
+      heroSubtitle: 'Exclusive offers on premium car parts, accessories & performance upgrades.',
+      heroCta: 'Shop New Year Deals',
       dealsTitle: 'New Year Deals',
       dealsSubtitle: 'Real savings on genuine parts — M.R.P. shown on every deal',
       giftTitle: 'New Year upgrades for every car',
