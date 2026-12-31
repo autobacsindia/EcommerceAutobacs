@@ -73,6 +73,12 @@ export default function NewChat() {
             <Text style={styles.spaceText}>New space</Text>
           </Pressable>
         ) : null}
+        {!grouping ? (
+          <Pressable onPress={() => router.replace('/company-groups')} style={styles.spaceRow} accessibilityRole="button">
+            <Ionicons name="business-outline" size={22} color={colors.greenText} />
+            <Text style={styles.spaceText}>Company groups</Text>
+          </Pressable>
+        ) : null}
         <T kind="small">{grouping ? `${picked.length} chosen — tap Start group when ready.` : 'Tap a name to chat, or long-press to pick several for a group.'}</T>
       </View>
       <FlatList

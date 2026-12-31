@@ -153,6 +153,7 @@ function Gate() {
           <Stack.Screen name="new" options={{ title: 'New chat', presentation: 'modal' }} />
           <Stack.Screen name="forward" options={{ title: 'Forward to…', presentation: 'modal' }} />
           <Stack.Screen name="share" options={{ title: 'Send to…', presentation: 'modal' }} />
+          <Stack.Screen name="company-groups" options={{ title: 'Company groups', presentation: 'modal' }} />
           <Stack.Screen name="new-space" options={{ title: 'New space', presentation: 'modal' }} />
           <Stack.Screen name="edit-group/[id]" options={{ title: 'Edit group', presentation: 'modal' }} />
           <Stack.Screen name="add-members/[id]" options={{ title: 'Add people', presentation: 'modal' }} />

@@ -37,6 +37,7 @@ export default function AddMembers() {
       const list = await api.addMembers(id, picked);
       qc.setQueryData(keys.members(id), list);
       void qc.invalidateQueries({ queryKey: keys.channels });
+      void qc.invalidateQueries({ queryKey: keys.groupSettings(id) });
       router.back();
     } catch (e) {
       Alert.alert('Not added', errorMessage(e));

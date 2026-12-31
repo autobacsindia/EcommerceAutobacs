@@ -8,7 +8,7 @@
 import type { Http } from './http';
 import { uploadTimeoutMs } from '../lib/files';
 import type { TaskRules } from '../lib/makeTask';
-import type {
+import type { CompanyGroup,
   CallHistoryItem,
   Channel, CrossPage, DeletedGroup, GroupSettings, Me, Message, MessagePage, NotifyLevel, Person, Poll, RecentOrder, SeenBy, SendInput, SharedFile, TaskPerson, NewTask, ThreadPage, ThreadSummary,
 } from './types';
@@ -191,7 +191,7 @@ export function createChatApi(http: Http, toPart: ToPart) {
     createSpace: async (input: { name: string; description?: string; memberIds: string[] }) =>
       (await http.post<{ channel: { id: string; name: string } }>('/chat/channels', input)).channel,
     /** Rename / describe a group (the admin, or a team head in it). */
-    updateSpace: async (channelId: string, input: { name?: string; description?: string } & Partial<GroupSettings>) =>
+    updateSpace: async (channelId: string, input: { name?: string; description?: string } & Partial<Pick<GroupSettings, 'whoPosts' | 'whoEdits' | 'whoJoins'>>) =>
       (await http.patch<{ channel: { id: string; name: string; description: string } }>(`/chat/channels/${enc(channelId)}`, input)).channel,
     setSpacePhoto: async (channelId: string, f: { uri: string; name: string; mime: string }) => {
       const form = new FormData();
@@ -207,6 +207,16 @@ export function createChatApi(http: Http, toPart: ToPart) {
     /** Make a member a group admin, or step them down. Returns the new list. */
     setGroupAdmin: async (channelId: string, userId: string, on: boolean) =>
       (await http.put<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/admins/${enc(userId)}`, { on })).members,
+    /** Make a member a moderator, or step them down. Returns the new list. */
+    setModerator: async (channelId: string, userId: string, on: boolean) =>
+      (await http.put<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/moderators/${enc(userId)}`, { on })).members,
+    /** Groups open to everyone at work, whatever their team. */
+    companyGroups: async () => (await http.get<{ groups: CompanyGroup[] }>('/chat/groups/company')).groups ?? [],
+    /** Join an open group, or ask to join; then take the request back. */
+    joinGroup: (channelId: string) => http.post<{ state: CompanyGroup['state'] }>(`/chat/channels/${enc(channelId)}/join`, {}),
+    undoJoin: (channelId: string) => http.del<{ state: CompanyGroup['state'] }>(`/chat/channels/${enc(channelId)}/join`),
+    answerJoin: (channelId: string, userId: string, accept: boolean) =>
+      http.put(`/chat/channels/${enc(channelId)}/requests/${enc(userId)}`, { accept }),
     /** They become a group admin and I stop being one. */
     handOverGroup: async (channelId: string, userId: string) =>
       (await http.post<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/handover`, { userId })).members,
@@ -222,7 +232,10 @@ export function createChatApi(http: Http, toPart: ToPart) {
     recentOrders: async () => (await http.get<{ orders: RecentOrder[] }>('/chat/orders/recent')).orders ?? [],
     groupSettings: async (channelId: string): Promise<GroupSettings> => {
       const r = await http.get<Partial<GroupSettings>>(`/chat/channels/${enc(channelId)}/members`);
-      return { whoPosts: r.whoPosts ?? 'everyone', whoEdits: r.whoEdits ?? 'admins' };
+      return {
+        whoPosts: r.whoPosts ?? 'everyone', whoEdits: r.whoEdits ?? 'admins', whoJoins: r.whoJoins ?? 'invite',
+        canOpenUp: !!r.canOpenUp, automatic: !!r.automatic, takenOut: r.takenOut ?? [], requests: r.requests ?? [],
+      };
     },
     members: async (channelId: string) => (await http.get<{ members: Person[] }>(`/chat/channels/${enc(channelId)}/members`)).members,
     pins: async (channelId: string) => (await http.get<{ messages: Message[] }>(`/chat/channels/${enc(channelId)}/pins`)).messages,
