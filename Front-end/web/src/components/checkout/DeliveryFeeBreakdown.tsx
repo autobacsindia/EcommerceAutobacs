@@ -328,7 +328,7 @@ function FeeOfferCelebration({
           <X size={18} />
         </button>
         <PartyPopper size={34} className={`mx-auto mb-3 text-[#E3132C] ${reduced ? '' : 'animate-bounce'}`} />
-        <p className="text-xs font-display font-bold uppercase tracking-[0.2em] text-[#E3132C]">{eventName}</p>
+        <p className="text-xs font-display font-bold uppercase tracking-[0.2em] text-[#ff6b7e]">{eventName}</p>
         <h2 id="fee-offer-title" className="mt-1 text-xl font-display font-extrabold">Congratulations!</h2>
         <dl className="mt-3 space-y-1 text-left text-sm font-display">
           {frozenRows.map((r) => (

@@ -969,7 +969,7 @@ html[data-festival-style='neon'] .sh-quad-media { outline-color: #ff2d46; }
 .bfh-card:hover .bfh-card-name { color: #c8102e; }
 .bfh-card-price { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; height: 40px; margin-top: 5px; overflow: hidden; align-content: flex-start; }
 .bfh-card-price b { font-family: var(--font-montserrat), sans-serif; font-size: 19px; line-height: 24px; font-weight: 800; color: #0b0b0e; white-space: nowrap; }
-.bfh-card-mrp { font-size: 11px; line-height: 16px; color: #6b7280; white-space: nowrap; }
+.bfh-card-mrp { font-size: 11px; line-height: 16px; color: #5b626e; white-space: nowrap; }
 .bfh-card-perks { display: block; height: 38px; margin-top: 4px; }
 .bfh-card-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 6px; }
 .bfh-card-check { display: flex; align-items: center; gap: 4px; font-size: 11px; line-height: 16px; font-weight: 700; color: #166534; white-space: nowrap; overflow: hidden; }
