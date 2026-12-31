@@ -23,6 +23,7 @@ const { default: leadRepository } = await import('../repositories/leadRepository
 const { default: salesReps } = await import('../repositories/salesRepRepository.js');
 const { _resetStaffCache, listCalls, markCalledBack } = await import('../services/calls/callLogService.js');
 const { settleCallOwnership, retryCallOwnership, CLAIM_MS } = await import('../services/calls/callOwnership.js');
+const { callReport } = await import('../services/calls/callReport.js');
 const { runLeadAutoAssignSweep } = await import('../services/leadAutoAssign/index.js');
 
 jest.setTimeout(120000);
@@ -212,5 +213,38 @@ describe('one open call back per customer', () => {
     expect((await markCalledBack(akash, id, { now })).callback).toMatchObject({ needed: false, how: 'button' });
     await markCalledBack(akash, id, { result: 'no_answer', now: new Date(now.getTime() + 2 * 3600_000) });
     expect((await row('cb600001')).callback).toMatchObject({ needed: false });
+  });
+});
+
+describe('the calls report', () => {
+  it('counts answers, misses and call backs per person; the head and the admin only', async () => {
+    const head = await staff('Head', '9000000009', { isHead: true });
+    await answered('rp100001', '9895503605');
+    await answered('rp100002', '9895503605', { CallFrom: '09811111111', DialCallDuration: '120' });
+    await answered('rp100003', '9222222222', { CallFrom: '09822222222' });
+    await answered('rp100004', '9895503605', { CallFrom: '09000000003' }); // a colleague: not a customer
+    await missed('rp100005', '12:00:00', { CallFrom: '09833333333' });
+    await missed('rp100006', '12:10:00', { CallFrom: '09844444444' });
+    await missed('rp100007', '12:00:00', { CallFrom: '09855555555', StartTime: '2026-12-18 00:10:00' }); // the next day in India
+    await markCalledBack(nevin, 'exotel:rp100005', { result: 'no_answer', now: new Date('2026-12-17T06:35:00Z') });
+    await markCalledBack(nevin, 'exotel:rp100005', { now: new Date('2026-12-17T06:40:00Z') });
+    // First tried 50 minutes late, then reached: late, although the second try was "in time".
+    await missed('rp100008', '13:00:00', { CallFrom: '09866666666' });
+    await markCalledBack(nevin, 'exotel:rp100008', { result: 'no_answer', now: new Date('2026-12-17T08:35:00Z') });
+    await markCalledBack(nevin, 'exotel:rp100008', { now: new Date('2026-12-17T08:45:00Z') });
+    const day = { from: '2026-12-17', to: '2026-12-17' };
+    const r = await callReport(head, day, { now: new Date('2026-12-18T06:00:00Z') });
+    expect(r.totals).toEqual({ calls: 6, answered: 3, missed: 3, answeredPercent: 50, stillWaiting: 1, calledBackInTime: 1, calledBackLate: 1 });
+    expect(r.missedByHour).toEqual([{ hour: 12, calls: 2 }, { hour: 13, calls: 1 }]);
+    expect(r.people).toEqual(expect.arrayContaining([
+      expect.objectContaining({ name: 'Akash Raj', answered: 2, talkSec: 180 }),
+      expect.objectContaining({ name: 'Nevin', answered: 0, calledBack: 2, noAnswer: 2 }),
+      expect.objectContaining({ id: null, name: 'Not identified', answered: 1 }),
+    ]));
+    expect((await callReport(head, { from: '2026-12-01', to: '2026-12-02' })).totals).toMatchObject({ calls: 0, answeredPercent: null });
+    await expect(callReport(akash, day)).rejects.toMatchObject({ statusCode: 403 });
+    for (const bad of [{ from: '2026-02-31', to: '2026-03-01' }, { from: '2026-12-18', to: '2026-12-17' }, { from: '2026-01-01', to: '2026-12-17' }]) {
+      await expect(callReport(head, bad)).rejects.toMatchObject({ statusCode: 400 });
+    }
   });
 });

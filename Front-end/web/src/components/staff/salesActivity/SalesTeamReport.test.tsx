@@ -10,6 +10,7 @@ const get = jest.fn();
 const put = jest.fn();
 jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a) } }));
 let role = 'admin';
+jest.mock('@/components/staff/calls/CallsReport', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { role } }) }));
 
 const person = (id: string, name: string, f: number, taken = 0, days = [{ day: '2026-12-17', followUps: f, messages: 3, calls: 2, taken }]) => ({

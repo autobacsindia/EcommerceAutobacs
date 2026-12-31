@@ -322,6 +322,7 @@ export const staffKeys = {
   callSummary: () => [...staffKeys.calls(), 'summary'] as const,
   callPeople: () => [...staffKeys.calls(), 'people'] as const,
   /** Calls ringing now, and who in sales can take one. */
+  callReport: (from: string, to: string) => [...staffKeys.calls(), 'report', from, to] as const,
   liveCalls: () => [...staffKeys.calls(), 'live'] as const,
   callAvailability: () => [...staffKeys.calls(), 'availability'] as const,
   /** The sales calendar: invalidate `calendar()` after any change made from it. */

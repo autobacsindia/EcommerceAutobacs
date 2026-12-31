@@ -9,6 +9,7 @@ import {
 import { fetchRecording, RecordingUnavailable } from '../services/calls/exotelProvider.js';
 import { availabilityBoard, setAvailability } from '../services/calls/availability.js';
 import { syncExotelAgents } from '../services/calls/exotelAgents.js';
+import { callReport } from '../services/calls/callReport.js';
 import { liveCalls } from '../services/calls/ringAlert.js';
 import auditLogger from '../services/auditLogger.js';
 import { chatPeople } from '../services/rexa/chatOwnerService.js';
@@ -44,6 +45,12 @@ router.get('/people', asyncHandler(async (req, res) => {
   }
   res.json({ success: true, ...(await chatPeople(req.user).then((people) => ({ people }))) });
   return undefined;
+}));
+
+// GET /staff/calls/report?from=&to= — the team's calls (GTM head / admin only)
+router.get('/report', asyncHandler(async (req, res) => {
+  const q = (k) => (typeof req.query[k] === 'string' ? req.query[k] : undefined);
+  res.json({ success: true, ...(await callReport(req.user, { from: q('from'), to: q('to') })) });
 }));
 
 // GET /staff/calls/live — calls ringing right now, for the "who is calling" card
