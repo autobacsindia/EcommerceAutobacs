@@ -196,7 +196,7 @@ export default function MembersPanel({ channel, onDeleted }: { channel: ChatChan
           </ul>
           {/* Stays in sight while the list scrolls. */}
           <button type="button" disabled={!picked.length || add.isPending} onClick={() => add.mutate(picked)}
-            className="sticky bottom-0 inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
+            className="sticky bottom-0 inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:bg-gray-200 disabled:text-gray-500">
             {add.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />} Add {picked.length || ''} to group
           </button>
         </section>

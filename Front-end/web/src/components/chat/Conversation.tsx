@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
 import { ArrowDown, ArrowLeft, Download, Search, Settings, Users, X } from 'lucide-react';
@@ -37,7 +37,7 @@ import { draftKey } from './chatDrafts';
 import { SeenByDialog, SeenLine } from './SeenBy';
 import { DropOverlay, useFileDrop } from './useFileDrop';
 import { ChatPhotos } from './ChatPhotoViewer';
-import MessageItem, { DaySeparator, messageDomId, startsNewDay } from './MessageItem';
+import MessageItem, { DaySeparator, groupByDay, messageDomId } from './MessageItem';
 import NotifyMenu from './NotifyMenu';
 import ForwardDialog from './ForwardDialog';
 import { PollDialog } from './Poll';
@@ -249,6 +249,7 @@ export default function Conversation({
     [messages],
   );
   const visible = tab === 'updates' ? updateMessages : chatMessages;
+  const days = useMemo(() => groupByDay(visible), [visible]);
   // My newest message, when it is the newest in the conversation: it carries "Seen" / "Seen by N".
   const lastMine = useMemo(() => {
     const last = chatMessages[chatMessages.length - 1];
@@ -607,11 +608,12 @@ export default function Conversation({
                   </div>
                 )}
 
-                {visible.map((m, i) => (
-                  <Fragment key={m.id}>
-                  {/* The day line sits directly in the scrolling list so it can stay pinned at the top. */}
-                  {startsNewDay(m, visible[i - 1]) && <DaySeparator m={m} sticky />}
-                  <div>
+                {/* One block per day: its pill stays pinned while that day scrolls past, and leaves with it. */}
+                {days.map((day) => (
+                  <div key={day.key} className="relative">
+                  <DaySeparator m={day.items[0]} sticky />
+                  {day.items.map((m, n) => (
+                  <div key={m.id}>
                   {tab === 'messages' && m.id === firstNewId && (
                     <div data-new-messages role="separator" aria-label="New messages" className="gc-new my-3 flex items-center gap-2 text-[11px] font-semibold text-blue-700">
                       <span className="h-px flex-1 bg-blue-500" />
@@ -625,7 +627,7 @@ export default function Conversation({
                   )}
                   <MessageItem
                     message={m}
-                    previous={visible[i - 1]}
+                    previous={visible[day.from + n - 1]}
                     meId={meId}
                     meName={meName}
                     peopleById={peopleById}
@@ -647,7 +649,8 @@ export default function Conversation({
                     showDay={false}
                   />
                   </div>
-                  </Fragment>
+                  ))}
+                  </div>
                 ))}
                 {tab === 'updates' && isFetchingNextPage && <p className="py-2 text-center text-xs text-gray-500">Loading older updates…</p>}
                 {tab === 'updates' && !hasNextPage && !isLoading && visible.length > 0 && (
