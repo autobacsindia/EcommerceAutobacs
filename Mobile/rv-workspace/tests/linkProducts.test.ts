@@ -45,6 +45,10 @@ describe('products of a brand or a vehicle', () => {
 });
 
 describe('a coupon for chosen vehicles', () => {
+  // The app writes "Today" for today's date, so the clock is fixed: the coupon below ends on 31 Dec.
+  beforeAll(() => { jest.useFakeTimers({ now: Date.parse('2026-12-20T06:00:00.000Z') }); });
+  afterAll(() => { jest.useRealTimers(); });
+
   const saved: Coupon = {
     _id: 'c1', code: 'HILUX5', type: 'percentage', value: 5, maxDiscountAmount: null, minCartValue: 0, visibility: 'public', usageLimit: 10, usedCount: 3, startsAt: null,
     expiresAt: '2026-12-31T18:29:07.000Z', isActive: true, description: 'Hilux parts', appliesTo: { vehicles: ['v1'], categories: ['cat1'], brandSlugs: ['arb'], products: ['p1'] },
