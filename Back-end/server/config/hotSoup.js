@@ -8,15 +8,16 @@
  * (services/hotSoup/sources/*), the 17:30 summary and the heat bands.
  *
  * Same style as the order SLAs: OFFICE minutes (the clock stops at night, on
- * Sundays and holidays — config/followUp.js `office`), one office day = 480 (10:00–18:00).
+ * Sundays and holidays — config/followUp.js `office`), one office day = 480 (8 hours).
  * Same ladder: remind at 75% → due → team head +4 office h → admins +1 office day.
  *
  * Every value can be overridden by an env var (Railway dashboard). A bad value
  * never stops the server: it falls back to the default and is logged once.
  */
 import { FOLLOWUP_MODES, OFFICE_DAY_MIN, loadFollowUpConfig } from './followUp.js';
+import { officeWindow } from './officeHours.js';
 
-const DAY = OFFICE_DAY_MIN; // office minutes in one default office day (10:00–18:00 = 480)
+const DAY = OFFICE_DAY_MIN; // office minutes in one office day
 
 /**
  * Time limit per source and stage, in office minutes. `null` = the item carries
@@ -138,7 +139,7 @@ export const HEAT_LEVELS = Object.freeze(['cool', 'warm', 'hot', 'burning']);
 const DEFAULT_HEAT = Object.freeze({ warm: 50, hot: 100, burning: 200 });
 
 const DEFAULTS = Object.freeze({
-  summaryAt: 17 * 60 + 30, // 17:30 IST — half an hour before the 18:00 clock-out
+  summaryAt: null, // half an hour before closing time (summaryMinute)
   lookbackDays: 60,
   maxPerSource: 2000,
 });
@@ -166,7 +167,7 @@ export const slaEnvName = (key) => `HOTSOUP_SLA_${key.replace('.', '_').toUpperC
  *
  *   mode   HOTSOUP_MODE off | shadow | live; unset → the same as FOLLOWUP_MODE.
  *          Shadow records everything and sends NOTHING (no ladder alert, no
- *          17:30 summary); live sends.
+ *          end-of-day summary); live sends.
  */
 export function loadHotSoupConfig(env = process.env, log = console.warn) {
   const base = loadFollowUpConfig(env, log);
@@ -215,6 +216,9 @@ export function loadHotSoupConfig(env = process.env, log = console.warn) {
     problems: Object.freeze([...base.problems, ...problems]),
   });
 }
+
+/** Minute of the India day the summary goes out: HOTSOUP_SUMMARY_AT, else half an hour before that day's closing. */
+export const summaryMinute = (cfg, at) => cfg.summaryAt ?? officeWindow(cfg.office, at).endMinute - 30;
 
 /** The heat band for `pct` (office time used ÷ limit, in percent). */
 export function heatOf(pct, heat = DEFAULT_HEAT) {

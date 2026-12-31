@@ -210,6 +210,8 @@ export const adminKeys = {
  */
 export const staffKeys = {
   all: ['staff'] as const,
+  /** `/staff/office-hours` — the company's hours by date. */
+  officeHours: () => [...staffKeys.all, 'office-hours'] as const,
   /** Every sales-order list (own / team / paid) — invalidate after create, re-link or cancel. */
   orders: () => [...staffKeys.all, 'orders'] as const,
   salesOrders: () => [...staffKeys.orders(), 'sales'] as const,

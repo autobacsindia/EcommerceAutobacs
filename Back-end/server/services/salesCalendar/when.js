@@ -1,7 +1,8 @@
 /** Days and times on the calendar: India calendar days as strings, never a server-zone Date. */
 import { fail } from './access.js';
 import { formatIsoDateIST, istStartOfDay } from '../../utils/datetime.js';
-import { ALL_DAY_REMIND_TIME, DAYS_AHEAD_MAX, DAYS_BACK_MAX, RANGE_DAYS_MAX, REMINDER_MINUTES } from '../../config/salesCalendar.js';
+import { DAYS_AHEAD_MAX, DAYS_BACK_MAX, RANGE_DAYS_MAX, REMINDER_MINUTES } from '../../config/salesCalendar.js';
+import { officeHoursOn } from '../../config/officeHours.js';
 
 const MIN_MS = 60_000;
 const DAY_MS = 86_400_000;
@@ -54,7 +55,7 @@ export function readReminder(raw) {
 
 /** When it starts; an all-day event counts as the opening of the office day. */
 export const startsAt = ({ day, startTime }) => new Date(istStartOfDay(day).getTime()
-  + (([h, m]) => (h * 60 + m) * MIN_MS)((startTime || ALL_DAY_REMIND_TIME).split(':').map(Number)));
+  + (([h, m]) => (h * 60 + m) * MIN_MS)((startTime || officeHoursOn(day).start).split(':').map(Number)));
 
 /** The moment to remind, or null when there is none or it has already passed. */
 export function remindAtFor({ day, startTime, reminderMin, status = 'open' }, now = new Date()) {

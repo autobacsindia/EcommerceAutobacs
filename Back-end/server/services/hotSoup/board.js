@@ -17,7 +17,7 @@
  * keyset-paged slice of cards (hottest first), never the whole list.
  */
 import AppError from '../../utils/AppError.js';
-import { loadHotSoupConfig, HEAT_LEVELS, SOUP_SOURCES } from '../../config/hotSoup.js';
+import { loadHotSoupConfig, summaryMinute, HEAT_LEVELS, SOUP_SOURCES } from '../../config/hotSoup.js';
 import { FOLLOWUP_REASONS } from '../../config/followUp.js';
 import followUpDelayRepository from '../../repositories/followUpDelayRepository.js';
 import staffTaskRepository from '../../repositories/staffTaskRepository.js';
@@ -79,13 +79,13 @@ export async function mySoup(viewer, { now = new Date(), env = process.env, deps
   if (isAdmin(viewer)) {
     // Admins watch; they never hold soup (owner rule, 2026-12-03).
     const cfg = loadHotSoupConfig(env);
-    return { items: [], counts: zero(), truncated: [], summaryAt: cfg.summaryAt, reasons: reasonList() };
+    return { items: [], counts: zero(), truncated: [], summaryAt: summaryMinute(cfg, now), reasons: reasonList() };
   }
   const { cfg, items, truncated } = await readItems({ now, env, deps });
   const mine = await attachRows(heldBy(items, viewer));
   const counts = zero();
   mine.forEach((i) => { counts[i.heat] += 1; });
-  return { items: mine, counts, truncated, summaryAt: cfg.summaryAt, reasons: reasonList() };
+  return { items: mine, counts, truncated, summaryAt: summaryMinute(cfg, now), reasons: reasonList() };
 }
 
 export async function board(viewer, query = {}, { now = new Date(), env = process.env, deps = {} } = {}) {

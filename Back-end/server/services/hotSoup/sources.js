@@ -17,6 +17,7 @@
 import hotSoupRepository from '../../repositories/hotSoupRepository.js';
 import { SOUP_STAGE_LABELS, ADMINS_TEAM } from '../../config/hotSoup.js';
 import { addOfficeMinutes, officeMinutesBetween } from '../followUp/officeClock.js';
+import { officeHoursOn } from '../../config/officeHours.js';
 import { ladderFor } from '../taskAlertService.js';
 import { dispatchedAt, orderRef } from '../gstInvoiceService.js';
 import { isLiveForOperations } from '../orderInstallerService.js';
@@ -395,7 +396,7 @@ export const orderInstallerSource = source({
       ...base, stage: w.key, team: w.team, acceptTeams: [w.team],
       candidate: w.team === 'sales' && seller ? person(seller) : null,
       enteredAt: latest([waitingSince(w.key, r), reached, w.key !== 'find' && r.since]),
-      dueAt: w.date ? new Date(`${w.date}T18:00:00+05:30`) : null,
+      dueAt: w.date ? new Date(`${w.date}T${officeHoursOn(w.date).end}:00+05:30`) : null,
       title: w.key === 'find' && !r.installer ? 'Customer needs an installer' : w.text,
       hrefTeam: w.key === 'find' ? `/team/orders/${idOf(r._id)}` : '/team/installer-requests',
     }));

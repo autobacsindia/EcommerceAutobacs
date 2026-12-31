@@ -138,6 +138,10 @@ describe('GTM roles', () => {
         expect(s.login.status).toBe(200);
         expect(s.login.body.user.staff).toMatchObject({ canSell: false });
         expect((await s.get('/staff/me')).status).toBe(200);
+        // Every panel reads the company's hours, by date, from here.
+        const { officeHours } = (await s.get('/staff/office-hours')).body;
+        expect(officeHours.at(-1)).toEqual({ from: '2027-01-01', start: '09:00', end: '17:00' });
+        expect(officeHours.at(-2)).toMatchObject({ start: '10:00', end: '18:00' });
         expect((await s.get('/chat/channels')).status).toBe(200);
         expect((await s.get('/staff/sales/orders')).status).toBe(403);
         expect((await s.get('/staff/sales/products?q=seat')).status).toBe(403);
