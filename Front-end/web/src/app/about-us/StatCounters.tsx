@@ -68,7 +68,7 @@ function Counter({ stat, start }: { stat: Stat; start: boolean }) {
         {format(n)}
         {stat.suffix}
       </div>
-      <div className="mt-2 font-display text-[12px] uppercase tracking-[0.12em] text-ink/60 font-semibold">
+      <div className="mt-2 font-display text-[12px] uppercase tracking-[0.12em] text-ink-muted font-semibold">
         <span className="sr-only">{`${format(stat.value)}${stat.suffix ?? ''} `}</span>
         {stat.label}
       </div>

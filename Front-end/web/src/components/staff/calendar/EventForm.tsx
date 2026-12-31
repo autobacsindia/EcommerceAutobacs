@@ -1,5 +1,6 @@
 'use client';
 
+import { clock, hoursOn, useOfficeHours } from '@/hooks/queries/useOfficeHours';
 import { useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
@@ -20,11 +21,11 @@ const HINTS: Partial<Record<EventCategory, string>> = {
   due: 'A note to remind you to collect. It does not change any order or payment.',
 };
 
-/** 10 am, or the next full hour when the day is today and 10 am has gone. */
-export function firstTime(day: string, now = new Date()): string {
-  if (day !== todayIST(now)) return '10:00';
+/** Opening time (`open`), or the next full hour when the day is today and that has gone. */
+export function firstTime(day: string, now = new Date(), open = '10:00'): string {
+  if (day !== todayIST(now)) return open;
   const next = Number(timeIST(now).slice(0, 2)) + 1;
-  return next <= 10 ? '10:00' : `${String(Math.min(next, 23)).padStart(2, '0')}:00`;
+  return next <= Number(open.slice(0, 2)) ? open : `${String(Math.min(next, 23)).padStart(2, '0')}:00`;
 }
 
 /**
@@ -51,7 +52,7 @@ export default function EventForm({ day, you, people, existing, moveOnly = false
     colour: existing?.colour ?? null as Colour | null,
     day: existing?.day ?? day,
     allDay: existing ? !existing.time : false,
-    startTime: existing?.time ?? firstTime(day),
+    startTime: existing?.time ?? null as string | null, // null = not touched: the suggestion below
     endTime: existing?.endTime ?? '',
     wholeTeam: existing?.wholeTeam ?? false,
     assigneeIds: existing ? existing.people.map((p) => p.id) : you.role === 'head' || you.role === 'member' ? [you.id] : [],
@@ -60,6 +61,8 @@ export default function EventForm({ day, you, people, existing, moveOnly = false
     reminderMin: existing ? existing.reminderMin : 10,
     description: existing?.description ?? '',
   }));
+  const open = hoursOn(useOfficeHours(), f.day)?.start ?? '10:00';
+  const startTime = f.startTime ?? firstTime(f.day, new Date(), open);
   const [lead, setLead] = useState<LeadPick | null>(null);
   const set = (change: Partial<typeof f>) => { setF((was) => ({ ...was, ...change })); onDirty(); };
 
@@ -76,7 +79,7 @@ export default function EventForm({ day, you, people, existing, moveOnly = false
     onMutate: () => { sending.current = true; },
     onSettled: () => { sending.current = false; },
     mutationFn: (useRev: number) => {
-      const time = { day: f.day, startTime: f.allDay ? '' : f.startTime, endTime: f.allDay ? '' : f.endTime };
+      const time = { day: f.day, startTime: f.allDay ? '' : startTime, endTime: f.allDay ? '' : f.endTime };
       if (lead) return createEvent({ clientId, title: f.title.trim() || `Follow up with ${lead.name}`, category: f.category, ...time, lead: { kind: lead.kind, id: lead.id } });
       if (moveOnly && existing) return updateEvent(existing.id, { rev: useRev, ...time, reminderMin: f.reminderMin });
       const body = {
@@ -91,11 +94,11 @@ export default function EventForm({ day, you, people, existing, moveOnly = false
   });
 
   const problem = !f.day ? 'Pick a date.'
-    : !f.allDay && !f.startTime ? 'Pick a time, or tick All day.'
+    : !f.allDay && !startTime ? 'Pick a time, or tick All day.'
     : lead && f.allDay ? 'A lead follow-up needs a time.'
     : !lead && !moveOnly && !f.title.trim() ? 'Add a title.'
     : !lead && you.canAssign && !moveOnly && !f.wholeTeam && f.assigneeIds.length === 0 ? 'Pick who it is for.'
-    : !f.allDay && f.endTime && f.endTime <= f.startTime ? 'The end time must be after the start time.' : '';
+    : !f.allDay && f.endTime && f.endTime <= startTime ? 'The end time must be after the start time.' : '';
   const [tried, setTried] = useState(false);
   const picksLead = !existing && (f.category === 'follow_up' || f.category === 'lead') && you.role !== 'marketing';
 
@@ -151,7 +154,7 @@ export default function EventForm({ day, you, people, existing, moveOnly = false
           <DateField value={f.day} onChange={(v) => set({ day: v })} aria-label="Date" className="w-40 rounded-lg border border-gray-300 px-3 py-2 text-sm" />
           {!f.allDay && (
             <div className="flex items-center gap-2">
-              <input type="time" aria-label="Start time" value={f.startTime} onChange={(e) => set({ startTime: e.target.value })} className="rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm" />
+              <input type="time" aria-label="Start time" value={startTime} onChange={(e) => set({ startTime: e.target.value })} className="rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm" />
               {!lead && <><span className="text-sm text-gray-600">to</span>
                 <input type="time" aria-label="End time (optional)" value={f.endTime} onChange={(e) => set({ endTime: e.target.value })} className="rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm" /></>}
             </div>
@@ -188,7 +191,7 @@ export default function EventForm({ day, you, people, existing, moveOnly = false
           <select id="cal-remind" value={String(f.reminderMin)} onChange={(e) => set({ reminderMin: e.target.value === 'null' ? null : Number(e.target.value) })} className={`${FIELD} sm:w-56`}>
             {REMINDERS.map((r) => <option key={String(r.value)} value={String(r.value)}>{r.label}</option>)}
           </select>
-          {f.allDay && f.reminderMin !== null && <p className="mt-1 text-xs text-gray-600">An all-day event counts from 10 am.</p>}
+          {f.allDay && f.reminderMin !== null && <p className="mt-1 text-xs text-gray-600">An all-day event counts from {clock(open)}.</p>}
         </div>
       )}
       {!lead && !moveOnly && (

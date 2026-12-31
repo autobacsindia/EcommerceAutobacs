@@ -237,7 +237,7 @@ export default function SimilarProductsSection({ productId }: SimilarProductsSec
                   ) : null}
 
                   <div className="flex items-center justify-between mt-3">
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gold/50 text-gold">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gold/10 text-gold">
                       {product.brand || 'Autobacs'}
                     </span>
                     <span className="text-xs text-ink-muted">

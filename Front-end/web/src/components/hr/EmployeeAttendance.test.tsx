@@ -8,6 +8,9 @@ const employeeMonth = jest.fn();
 const addPunch = jest.fn();
 const employeeFace = jest.fn();
 const allowFaceReenrol = jest.fn();
+jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: async () => ({
+  officeHours: [{ from: '2000-01-01', start: '10:00', end: '18:00' }, { from: '2027-01-01', start: '09:00', end: '17:00' }],
+}) } }));
 jest.mock('@/lib/hr/api', () => ({
   HR_PAGE_SIZE: 25,
   hrApi: {
@@ -52,6 +55,12 @@ it('adding a punch needs a reason, and a retry reuses the same id (one punch)', 
   addPunch.mockRejectedValueOnce(new ApiError(503, 'down', '/x')).mockResolvedValueOnce({ punch: {}, day: null, replay: false });
   wrap(<EmployeeAttendance employeeId="E1" />);
   fireEvent.click(await screen.findByRole('button', { name: /add a punch/i }));
+  // The time starts at the opening time of the day chosen, until HR changes it.
+  fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2026-12-31' } });
+  await waitFor(() => expect(screen.getByLabelText('Time (India)')).toHaveValue('10:00'));
+  fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2027-01-02' } });
+  expect(screen.getByLabelText('Time (India)')).toHaveValue('09:00');
+  fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2026-12-01' } });
   fireEvent.click(screen.getByRole('button', { name: /save punch/i }));
   expect(await screen.findByRole('alert')).toHaveTextContent(/say why/i);
   expect(addPunch).not.toHaveBeenCalled();
@@ -64,7 +73,7 @@ it('adding a punch needs a reason, and a retry reuses the same id (one punch)', 
   await waitFor(() => expect(addPunch).toHaveBeenCalledTimes(2));
   const [first, second] = addPunch.mock.calls.map((c) => c[1]);
   expect(second.clientPunchId).toBe(first.clientPunchId);
-  expect(first).toMatchObject({ type: 'in', note: 'Worked at customer site' });
+  expect(first).toMatchObject({ type: 'in', at: '2026-12-01T04:30:00.000Z', note: 'Worked at customer site' });
   expect(first.clientPunchId).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
   // Saved → the form closes.
   await waitFor(() => expect(screen.queryByRole('button', { name: /save punch/i })).toBeNull());

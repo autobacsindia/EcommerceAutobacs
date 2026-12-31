@@ -7,7 +7,7 @@ import { monthView } from '../hr/attendance/viewService.js';
 import { shiftFor } from '../hr/attendance/dayService.js';
 import { stateAfter } from '../hr/attendance/dayRules.js';
 import {
-  istDate, istInstant, addDays, monthOf,
+  istDate, istInstant, addDays, monthOf, shiftOn,
 } from '../hr/attendance/time.js';
 import { getBalances } from '../hr/leave/balances.js';
 import { listEmployeeLeave, leaveInbox } from '../hr/leave/requests.js';
@@ -132,7 +132,7 @@ async function myAttendance(user, input, { now }) {
   const year = Number(month.slice(0, 4));
 
   const [shift, punches, dayRow, monthRes, balances, requests] = await Promise.all([
-    shiftFor(employee),
+    shiftFor(employee).then((s) => shiftOn(today, s)),
     attendancePunchRepository.listForDay(employee._id, today),
     attendanceDayRepository.find(employee._id, today),
     tryRead(() => monthFor(employee, month, now)),

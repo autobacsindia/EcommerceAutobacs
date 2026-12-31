@@ -104,7 +104,7 @@ async function paidOrder(salesUser = null) {
 
 
 const { default: SupplierLedgerEntry } = await import('../models/SupplierLedgerEntry.js');
-const { default: AuditLog } = await import('../models/AuditLog.js');
+const { auditRows } = await import('./helpers/auditRows.js');
 
 const GS = { name: 'G S Enterprises', phone: '9800000002', payment: { method: 'upi', upiId: 'gs@okaxis' } };
 const OTHER = { name: 'ARB Supplies', phone: '9800000001', payment: { method: 'upi', upiId: 'arb@okaxis' } };
@@ -174,7 +174,7 @@ describe('Supplier credit added on the Suppliers tab', () => {
       expect(e.decisionNote).toBe('Checked CN-112');
       expect(e.history.map((h) => [h.action, h.byName])).toEqual([['raised', 'Priya'], ['approved', 'Anu']]);
     }
-    expect(await AuditLog.countDocuments({ resource: 'SupplierLedgerEntry' })).toBeGreaterThanOrEqual(2);
+    expect((await auditRows({ resource: 'SupplierLedgerEntry' }, 2)).length).toBeGreaterThanOrEqual(2);
   });
 
   describe('whoever raised the entry is told in #procurement', () => {

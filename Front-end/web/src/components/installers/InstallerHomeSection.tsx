@@ -63,7 +63,7 @@ export default function InstallerHomeSection() {
           </defs>
           <rect x="20" y="20" width="300" height="260" rx="22" style={{ fill: 'var(--card)', stroke: 'var(--line)' }} />
           <rect x="20" y="20" width="300" height="260" rx="22" fill="url(#if-grid)" />
-          <path d="M60 230 C 110 180, 140 210, 180 150 S 260 90, 290 60" fill="none" style={{ stroke: 'var(--g)' }} strokeOpacity="0.4" strokeWidth="3" strokeDasharray="6 8" />
+          <path d="M60 230 C 110 180, 140 210, 180 150 S 260 90, 290 60" fill="none" style={{ stroke: 'var(--g-ink)' }} strokeOpacity="0.4" strokeWidth="3" strokeDasharray="6 8" />
           {PINS.map(([x, y, d], i) => (
             <g key={i} transform={`translate(${x} ${y})`}>
               <g className="if-home-pin" style={{ animationDelay: `${d}s` }}>

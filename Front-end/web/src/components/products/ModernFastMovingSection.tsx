@@ -217,7 +217,7 @@ export default function ModernFastMovingSection({
                     onClick={(e) => handleToggleWishlist(product._id, e)}
                     className={`p-3 rounded-full shadow-lg ${
                       isAuthenticated && isInWishlist(product._id)
-                        ? 'bg-obsidian-raised text-red-500'
+                        ? 'bg-obsidian-raised text-red-600'
                         : 'bg-obsidian-raised text-ink/70 hover:text-red-500'
                     } transition-colors`}
                     title="Add to Wishlist"
@@ -235,7 +235,7 @@ export default function ModernFastMovingSection({
 
                 {/* Badge */}
                 {(product.originalPrice && product.originalPrice > product.price) && (
-                  <div className="absolute top-4 left-4 bg-red-500 text-white text-xs font-bold px-3 py-1 rounded-full shadow-md">
+                  <div className="absolute top-4 left-4 bg-red-600 text-white text-xs font-bold px-3 py-1 rounded-full shadow-md">
                     -{Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)}%
                   </div>
                 )}

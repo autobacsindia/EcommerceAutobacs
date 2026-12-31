@@ -32,6 +32,7 @@ import staffTaskRepository from '../repositories/staffTaskRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import { loadTaskAlertConfig, TASK_ALERT_LEVELS } from '../config/taskAlerts.js';
 import { addOfficeMinutes, isOfficeTime } from './followUp/officeClock.js';
+import { officeWindow } from '../config/officeHours.js';
 import { sendTaskAlert, todayIST, peopleOf } from './staffTaskService.js';
 
 const MIN = 60 * 1000;
@@ -68,7 +69,8 @@ const dueWords = (t) => (t.dueTime ? `${t.dueTime}` : 'today');
  */
 export function ladderFor(t, cfg) {
   const deadline = t.dueTime ? istAt(t.dueOn, toMinute(t.dueTime)) : istAt(addDaysYmd(t.dueOn, 1));
-  const workEnd = t.dueTime ? deadline : istAt(t.dueOn, cfg.office.endMinute);
+  const hours = officeWindow(cfg.office, istAt(t.dueOn));
+  const workEnd = t.dueTime ? deadline : istAt(t.dueOn, hours.endMinute);
   const soonAt = workEnd - cfg.soonMin * MIN;
   const head = addOfficeMinutes(new Date(deadline), cfg.headAfterMin, cfg.office).getTime();
   const admin = addOfficeMinutes(new Date(deadline), cfg.adminAfterMin, cfg.office).getTime();
@@ -76,7 +78,7 @@ export function ladderFor(t, cfg) {
   return {
     deadline,
     workEnd,
-    at: { today: istAt(t.dueOn, cfg.office.startMinute), soon: soonAt, late: deadline, head, admin },
+    at: { today: istAt(t.dueOn, hours.startMinute), soon: soonAt, late: deadline, head, admin },
     // Past these, a level is history: "due today" once "only Xh left" is due,
     // "only Xh left" once it is late, the rest a day after their moment.
     until: { today: Math.min(soonAt, workEnd), soon: Math.min(deadline, workEnd), late: deadline + stale, head: head + stale, admin: admin + stale },

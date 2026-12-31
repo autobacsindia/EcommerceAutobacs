@@ -88,7 +88,7 @@ export default function VehicleSelector({
 
   if (error) {
     return (
-      <div className="text-red-500 text-sm">
+      <div className="text-red-600 text-sm">
         {error}
       </div>
     );
