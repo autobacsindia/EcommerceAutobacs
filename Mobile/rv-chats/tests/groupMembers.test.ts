@@ -20,8 +20,8 @@ describe('what I may do to someone in a group', () => {
     expect(personActions(who('a', { moderator: true }), a)).toEqual(['admin-on', 'mod-off', 'handover', 'remove']);
     expect(personActions(who('a', { groupAdmin: true }), a)).toEqual(['admin-off', 'handover']);
   });
-  test('a built-in chat is never handed over', () =>
-    expect(personActions(who('a'), { ...o, manage: true, run: true, iRunIt: true, automatic: true })).not.toContain('handover'));
+  test('a built-in chat has no moderators and is never handed over', () =>
+    expect(personActions(who('a'), { ...o, manage: true, run: true, iRunIt: true, automatic: true })).toEqual(['admin-on', 'remove']));
 });
 
 test('a padlock only while the group is private', () => {
