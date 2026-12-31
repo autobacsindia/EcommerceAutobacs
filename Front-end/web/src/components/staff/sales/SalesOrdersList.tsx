@@ -15,6 +15,7 @@ import ProductLink from '@/components/staff/ProductLink';
 import PaymentLinkCard from './PaymentLinkCard';
 import BankTransferForm from './BankTransferForm';
 import PayLaterBadge from '@/components/payments/payLater/PayLaterBadge';
+import PayLaterLinkButton from '@/components/payments/payLater/PayLaterLinkButton';
 import SalesTypeBadge from './SalesTypeBadge';
 import { payLaterTone } from '@/components/payments/payLater/api';
 import WorkOrderPanel from '@/components/staff/work/WorkOrderPanel';
@@ -194,7 +195,8 @@ function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; 
               expiresAt={order.payLater.payUrlExpiresAt}
             />
           )}
-          {!order.payLater.payUrl && !order.payLater.dispatchedAt && <p className="text-xs text-gray-600">The payment link goes to the customer by itself when the parcel is sent.</p>}
+          {!order.payLater.dispatchedAt && <p className="text-xs text-gray-600">Nothing is sent to the customer by itself. You can make a payment link here after the parcel is sent.</p>}
+          <PayLaterLinkButton orderId={order.id} state={order.payLater} bankTransferPending={!!order.bankTransferPending} onDone={done} />
           {order.bankTransferPending
             ? <p className="text-xs text-blue-800">A bank transfer is waiting for accounts to check.</p>
             : <BankTransferForm order={order} onDone={done} />}

@@ -8,12 +8,15 @@
  *      approved (utils/salesType.js; owner 2026-11-25, B2C added 2026-12-23).
  *      The order goes to the teams like a paid one; paymentStatus stays `pending`.
  *   3. The first parcel leaves (shipmentService → afterDispatch): the due date is
- *      set (DUE_DAYS later) and a fresh Razorpay link goes to the customer.
+ *      set (DUE_DAYS later). NOTHING is sent to the customer (owner 2026-12-31:
+ *      "we dont need to send the links . it is manual not automatic"). Staff collect
+ *      the money; if a customer wants a Razorpay link, the seller, GTM head, accounts
+ *      or the admin makes one by hand (createPayLaterLink) and shares it themselves.
  *   4. The customer pays the link → the VERIFIED webhook marks it paid
  *      (razorpayService.processPaymentSuccess) — or GTM records a bank transfer and
  *      accounts confirms it. Nothing here ever marks an order paid.
- *   5. Past the due date: once per IST day the customer is reminded and the admin +
- *      accounts get one overdue email (sweepPayLater, hourly). The bell counts them.
+ *   5. Past the due date: once per IST day the admin +
+ *      accounts get one overdue email (the customer is never messaged) (sweepPayLater, hourly). The bell counts them.
  *
  * ── RULES (config/payLater.js, owner 2026-11-24/25) ─────────────────────────────
  *   admin or accounts · type (B2B or B2C) approved by accounts · a reason is required · no amount limit (owner removed it
@@ -21,7 +24,7 @@
  *
  * ── ONCE ONLY ───────────────────────────────────────────────────────────────────
  *   Approval: a compare-and-set on status `awaiting_payment` + not paid, inside a
- *   transaction (status change + clearing the old link together). Link: claimed with a CAS (payLater.linkClaimedAt) and saved
+ *   transaction (status change + clearing the old link together). Link: made only by hand, claimed with a CAS (payLater.linkClaimedAt) and saved
  *   only if still unpaid; a link made for an order paid meanwhile is cancelled.
  *   Chasing: claimed per IST day (payLater.lastChasedOn).
  */
@@ -38,7 +41,7 @@ import { enqueueNotification } from '../queue/queues.js';
 import { WORKFLOW_CHAT_JOB } from './chatBusinessUpdates.js';
 import { orderNumber } from './invoiceService.js';
 import { STAFF_TEAMS } from '../config/staff.js';
-import { PAY_LATER, UNPAID_PAYMENT_STATUSES, payLaterDueFilter } from '../config/payLater.js';
+import { PAY_LATER, UNPAID_PAYMENT_STATUSES, isPayLaterDue, payLaterDueFilter } from '../config/payLater.js';
 import { publicEmail } from '../utils/customerContact.js';
 import { inChaseHours, paise, istDayKey, dueAtFor, dispatchedAtOf, shapePayLater } from '../utils/payLater.js';
 import { payLaterTypeProblem, shapeSalesType } from '../utils/salesType.js';
@@ -116,8 +119,7 @@ export async function approvePayLater(actor, orderId, input = {}, req) {
     throw fail(`This customer has not paid order ${orderNumber(overdue)}, which is overdue. They cannot ship before paying until it is paid.`, 409);
   }
 
-  // The customer must not be able to pay the old 48-hour link once this is on: the
-  // new link goes out after dispatch. If Razorpay will not cancel it, they may have
+  // The customer must not be able to pay the old 48-hour link once this is on. If Razorpay will not cancel it, they may have
   // just paid — stop (retireCurrentLink throws a 409).
   const hadLiveLink = !!order.paymentLinkId && !!order.paymentLinkExpiresAt && new Date(order.paymentLinkExpiresAt) > now;
   await retireCurrentLink(order);
@@ -177,7 +179,7 @@ export async function approvePayLater(actor, orderId, input = {}, req) {
 // ── 3. After dispatch ──────────────────────────────────────────────────────────
 
 /**
- * A parcel left. Starts the due date (once) and sends the payment link.
+ * A parcel left. Starts the due date (once). No link or message goes to the customer.
  * Called by shipmentService for EVERY dispatched parcel; a no-op for ordinary
  * orders (one indexed read). Never throws: the hourly sweep retries.
  */
@@ -198,62 +200,73 @@ async function runAfterDispatch(orderId, now) {
       { _id: orderId, ...payLaterDueFilter(), 'payLater.dispatchedAt': { $exists: false } },
       { $set: { 'payLater.dispatchedAt': now, 'payLater.dueAt': dueAtFor(now) } },
     );
-    return await sendLinkIfDue(orderId, now);
+    return { started: true };
   } catch (err) {
     console.error(`[PayLater] after dispatch, order ${orderId}:`, err.message);
     Sentry.captureException(err, { extra: { orderId: String(orderId) } });
-    return { sent: false, error: err.message };
+    return { started: false, error: err.message };
   }
 }
 
+/** Who may make a link: the order's seller, the GTM head, accounts, the admin. */
+const mayMakeLink = (u, order) => mayApprove(u) || isSalesHead(u)
+  || (onTeam(u, STAFF_TEAMS.SALES) && idOf(order.salesUser) === idOf(u));
+
 /**
- * Send the after-dispatch payment link, once. Claim → create at Razorpay → save if
- * still unpaid (else cancel the new link). A crash between claim and save leaves a
- * claim that goes stale after LINK_CLAIM_STALE_MS, and the sweep tries again.
+ * Staff make a Razorpay link for a sent, unpaid order and share it themselves.
+ * Razorpay sends nothing (notify: false). Claim → close the old link → create → save
+ * if still unpaid (else cancel the new link), so there is never more than one
+ * payable link. A crash leaves a claim that goes stale after LINK_CLAIM_STALE_MS.
  */
-export async function sendLinkIfDue(orderId, now = new Date()) {
+export async function createPayLaterLink(actor, orderId, req, now = new Date()) {
+  if (!mongoose.isValidObjectId(orderId)) throw fail('Order not found.', 404);
+  const order = await orderRepository.findById(orderId);
+  if (!order) throw fail('Order not found.', 404);
+  if (!mayMakeLink(actor, order)) throw fail('Not authorized.', 403);
+  if (!isPayLaterDue(order)) throw fail('This order is already paid or closed, or is not a ship-before-payment order.', 409);
+  if (!order.payLater.dispatchedAt) throw fail('Make the payment link after the parcel is sent.', 409);
+  if (order.bankTransferPendingAt) throw fail('A bank transfer is waiting for accounts on this order. Wait for them first.', 409);
+  // What the customer owes is no longer the order total: a full link would overcharge.
+  if ((order.cancellations || []).length) throw fail('Part of this order was cancelled, so a link for the full total would be wrong. Settle the amount with the customer.', 409);
+
   const staleBefore = new Date(now.getTime() - PAY_LATER.LINK_CLAIM_STALE_MS);
   const claimed = await orderRepository.model.findOneAndUpdate(
     {
-      _id: orderId,
+      _id: order._id,
       ...payLaterDueFilter(),
-      'payLater.dispatchedAt': { $type: 'date' },
-      'payLater.linkSentAt': { $exists: false },
-      'payLater.linkBlocked': { $exists: false },
       bankTransferPendingAt: null,
+      'cancellations.0': { $exists: false },
       $or: [{ 'payLater.linkClaimedAt': { $exists: false } }, { 'payLater.linkClaimedAt': { $lt: staleBefore } }],
     },
     { $set: { 'payLater.linkClaimedAt': now } },
     { new: true },
   ).populate({ path: 'user', select: 'name email phone' });
-  if (!claimed) return { sent: false };
-  const release = (set = {}) => orderRepository.model.updateOne(
-    { _id: claimed._id, 'payLater.linkClaimedAt': now },
-    { $unset: { 'payLater.linkClaimedAt': '' }, ...(Object.keys(set).length ? { $set: set } : {}) },
-  );
-
-  // Part of the order was cancelled: what the customer owes is no longer the order
-  // total, and a link for the total would overcharge them. The admin settles it.
-  if ((claimed.cancellations || []).length) {
-    await release({ 'payLater.linkBlocked': 'part_cancelled' });
-    return { sent: false, blocked: 'part_cancelled' };
-  }
+  if (!claimed) throw fail('A link is being made for this order, or it changed just now. Reload it.', 409);
 
   const attempt = (claimed.paymentLinkAttempts || 1) + 1;
   let link;
   try {
+    // An old link that took money (even one that has since run out) must settle first.
+    if (claimed.paymentLinkId) {
+      const { payments } = await razorpayService.fetchPaymentLinkCaptures(claimed.paymentLinkId);
+      if (payments.length) throw fail('The customer has already paid the earlier link. It will show as paid soon.', 409);
+    }
+    await retireCurrentLink(claimed);
     link = await razorpayService.createPaymentLink(claimed, {
       name: claimed.shippingAddress?.fullName || claimed.user?.name,
       email: publicEmail(claimed.user?.email || claimed.guestEmail) || undefined,
       phone: claimed.shippingAddress?.phone || claimed.user?.phone,
-    }, { attempt, ttlSeconds: PAY_LATER.LINK_TTL_DAYS * DAY_SECONDS });
+    }, { attempt, ttlSeconds: PAY_LATER.LINK_TTL_DAYS * DAY_SECONDS, notify: false });
   } catch (err) {
-    await release();
+    await orderRepository.model.updateOne(
+      { _id: claimed._id, 'payLater.linkClaimedAt': now },
+      { $unset: { 'payLater.linkClaimedAt': '' } },
+    );
     throw err;
   }
 
   const saved = await orderRepository.model.findOneAndUpdate(
-    { _id: claimed._id, ...payLaterDueFilter(), 'payLater.linkClaimedAt': now },
+    { _id: claimed._id, ...payLaterDueFilter(), bankTransferPendingAt: null, 'payLater.linkClaimedAt': now },
     {
       $set: {
         paymentLinkId: link.id,
@@ -262,16 +275,18 @@ export async function sendLinkIfDue(orderId, now = new Date()) {
         paymentLinkAttempts: attempt,
         'payLater.linkSentAt': now,
       },
-      $unset: { 'payLater.linkClaimedAt': '' },
+      $unset: { 'payLater.linkClaimedAt': '', 'payLater.linkBlocked': '' },
     },
     { new: true },
   );
   if (!saved) {
-    // Paid (or the claim was taken over) while the link was being made: this one must not be payable.
+    // Paid (or changed) while the link was being made: this one must not be payable.
     await razorpayService.cancelPaymentLink(link.id).catch(() => {});
-    return { sent: false };
+    await orderRepository.model.updateOne({ _id: claimed._id, 'payLater.linkClaimedAt': now }, { $unset: { 'payLater.linkClaimedAt': '' } });
+    throw fail('This order was paid or changed while the link was being made, so no link was kept.', 409);
   }
-  return { sent: true, linkId: link.id };
+  auditLogger.logAction(req, 'UPDATE', 'Order', saved._id, { change: 'pay_later_link_created', attempt });
+  return { payLater: shapePayLater(saved, now) };
 }
 
 // ── 5. Hourly sweep ────────────────────────────────────────────────────────────
@@ -295,20 +310,9 @@ async function recoverCaptures(order, now) {
   return true;
 }
 
-/** Remind the customer about their live link (Razorpay sends it). */
-async function remindCustomer(order) {
-  const email = publicEmail(order.user?.email || order.guestEmail);
-  const phone = order.shippingAddress?.phone || order.user?.phone;
-  const sends = [];
-  if (phone) sends.push(razorpayService.notifyPaymentLink(order.paymentLinkId, 'sms'));
-  if (email) sends.push(razorpayService.notifyPaymentLink(order.paymentLinkId, 'email'));
-  const results = await Promise.allSettled(sends);
-  return results.some((r) => r.status === 'fulfilled');
-}
-
 export async function sweepPayLater({ now = new Date() } = {}) {
   const today = istDayKey(now);
-  const stats = { checked: 0, recovered: 0, dispatched: 0, linksSent: 0, reminded: 0, overdue: 0, failed: 0 };
+  const stats = { checked: 0, recovered: 0, dispatched: 0, overdue: 0, failed: 0 };
   const overdueIds = [];
   const orders = await orderRepository.model.find(payLaterDueFilter())
     .select('_id wpId user guestEmail status paymentStatus totalAmount shippingAddress shipments statusHistory updatedAt '
@@ -336,7 +340,7 @@ export async function sweepPayLater({ now = new Date() } = {}) {
       }
 
       // The link ran out: it is dead at Razorpay (captures were checked above), so
-      // free the order for a fresh one.
+      // forget it. A new one is made only by hand.
       const expired = order.payLater.linkSentAt && order.paymentLinkExpiresAt
         && new Date(order.paymentLinkExpiresAt).getTime() <= now.getTime();
       if (expired) {
@@ -345,26 +349,20 @@ export async function sweepPayLater({ now = new Date() } = {}) {
           { $unset: { 'payLater.linkSentAt': '' } },
         );
       }
-      const sent = await sendLinkIfDue(order._id, now);
-      if (sent.sent) stats.linksSent += 1;
 
       if (new Date(order.payLater.dueAt).getTime() > now.getTime()) continue;
-      // Nobody is texted at night: chasing waits for Indian working hours.
+      // The overdue email waits for Indian working hours.
       if (!inChaseHours(now)) continue;
 
-      // Overdue: once per IST day — remind the customer, list it in the alert.
+      // Overdue: once per IST day it is listed in the staff alert. Staff call the customer.
       const claimed = await orderRepository.model.findOneAndUpdate(
         { _id: order._id, ...payLaterDueFilter(), 'payLater.lastChasedOn': { $ne: today } },
-        { $set: { 'payLater.lastChasedOn': today }, $inc: { 'payLater.chaseCount': 1 } },
+        { $set: { 'payLater.lastChasedOn': today } },
         { new: true },
-      ).populate({ path: 'user', select: 'name email phone' });
+      );
       if (!claimed) continue;
       stats.overdue += 1;
       overdueIds.push(String(order._id));
-      // A link sent just now already reached them; a transfer being checked needs no reminder.
-      const live = claimed.paymentLinkId && claimed.paymentLinkExpiresAt
-        && new Date(claimed.paymentLinkExpiresAt).getTime() > now.getTime();
-      if (live && !sent.sent && !claimed.bankTransferPendingAt && await remindCustomer(claimed)) stats.reminded += 1;
     } catch (err) {
       stats.failed += 1;
       console.error(`[PayLater] sweep, order ${order._id}:`, err.message);
