@@ -114,3 +114,20 @@ describe('common-password blocklist', () => {
     });
   });
 });
+
+describe('password sign-in to an account that has no password (moved from the old site, then used Google)', () => {
+  it.each([['missing', undefined], ['empty', '']])('answers like a wrong password, not a server error (%s hash)', async (_label, passwordHash) => {
+    await request(app).post(`${AUTH}/register`).send(CREDS);
+    await User.collection.updateOne(
+      { email: CREDS.email },
+      passwordHash === undefined ? { $unset: { passwordHash: '' } } : { $set: { passwordHash } },
+    );
+
+    const res = await request(app).post(`${AUTH}/login`)
+      .send({ email: CREDS.email, password: CREDS.password });
+
+    expect(res.statusCode).toBe(401);
+    expect(res.body.message).toBe('Invalid email or password');
+    expect(accessTokenFrom(res)).toBeUndefined();
+  });
+});

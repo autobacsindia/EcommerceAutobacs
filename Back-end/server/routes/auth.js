@@ -261,8 +261,10 @@ router.post("/login", loginRateLimit, validateLogin, asyncHandler(async (req, re
     });
   }
 
-  // Compare password
-  const isMatch = await bcrypt.compare(password, user.passwordHash);
+  // Compare password. A migrated customer who has since signed in with Google has the
+  // gate above lifted but still no passwordHash. bcrypt throws on a missing hash (a 500),
+  // so that is answered exactly like a wrong password; "Forgot password" sets one.
+  const isMatch = Boolean(user.passwordHash) && await bcrypt.compare(password, user.passwordHash);
   const ipAddress = req.headers['cf-connecting-ip'] || req.ip || req.connection.remoteAddress;
   const userAgent = req.headers['user-agent'];
   
