@@ -20,6 +20,8 @@ import { getNavCategories } from "@/lib/navCategories";
 import { getActivePromoBanner } from "@/lib/promoBanner";
 import { getFestivalTheme, isFestivalLive } from "@/lib/festival/festivalTheme";
 import { FestivalThemeProvider } from "@/components/festival/FestivalThemeContext";
+import { getFreeDeliveryOffer } from "@/lib/festival/freeDelivery";
+import { pickCountdownOffer } from "@/lib/festival/offerCountdown";
 import { getFestivalOffer, isOfferLive } from "@/lib/festival/festivalOffer";
 import { FestivalOfferProvider, HideOffersForBusiness } from "@/components/festival/FestivalOfferContext";
 import AccountTypePrompt from "@/components/account/AccountTypePrompt";
@@ -162,8 +164,8 @@ export default async function RootLayout({
   // decoration adds no latency to the layout. Null all year when switched off.
   // The Diwali PRICE offer switch rides along too (display only; the server prices the
   // cart). Revalidated under `promo:festival-offer` the moment the admin saves.
-  const [promoBanner, festivalTheme, festivalOffer] = await Promise.all([
-    getActivePromoBanner(), getFestivalTheme(), getFestivalOffer(),
+  const [promoBanner, festivalTheme, festivalOffer, deliveryOffer] = await Promise.all([
+    getActivePromoBanner(), getFestivalTheme(), getFestivalOffer(), getFreeDeliveryOffer(),
   ]);
 
   /*
@@ -354,7 +356,7 @@ export default async function RootLayout({
         <LogRocketProvider>
           <PostHogProvider>
           <QueryProvider>
-          <FestivalThemeProvider theme={festivalTheme} initialLive={isFestivalLive(festivalTheme)}>
+          <FestivalThemeProvider theme={festivalTheme} initialLive={isFestivalLive(festivalTheme)} countdownOffer={pickCountdownOffer(deliveryOffer, festivalOffer)}>
           <FestivalOfferProvider offer={festivalOffer} initialLive={isOfferLive(festivalOffer)}>
           <AuthProvider>
           <HideOffersForBusiness>

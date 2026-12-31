@@ -1,8 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { useFestival } from './FestivalThemeContext';
+import { useFestival, useOfferCountdown } from './FestivalThemeContext';
 import { festivalVars } from './festivalStyle';
 import { isHomePath } from '@/lib/routePath';
 
@@ -25,7 +24,8 @@ export function formatCountdown(ms: number): string {
 }
 
 /**
- * "Diwali offers end in HH:MM:SS", counting to the admin's end date.
+ * "Diwali offers end in HH:MM:SS", counting to the OFFER's end date
+ * (lib/festival/offerCountdown.ts), not the theme's. No running offer, no countdown.
  *
  * The time is filled in after mount (the server can't know the visitor's clock,
  * and rendering it on the server would mismatch on hydration). The strip's
@@ -33,23 +33,14 @@ export function formatCountdown(ms: number): string {
  */
 export default function FestivalCountdown() {
   const festival = useFestival();
-  const endsAt = festival?.theme.endsAt ? Date.parse(festival.theme.endsAt) : NaN;
-  const [left, setLeft] = useState<number | null>(null);
+  const { end, left } = useOfferCountdown();
   // Christmas and New Year home page: the hero's big countdown is the only one (owner's reference).
   // isHomePath also reads Vercel's ISR '/index' as home, so the server and the
   // browser agree (see lib/routePath.ts).
   const path = usePathname();
   const heroHasIt = !!festival && ['christmas', 'newyear'].includes(festival.tokens.style) && isHomePath(path);
 
-  useEffect(() => {
-    if (Number.isNaN(endsAt)) return;
-    const tick = () => setLeft(endsAt - Date.now());
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [endsAt]);
-
-  if (!festival || Number.isNaN(endsAt) || heroHasIt) return null;
+  if (!festival || end === null || heroHasIt) return null;
   return (
     <div className="fx-countdown" data-fx-style={festival.tokens.style} style={festivalVars(festival.tokens)} role="timer" aria-live="off" data-testid="festival-countdown">
       <span aria-hidden="true">{festival.tokens.icons.lamp}</span>

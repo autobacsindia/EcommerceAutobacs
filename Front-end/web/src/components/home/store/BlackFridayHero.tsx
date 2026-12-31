@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import Img from '../redesign/Img';
 import type { FestivalThemeTokens } from '@/lib/festival/themes';
-import type { PublicFestivalTheme } from '@/lib/festival/festivalTheme';
 import { festivalVars } from '@/components/festival/festivalStyle';
 import { countdownParts } from '@/components/festival/FestivalCountdown';
+import { useOfferCountdown } from '@/components/festival/FestivalThemeContext';
 import type { FestiveHeroPhoto } from './FestiveHome';
 import { useCardFeeWaivers } from '@/hooks/queries/useCardFeeWaivers';
 import BlackFridayHeroCard from './BlackFridayHeroCard';
@@ -37,7 +37,6 @@ import { AlarmIcon, GiftIcon, HollySprig, PineRun } from '@/components/festival/
  */
 export default function BlackFridayHero({
   tokens,
-  theme,
   photos,
   maxOff,
   dealsTotal,
@@ -48,7 +47,6 @@ export default function BlackFridayHero({
   couponOffer = null,
 }: {
   tokens: FestivalThemeTokens;
-  theme: PublicFestivalTheme;
   photos: FestiveHeroPhoto[];
   maxOff: number;
   dealsTotal: number;
@@ -145,7 +143,7 @@ export default function BlackFridayHero({
             <GenerateCouponButton offer={couponOffer} className="bfh-btn bfh-btn-coupon bfh-coupon-row" />
             <Link href="/vehicles" className="bfh-btn bfh-btn-ghost">Find parts for my car</Link>
           </div>
-          <HeroCountdown endsAt={theme.endsAt} label={tokens.copy.countdownLabel} icon={xmas} />
+          <HeroCountdown label={tokens.copy.countdownLabel} icon={xmas} />
         </div>
 
         <div className="bfh-art">
@@ -288,23 +286,13 @@ const UNITS = [
 ] as const;
 
 /**
- * Big four-box countdown to the admin's end date. Blank boxes in the server HTML
+ * Big four-box countdown to the OFFER's end date (not the theme's). Blank boxes in the server HTML
  * (the server cannot know the visitor's clock); filled after mount into boxes of
- * fixed size, so nothing moves. No end date → no countdown.
+ * fixed size, so nothing moves. No running offer or no end date → no countdown.
  */
-function HeroCountdown({ endsAt, label, icon = false }: { endsAt: string | null; label: string; icon?: boolean }) {
-  const end = endsAt ? Date.parse(endsAt) : NaN;
-  const [left, setLeft] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (Number.isNaN(end)) return;
-    const tick = () => setLeft(end - Date.now());
-    tick();
-    const id = setInterval(tick, 1000);
-    return () => clearInterval(id);
-  }, [end]);
-
-  if (Number.isNaN(end)) return null;
+function HeroCountdown({ label, icon = false }: { label: string; icon?: boolean }) {
+  const { end, left } = useOfferCountdown();
+  if (end === null) return null;
   const parts = left === null ? null : countdownParts(left);
   return (
     <div className="bfh-count" role="timer" aria-live="off" data-testid="hero-countdown">
