@@ -11,6 +11,7 @@
 import type { PostHog } from 'posthog-js';
 import { readyPostHog } from './posthogLoader';
 import { cleanText } from './trackingPrivacy';
+import { note, noteCapture } from './journey/notes';
 
 const enabled = () => typeof window !== 'undefined' && !!process.env.NEXT_PUBLIC_POSTHOG_KEY;
 
@@ -34,7 +35,17 @@ export const flushWaitingAnalytics = (client?: PostHog) => {
 };
 
 export const capture = (event: string, props?: Record<string, unknown>) => {
+  noteCapture(event, props); // our own "Customer behaviour" page
   whenAnalyticsReady((ph) => ph.capture(event, props));
+};
+
+/** They said no after PostHog had started: stop it and drop what identifies them. */
+export const stopAnalytics = () => {
+  waiting.length = 0;
+  const ph = readyPostHog();
+  if (!ph) return;
+  ph.reset();
+  ph.opt_out_capturing();
 };
 
 export interface ProductEventInput {
@@ -75,10 +86,14 @@ export const trackViewItemList = (input: {
   listType: 'all' | 'search' | 'category';
   listName?: string;
   itemCount: number;
-}) =>
+  /** What was typed in the search box, when this list answers a search. */
+  searched?: string;
+}) => {
+  if (input.searched) note('search', { q: input.searched, n: input.itemCount });
   capture('view_item_list', {
     list_type: input.listType, list_name: input.listName && cleanText(input.listName), item_count: input.itemCount,
   });
+};
 
 export const trackAddToWishlist = (p: { id: string; name?: string; price?: number }) =>
   capture('add_to_wishlist', { product_id: p.id, product_name: p.name, price: p.price });

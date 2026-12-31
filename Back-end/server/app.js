@@ -20,6 +20,7 @@ import apiRouter from './routes/index.js';
 // ── Import debug routes (development only) ──────────────────────────────────
 import debugRoutes from './routes/debug.js';
 import presenceRoutes from './routes/presence.js';
+import visitsRoutes from './routes/visits.js';
 import AppError from './utils/AppError.js';
 
 // ── Import cron service setter ──────────────────────────────────────────────
@@ -111,6 +112,8 @@ app.use((req, res, next) => {
 // Called directly by browsers every 20 s; why it sits this early: routes/presence.js.
 // `presenceCors` is defined with the CORS allowlist further down, so it is read per request.
 app.use('/api/v1/presence', (req, res, next) => presenceCors(req, res, next), presenceRoutes);
+// Customer behaviour batches: the same kind of call, for the same reasons.
+app.use('/api/v1/visits', (req, res, next) => presenceCors(req, res, next), visitsRoutes);
 
 // ── Timeout & Performance Monitoring ────────────────────────────────────────
 /**
