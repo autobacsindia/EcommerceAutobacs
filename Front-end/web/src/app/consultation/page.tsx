@@ -155,7 +155,7 @@ export default function ConsultationPage() {
           sizes="100vw"
           className="object-cover"
         />
-        <div className="absolute inset-0 bg-linear-to-br from-white/95 via-white/85 to-gold/25" />
+        <div className="absolute inset-0 bg-linear-to-br from-white/95 via-white/90 to-gold/25 max-lg:to-white/85" />
         <div className="absolute inset-0 bg-linear-to-t from-obsidian-deep via-transparent to-transparent" />
 
         <div className="relative z-10 mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 md:py-20 lg:grid-cols-2 lg:gap-16 lg:px-8">
@@ -179,7 +179,7 @@ export default function ConsultationPage() {
                 </li>
               ))}
             </ul>
-            <p className="font-display text-sm text-ink/60">
+            <p className="font-display text-sm text-ink-muted">
               Prefer to talk now?{' '}
               <a href={`tel:${SUPPORT_PHONE_TEL}`} className="text-gold hover:underline">Call {SUPPORT_PHONE_DISPLAY}</a>
               {' '}or{' '}
@@ -259,7 +259,7 @@ export default function ConsultationPage() {
             <button
               type="submit"
               disabled={!ready || submitting}
-              className="group mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-gold py-4 font-display text-[15px] font-bold text-white shadow-[0_10px_30px_-8px_rgba(201,168,112,0.6)] transition hover:brightness-110 disabled:opacity-60"
+              className="group mt-6 flex w-full items-center justify-center gap-2 rounded-full bg-gold py-4 font-display text-[15px] font-bold text-white shadow-[0_10px_30px_-8px_rgba(201,168,112,0.6)] transition hover:opacity-90 disabled:opacity-60"
             >
               {submitting
                 ? <><Loader2 className="h-4 w-4 animate-spin" /> Sending…</>

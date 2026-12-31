@@ -270,7 +270,7 @@ export default function ComplementaryProductsSection({ productId }: Complementar
                       loading="lazy"
                     />
                     {saveLabel && (
-                      <div className="absolute top-2 left-2 bg-red-500 text-white px-2 py-1 rounded text-xs font-bold">
+                      <div className="absolute top-2 left-2 bg-red-600 text-white px-2 py-1 rounded text-xs font-bold">
                         {saveLabel}
                       </div>
                     )}
@@ -315,7 +315,7 @@ export default function ComplementaryProductsSection({ productId }: Complementar
                     )}
                     
                     <div className="flex items-center justify-between mt-3">
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gold/50 text-gold">
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gold/10 text-gold">
                         {product.brand || 'Autobacs'}
                       </span>
                       <span className="text-xs text-ink-muted">

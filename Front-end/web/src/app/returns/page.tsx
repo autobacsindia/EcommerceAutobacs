@@ -18,7 +18,7 @@ export default function ReturnsPage() {
             <div id="unboxing-video" className="rounded-lg border border-gold/40 bg-gold/10 p-5">
               <h2 className="font-display font-bold text-ink tracking-[-0.01em] text-lg mb-2">Unboxing video required</h2>
               <p className="text-ink/80 font-display leading-relaxed">{UNBOXING_VIDEO_RULE}</p>
-              <p className="text-ink/60 font-display text-sm leading-relaxed mt-2">
+              <p className="text-ink-muted font-display text-sm leading-relaxed mt-2">
                 Upload it with your return request (MP4, MOV or WEBM, up to {RETURN_VIDEO_MAX_MB}&nbsp;MB), or share a Google Drive or YouTube link if it is bigger.
               </p>
             </div>

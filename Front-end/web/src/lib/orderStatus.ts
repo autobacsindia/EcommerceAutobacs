@@ -7,14 +7,14 @@
  */
 
 const STATUS_BADGE_CLASSES: Record<string, string> = {
-  pending: 'bg-yellow-500/10 text-yellow-400',
+  pending: 'bg-yellow-500/10 text-yellow-700',
   confirmed: 'bg-gold/10 text-gold',
   processing: 'bg-gold/10 text-gold',
-  shipped: 'bg-orange-500/10 text-orange-400',
-  delivered: 'bg-green-500/10 text-green-400',
-  cancelled: 'bg-red-500/10 text-red-400',
+  shipped: 'bg-orange-500/10 text-orange-700',
+  delivered: 'bg-green-500/10 text-green-700',
+  cancelled: 'bg-red-500/10 text-red-700',
   refunded: 'bg-obsidian-raised text-ink/70',
-  failed: 'bg-red-500/10 text-red-400',
+  failed: 'bg-red-500/10 text-red-700',
 };
 
 /** Tailwind classes for a storefront status badge. */

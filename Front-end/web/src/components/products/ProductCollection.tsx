@@ -270,14 +270,14 @@ export default function ProductCollection({
                   >
                     <Heart className={`h-5 w-5 transition-colors duration-200 ${
                       isInWishlist(product._id) 
-                        ? 'text-red-500 fill-current' 
+                        ? 'text-red-600 fill-current' 
                         : 'text-ink-muted'
                     }`} />
                   </button>
 
                   {/* Sale Badge */}
                   {product.originalPrice && product.originalPrice > product.price && (
-                    <div className="absolute top-4 left-4 bg-red-500 text-white px-3 py-1 rounded-full text-sm font-bold">
+                    <div className="absolute top-4 left-4 bg-red-600 text-white px-3 py-1 rounded-full text-sm font-bold">
                       SALE
                     </div>
                   )}

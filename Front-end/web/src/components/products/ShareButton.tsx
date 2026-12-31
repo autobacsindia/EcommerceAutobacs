@@ -149,8 +149,8 @@ export default function ShareButton({ productName, productUrl, price, imageUrl }
             >
               {copied ? (
                 <>
-                  <Check className="h-4 w-4 text-green-600 flex-shrink-0" />
-                  <span className="text-green-600 font-medium">Link copied!</span>
+                  <Check className="h-4 w-4 text-green-700 flex-shrink-0" />
+                  <span className="text-green-700 font-medium">Link copied!</span>
                 </>
               ) : (
                 <>

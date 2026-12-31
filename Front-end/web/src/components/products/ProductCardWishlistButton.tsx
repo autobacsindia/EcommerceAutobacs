@@ -65,7 +65,7 @@ export default function ProductCardWishlistButton({ productId }: { productId: st
       <Heart
         className={cn(
           'h-5 w-5 transition-colors duration-200',
-          isInWishlist(productId) ? 'text-red-500 fill-current' : 'text-ink-muted'
+          isInWishlist(productId) ? 'text-red-600 fill-current' : 'text-ink-muted'
         )}
       />
     </button>

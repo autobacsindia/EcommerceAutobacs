@@ -362,7 +362,7 @@ function VehicleModelView({
     'inline-flex min-w-[40px] items-center justify-center rounded-lg border px-3 py-2 text-sm font-semibold transition-colors';
   const paginationBtnActive = `${paginationBtnBase} bg-gold text-white border-gold`;
   const paginationBtnEnabled = `${paginationBtnBase} bg-white text-ink border-hairline hover:border-gold hover:text-gold`;
-  const paginationBtnDisabled = `${paginationBtnBase} bg-white text-ink-muted/50 border-hairline cursor-not-allowed`;
+  const paginationBtnDisabled = `${paginationBtnBase} bg-white text-ink-muted border-hairline cursor-not-allowed`;
 
   return (
     <div className="sp sh-theme">

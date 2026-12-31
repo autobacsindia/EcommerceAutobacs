@@ -39,7 +39,7 @@ export default function EmiPaymentNotice({
       }
     >
       <div className="flex items-start gap-2">
-        <Info className={`mt-0.5 h-4 w-4 shrink-0 ${isDark ? 'text-gold' : 'text-amber-600'}`} />
+        <Info className={`mt-0.5 h-4 w-4 shrink-0 ${isDark ? 'text-gold' : 'text-amber-700'}`} />
         <div className="space-y-1">
           <p className={`text-xs font-display font-bold ${isDark ? 'text-ink/80' : 'text-amber-900'}`}>
             {label}
