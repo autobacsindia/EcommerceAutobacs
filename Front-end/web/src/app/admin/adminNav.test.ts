@@ -48,6 +48,8 @@ const OLD_MENU = [
   '/admin/order-claims',
   // Added Dec 2026: pre-order bookings, from token to balance.
   '/admin/pre-orders',
+  // Added Dec 2026: how suppliers did on past orders, rated by Procurement.
+  '/admin/supplier-ratings',
 ];
 
 const hrefs = allAdminNavItems().map((i) => i.href);

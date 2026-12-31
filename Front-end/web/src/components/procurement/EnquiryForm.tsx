@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calculator, Camera, Check, Loader2, Plus, Search, Trash2, UserPlus, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import RatingBadge from '@/components/supplierRatings/RatingBadge';
 import { createSupplier, listSuppliers, supplierKeys, type Supplier } from '@/components/payments/suppliers';
 import { MessagePreview } from './MessagePreview';
 import { CatalogSuggestions, useDebounced } from './CatalogSuggestions';
@@ -363,6 +364,7 @@ function SupplierChooser({ picked, onChange }: { picked: PickedSupplier[]; onCha
                   <span className="block truncate font-medium text-gray-900">{s.name}</span>
                   <span className="block truncate text-xs text-gray-500">{s.phone || 'No phone saved'}{s.contactPerson ? ` · ${s.contactPerson}` : ''}</span>
                 </span>
+                <RatingBadge rating={s.rating} />
               </label>
             </li>
           ))}

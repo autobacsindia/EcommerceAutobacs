@@ -1,6 +1,7 @@
 import apiClient from '@/lib/api-client';
 import type { PaymentRequest } from './api';
 import type { CreditBalance } from './credit';
+import type { SupplierRating } from '@/components/supplierRatings/api';
 
 /**
  * The supplier directory and the admin's "to pay, by supplier" queue. The
@@ -46,9 +47,11 @@ export type Supplier = {
   can: { edit: boolean; revealAccount?: boolean };
   /** What this supplier owes us (supplier credit), per currency — worked out by the server. */
   credit?: CreditBalance[];
+  /** How they did on past orders: sent to procurement and the admin only. */
+  rating?: SupplierRating;
 };
 
-export type SupplierInput = Omit<Supplier, 'id' | 'credit' | 'active' | 'bankChangedAt' | 'bankChangedBy' | 'updatedAt' | 'can' | 'payment'> & {
+export type SupplierInput = Omit<Supplier, 'id' | 'credit' | 'rating' | 'active' | 'bankChangedAt' | 'bankChangedBy' | 'updatedAt' | 'can' | 'payment'> & {
   payment: Omit<SupplierPayment, 'accountMasked'>;
   /** Why it was changed (edits). Required on the server when Accounts corrects it. */
   reason?: string;

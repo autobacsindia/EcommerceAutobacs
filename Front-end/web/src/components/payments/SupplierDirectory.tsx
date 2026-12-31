@@ -13,6 +13,9 @@ import {
   createSupplier, listShipsFromCities, listSuppliers, revealAccountNumber, setSupplierActive, supplierKeys, updateSupplier,
   type Supplier, type SupplierInput,
 } from './suppliers';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import RatingBadge from '@/components/supplierRatings/RatingBadge';
 import RichTextBox from '@/components/ui/RichTextBox';
 import CopyId from '@/components/ui/CopyId';
 
@@ -25,7 +28,7 @@ const EMPTY: SupplierInput = {
 };
 
 /** What the form edits — a supplier, or a courier partner (the same fields, components/payments/couriers.ts). */
-type Party = Omit<Supplier, 'can' | 'credit'>;
+type Party = Omit<Supplier, 'can' | 'credit' | 'rating'>;
 
 const toInput = (s: Party): SupplierInput => ({
   name: s.name, contactPerson: s.contactPerson, phone: s.phone, email: s.email, gstin: s.gstin, address: s.address, notes: s.notes,
@@ -256,6 +259,7 @@ function SupplierCard({ s, onEdit }: { s: Supplier; onEdit: () => void }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [showCredit, setShowCredit] = useState(false);
+  const ratings = `${usePathname()?.startsWith('/admin') ? '/admin' : '/team'}/supplier-ratings?tab=suppliers&supplier=${s.id}`;
   async function toggle() {
     setBusy(true);
     try { await setSupplierActive(s.id, !s.active); await qc.invalidateQueries({ queryKey: supplierKeys.all }); } catch (err) { setError(errorMessage(err, 'Could not change it.')); } finally { setBusy(false); }
@@ -272,6 +276,7 @@ function SupplierCard({ s, onEdit }: { s: Supplier; onEdit: () => void }) {
           {s.can.revealAccount && <RevealAccount supplierId={s.id} />}
           {s.gstin && <p className="text-xs text-gray-500">GST {s.gstin}</p>}
           {s.shipsFromCity && <p className="text-xs text-gray-500">Ships from {s.shipsFromCity}</p>}
+          {s.rating && <Link href={ratings} title="See their ratings" className="mt-1 inline-block rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><RatingBadge rating={s.rating} label /></Link>}
           <OwesBadge balances={s.credit} />
           {s.bankChangedAt && <p className="text-xs text-amber-700">Bank details changed {new Date(s.bankChangedAt).toLocaleDateString('en-IN')} by {s.bankChangedBy}</p>}
         </div>
