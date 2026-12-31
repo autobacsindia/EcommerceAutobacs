@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  effectivePrice, saleCountdown, countdownText, showEmi, productShareUrl, shareTitle,
+  pickerScrollY, effectivePrice, saleCountdown, countdownText, showEmi, productShareUrl, shareTitle,
   isValidIndianMobile, waitlistPhone, pushRecent, parseRecent, RECENT_LIMIT, toBrandDetails,
 } from '../productRules.ts';
 
@@ -67,4 +67,9 @@ test('brand header: a placeholder logo is no logo', () => {
   assert.deepEqual(b, { name: 'Bushranger', slug: 'bushranger', logo: '', description: '4x4 gear' });
   assert.equal(toBrandDetails({ logo: 'https://img.autobacsindia.com/b.png' }, 'ARB').logo, 'https://img.autobacsindia.com/b.png');
   assert.equal(toBrandDetails(null, 'ARB').name, 'ARB');
+});
+
+test('"Choose colour" brings the picker out from under the top bar', () => {
+  assert.equal(pickerScrollY(900, 80, 12), 808);
+  assert.equal(pickerScrollY(50, 80, 12), 0);
 });
