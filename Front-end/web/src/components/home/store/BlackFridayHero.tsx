@@ -206,7 +206,7 @@ const PERK_REPEAT = 2;
  * A fixed lead label ("Zero hidden fees") sits at the left; only the chips move.
  * Motion pauses on hover and while a keyboard user is inside the strip.
  */
-export function PerksCarousel({ perks, lead, label, garland = false }: { perks: { strong: string; text: string }[]; lead: [string, string]; label: string; garland?: boolean }) {
+export function PerksCarousel({ perks, lead, label, garland = false, leadIcon, perkIcon }: { perks: { strong: string; text: string }[]; lead: [string, string]; label: string; garland?: boolean; /** A theme's own icons; the shield and ticks otherwise. */ leadIcon?: ReactNode; perkIcon?: (index: number) => ReactNode }) {
   const half = Array.from({ length: PERK_REPEAT }, () => perks).flat();
   return (
     <div className="bfh-perks" data-testid="offer-perks">
@@ -217,7 +217,7 @@ export function PerksCarousel({ perks, lead, label, garland = false }: { perks: 
         </>
       )}
       <p className="bfh-perks-lead">
-        <ShieldIcon />
+        {leadIcon ?? <ShieldIcon />}
         <span>
           {lead[0]} <b>{lead[1]}</b>
         </span>
@@ -228,7 +228,7 @@ export function PerksCarousel({ perks, lead, label, garland = false }: { perks: 
             <ul key={copy} className="bfh-perks-half" aria-hidden={copy === 1 ? true : undefined} aria-label={copy === 0 ? label : undefined}>
               {half.map((p, i) => (
                 <li key={i} className="bfh-perk" aria-hidden={copy === 0 && i >= perks.length ? true : undefined}>
-                  <CheckIcon />
+                  {perkIcon ? perkIcon(i % perks.length) : <CheckIcon />}
                   <strong>{p.strong}</strong> <span className="bfh-perk-text">{p.text}</span>
                 </li>
               ))}
