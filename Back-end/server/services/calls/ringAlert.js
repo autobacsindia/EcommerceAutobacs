@@ -23,6 +23,7 @@ import { publishWork } from '../liveWork.js';
 import { notifyWorkspace } from '../workspacePush/index.js';
 import { deliver, firstName } from '../leadAutoAssign/alerts.js';
 import { teamAvailability } from './availability.js';
+import { callRoutingOn, customerOwner } from './callRouting.js';
 
 /** After this a call is no longer "ringing now": answered, or the caller gave up. */
 export const RING_NEWS_MS = 60_000;
@@ -39,7 +40,11 @@ export async function alertRinging(id, { now = new Date(), deps = {} } = {}) {
   try {
     const call = await phoneCalls.claimRingAlert(id, new Date(now.getTime() - RING_NEWS_MS), now);
     if (!call) return 0;
-    const people = (await teamAvailability(now)).filter((p) => p.status === AVAILABILITY.AVAILABLE).map((p) => p.user);
+    const team = await teamAvailability(now);
+    // With our routing on, somebody's customer rings only their phone: only they are told.
+    const owner = callRoutingOn() ? await customerOwner(call.callerPhone, { now, team }) : null;
+    const rung = owner ? team.filter((p) => p === owner.person) : team;
+    const people = rung.filter((p) => p.status === AVAILABILITY.AVAILABLE).map((p) => p.user);
     if (!people.length) return 0;
     const name = firstName(call.customerName);
     const usual = call.callback?.ownerName || call.usualAgentName;
