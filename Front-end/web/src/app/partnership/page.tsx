@@ -259,7 +259,7 @@ export default function PartnershipPage() {
           <ol className="grid grid-cols-1 gap-5 md:grid-cols-3">
             {STEPS.map(({ icon: Icon, title, body: text }, i) => (
               <li key={title} className="relative rounded-xl border border-hairline bg-obsidian p-6">
-                <span className="absolute right-5 top-5 font-display text-4xl font-bold text-gold/15" aria-hidden>
+                <span className="absolute right-5 top-5 font-display text-4xl font-bold text-gold/60" aria-hidden>
                   {i + 1}
                 </span>
                 <Icon className="mb-4 h-6 w-6 text-gold" aria-hidden />

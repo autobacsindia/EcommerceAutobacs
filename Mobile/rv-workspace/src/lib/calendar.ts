@@ -152,21 +152,21 @@ export type EventForm = {
   reminderMin: number | null; description: string;
 };
 
-/** 10 am, or the next full hour when the day is today and 10 am has gone. */
-export function firstTime(day: string, now: Date | number = Date.now()): string {
-  if (day !== istDate(now)) return '10:00';
+/** Opening time (`open`), or the next full hour when the day is today and that has gone. */
+export function firstTime(day: string, now: Date | number = Date.now(), open = '09:00'): string {
+  if (day !== istDate(now)) return open;
   const hour = new Date(new Date(now).getTime() + 330 * 60_000).getUTCHours() + 1;
-  return hour <= 10 ? '10:00' : `${String(Math.min(hour, 23)).padStart(2, '0')}:00`;
+  return hour <= Number(open.slice(0, 2)) ? open : `${String(Math.min(hour, 23)).padStart(2, '0')}:00`;
 }
 
-export function startForm(day: string, you: CalendarYou, existing?: EventDetail): EventForm {
+export function startForm(day: string, you: CalendarYou, existing?: EventDetail, open?: string): EventForm {
   return {
     title: existing?.title ?? '',
     category: existing?.category ?? 'follow_up',
     colour: existing?.colour ?? null,
     day: existing?.day ?? day,
     allDay: existing ? !existing.time : false,
-    startTime: existing?.time ?? firstTime(day),
+    startTime: existing?.time ?? firstTime(day, Date.now(), open),
     endTime: existing?.endTime ?? '',
     wholeTeam: existing?.wholeTeam ?? false,
     // An admin or Marketing is adding it for someone else, so nobody is picked for them.

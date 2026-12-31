@@ -177,7 +177,7 @@ export default function ReviewByLinkPage() {
                 className="p-1"
               >
                 <Star
-                  className={`h-9 w-9 ${(hovered || rating) >= n ? 'fill-gold text-gold' : 'text-hairline'}`}
+                  className={`h-9 w-9 ${(hovered || rating) >= n ? 'fill-gold text-gold' : 'text-[var(--field-line)]'}`}
                 />
               </button>
             ))}

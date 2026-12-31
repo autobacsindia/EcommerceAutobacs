@@ -7,7 +7,7 @@
  *   4. new leads nobody has → the team or the on-call person; the one reminder for a
  *      lead not opened in 15 office minutes (leadAlerts.js) — every minute, day and night
  * Who is available is read once per sweep and shared by the steps. Office hours only:
- * what arrives at night is handed out and told at 10 am, bundled.
+ * what arrives at night is handed out and told at opening time, bundled.
  */
 import * as Sentry from '@sentry/node';
 import { isOfficeTime } from '../../utils/officeHours.js';

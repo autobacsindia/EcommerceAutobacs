@@ -41,7 +41,7 @@ const { app, cronService, adaptiveThrottlingService } = await import('../app.js'
 const dbHandler = await import('./db-handler.js');
 const { default: User } = await import('../models/User.js');
 const { default: Order } = await import('../models/Order.js');
-const { default: AuditLog } = await import('../models/AuditLog.js');
+const { auditRows } = await import('./helpers/auditRows.js');
 const { default: IncentiveLedgerEntry } = await import('../models/IncentiveLedgerEntry.js');
 const { default: IncentiveMonth } = await import('../models/IncentiveMonth.js');
 const { default: IncentiveRuleSet } = await import('../models/IncentiveRuleSet.js');
@@ -134,7 +134,7 @@ describe('Google review bonus', () => {
       submittedBy: { name: 'Nevin P Vinu' }, version: 0,
     });
     expect(res.body.review.history).toEqual([expect.objectContaining({ action: 'submitted', byName: 'Nevin P Vinu', stars: 5 })]);
-    const audit = await AuditLog.findOne({ resource: 'GoogleReviewSubmission', resourceId: res.body.review.id }).lean();
+    const [audit] = await auditRows({ resource: 'GoogleReviewSubmission', resourceId: res.body.review.id });
     expect(audit).toBeTruthy();
     // The screenshot is served to the submitter, never as a public link.
     const img = await nevin.s.get(`/${res.body.review.id}/screenshot`);
@@ -274,7 +274,7 @@ describe('Google review bonus', () => {
     expect(orders.body.orders).toEqual([]);
     const mine = await nevin.s.raw(`/api/v1/incentives/me/reviews?month=${month}`);
     expect(mine.body).toMatchObject({ points: 50, rows: [expect.objectContaining({ type: 'earn', points: 50, stars: 5, customerName: 'Rahul Menon' })] });
-    expect(await AuditLog.countDocuments({ resource: 'GoogleReviewSubmission', resourceId: r.id })).toBe(2);
+    expect(await auditRows({ resource: 'GoogleReviewSubmission', resourceId: r.id }, 2)).toHaveLength(2);
   });
 
   test('a double-click on Verify gives one credit', async () => {

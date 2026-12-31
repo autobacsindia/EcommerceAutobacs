@@ -10,14 +10,13 @@ import {
 
 /**
  * Used when an employee has no shift and the company has no default shift yet.
- * Office hours 10:00–18:00 (owner, 2026-12-03; was 10:00–19:00) = 480 minutes
- * on the clock. Breaks up to breakAllowanceMinutes count as worked time, so a
- * 10:00–18:00 day with a lunch hour is a full 480-minute day.
+ * No start/end here on purpose: they are the company's office hours of the day in
+ * question (time.js shiftOn, config/officeHours.js). An office day is 480 minutes on
+ * the clock; breaks up to breakAllowanceMinutes count as worked time, so a day with a
+ * lunch hour is still a full one.
  */
 export const FALLBACK_SHIFT = Object.freeze({
   _id: null,
-  start: '10:00',
-  end: '18:00',
   graceMinutes: 10,
   earlyGraceMinutes: 10,
   latesPerHalfDayLop: 3,
@@ -160,8 +159,8 @@ export function computeDay({
 
   // Late / early are measured on a normal working day without leave, by the
   // CLOCK MINUTE (seconds dropped): with a 09:00 start and 10 min grace, 09:10:59
-  // is on time and 09:11 is late; with an 18:00 end, leaving at 17:50 is fine
-  // and 17:49 is early. That is what the employee and HR read on the clock.
+  // is on time and 09:11 is late; with a 17:00 end, leaving at 16:50 is fine
+  // and 16:49 is early. That is what the employee and HR read on the clock.
   const workingDay = hasWork && (status === 'present' || status === 'half_day');
   const { start, end } = shiftWindow(date, shift);
   // The on-duty half is spent elsewhere: arriving after it is not late, leaving for it is not early.

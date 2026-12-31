@@ -69,13 +69,14 @@ describe('the form', () => {
   beforeAll(() => { jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-21T06:30:00Z')); });
   afterAll(() => { jest.restoreAllMocks(); });
 
-  const form = (you = member) => ({ ...startForm('2026-12-22', you), title: 'Call Arun' });
+  const form = (you = member) => ({ ...startForm('2026-12-22', you, undefined, '10:00'), title: 'Call Arun' });
   const rules = { lead: null, moveOnly: false, canAssign: false };
 
-  it('starts at 10 am, or the next hour still to come today (India time)', () => {
-    const at = (iso: string) => firstTime('2026-12-21', new Date(iso));
+  it('starts at opening time, or the next hour still to come today (India time)', () => {
+    const at = (iso: string) => firstTime('2026-12-21', new Date(iso), '10:00');
     expect([at('2026-12-21T02:00:00Z'), at('2026-12-21T09:40:00Z'), at('2026-12-21T18:00:00Z')]).toEqual(['10:00', '16:00', '23:00']);
-    expect(firstTime('2026-12-22', new Date('2026-12-21T09:40:00Z'))).toBe('10:00');
+    expect(firstTime('2026-12-22', new Date('2026-12-21T09:40:00Z'), '10:00')).toBe('10:00');
+    expect(firstTime('2027-01-04', new Date('2027-01-02T09:40:00Z'), '09:00')).toBe('09:00'); // from January
   });
 
   it('a salesperson and the head start with themselves; Marketing must pick someone', () => {

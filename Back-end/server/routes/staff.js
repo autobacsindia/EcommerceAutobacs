@@ -5,6 +5,7 @@ import * as salesType from '../services/salesTypeService.js';
 import * as supplierParts from '../services/supplierPartsService.js';
 import { confirmShipsFrom } from '../services/shipsFromService.js';
 import express from 'express';
+import { OFFICE_HOURS } from '../config/officeHours.js';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
 import * as productChanges from '../services/productChangeService.js';
@@ -273,6 +274,12 @@ router.use('/company-calendar', staffCompanyCalendarRoutes);
 // @route  GET /staff/me — the caller's team profile (null for an admin)
 router.get('/me', (req, res) => {
   res.json({ success: true, staff: describeStaff(req.user), isAdmin: req.user.role === 'admin' });
+});
+
+// @route  GET /staff/office-hours — every dated line of the company's hours, oldest first,
+// so a screen can show the hours of any day without a copy of its own.
+router.get('/office-hours', (req, res) => {
+  res.json({ success: true, officeHours: OFFICE_HOURS.map(({ from, start, end }) => ({ from, start, end })) });
 });
 
 // @route  GET /staff/photos — { userId: photoUrl } for everyone in the panels who has one.

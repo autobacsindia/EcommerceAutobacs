@@ -29,13 +29,13 @@ describe('the office clocks', () => {
     expect(closed()).toEqual([false, false, false, false, false]);
   });
   it('a lead deadline skips the holiday', () => {
-    expect(leads.snapToOffice(noon)).toEqual(ist('2027-01-27T10:00'));
-    expect(leads.addOfficeMinutes(ist('2027-01-25T17:30'), 60)).toEqual(ist('2027-01-27T10:30'));
-    expect(leads.snapToOffice(ist('2027-01-26T08:00'))).toEqual(ist('2027-01-27T10:00')); // early on the holiday
+    expect(leads.snapToOffice(noon)).toEqual(ist('2027-01-27T09:00'));
+    expect(leads.addOfficeMinutes(ist('2027-01-25T16:30'), 60)).toEqual(ist('2027-01-27T09:30'));
+    expect(leads.snapToOffice(ist('2027-01-26T08:00'))).toEqual(ist('2027-01-27T09:00')); // early on the holiday
   });
   it('Onam: Saturday, Sunday and Monday off in a row open again on Tuesday', () => {
     setCompanyDays({ holidays: [{ date: '2027-09-11', name: 'First Onam' }, { date: '2027-09-12', name: 'Thiruvonam' }, { date: '2027-09-13', name: 'Third Onam' }] });
-    expect(leads.snapToOffice(ist('2027-09-10T19:00'))).toEqual(ist('2027-09-14T10:00'));
+    expect(leads.snapToOffice(ist('2027-09-10T19:00'))).toEqual(ist('2027-09-14T09:00'));
     expect(nextOpeningDay(ist('2027-09-11T12:00'))).toBe('2027-09-14');
   });
   it('an "every working day" event skips it; weekly ones stay', () => {

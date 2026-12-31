@@ -429,7 +429,7 @@ function StepCard(props: StepCardProps) {
             );
           })}
         </div>
-        <div className="mt-3 flex justify-between text-[13px] font-medium text-[#6B7280]">
+        <div className="mt-3 flex justify-between text-[13px] font-medium text-[#59606e]">
           <span>Tough year</span>
           <span>Amazing year</span>
         </div>
@@ -469,7 +469,7 @@ function StepCard(props: StepCardProps) {
             );
           })}
         </div>
-        <div className="mt-3 flex justify-between text-[13px] font-medium text-[#6B7280]">
+        <div className="mt-3 flex justify-between text-[13px] font-medium text-[#59606e]">
           <span>{step.labels[0]}</span>
           <span>{step.labels[1]}</span>
         </div>
@@ -503,7 +503,7 @@ function StepCard(props: StepCardProps) {
             );
           })}
         </div>
-        <div className="mt-3 flex justify-between text-[13px] font-medium text-[#6B7280]">
+        <div className="mt-3 flex justify-between text-[13px] font-medium text-[#59606e]">
           <span>0 · Not likely</span>
           <span>10 · Very likely</span>
         </div>
@@ -544,7 +544,7 @@ function StepCard(props: StepCardProps) {
             );
           })}
         </div>
-        <p className="mt-4 text-[13.5px] text-[#6B7280]">Picked “Never”? We’ll skip straight to the next person.</p>
+        <p className="mt-4 text-[13.5px] text-[#59606e]">Picked “Never”? We’ll skip straight to the next person.</p>
         <NavRow onBack={onBack} onNext={onNext} canNext={isAnswered(step, answers)} accent={accent} />
       </div>
     );
@@ -569,7 +569,7 @@ function StepCard(props: StepCardProps) {
           className="block w-full resize-none rounded-[20px] bg-transparent p-4 text-[17px] leading-relaxed text-[#111827] outline-none placeholder:text-[#9CA3AF]"
         />
       </div>
-      <div className="mt-2 flex justify-between text-[12.5px] text-[#6B7280]">
+      <div className="mt-2 flex justify-between text-[12.5px] text-[#59606e]">
         <span>Optional · anonymous</span>
         {value.length > TEXT_MAX - 200 && <span>{TEXT_MAX - value.length} left</span>}
       </div>
@@ -597,13 +597,13 @@ function IntroCard({ onStart, reduce }: { onStart: () => void; reduce: boolean }
         ))}
       </div>
       <motion.div {...rise(INTRO_PARAGRAPHS.length + 2)} className="mt-auto pt-8">
-        <div className="mb-3 flex items-center justify-center gap-2 text-[12.5px] font-medium text-[#6B7280]">
+        <div className="mb-3 flex items-center justify-center gap-2 text-[12.5px] font-medium text-[#59606e]">
           <span aria-hidden>🔒</span> No name, no email, no login
         </div>
         <button
           type="button"
           onClick={onStart}
-          className="h-14 w-full rounded-full bg-[#3B9EE8] text-[17px] font-bold text-white shadow-[0_14px_30px_-12px_#3B9EE8] transition active:scale-[0.98]"
+          className="h-14 w-full rounded-full bg-[#1c71b5] text-[17px] font-bold text-[#fff] shadow-[0_14px_30px_-12px_#3B9EE8] transition active:scale-[0.98]"
         >
           Let’s go →
         </button>

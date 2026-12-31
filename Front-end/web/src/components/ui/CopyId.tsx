@@ -94,7 +94,7 @@ export default function CopyId({ value, label = 'ID', className = '' }: {
       title={copied ? 'Copied' : `Copy ${noun}`}
       className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md align-middle text-gray-400 hover:bg-gray-100 hover:text-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 sm:h-6 sm:w-6 ${className}`}
     >
-      <Icon className={`h-3.5 w-3.5 ${copied ? 'text-green-600' : ''}`} aria-hidden />
+      <Icon className={`h-3.5 w-3.5 ${copied ? 'text-green-700' : ''}`} aria-hidden />
     </button>
   );
 }

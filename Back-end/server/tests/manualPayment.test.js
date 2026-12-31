@@ -41,7 +41,7 @@ const { default: PaymentRequest } = await import('../models/PaymentRequest.js');
 const { default: PaymentProofClaim } = await import('../models/PaymentProofClaim.js');
 const { default: CourierPartner } = await import('../models/CourierPartner.js');
 const { default: Payment } = await import('../models/Payment.js');
-const { default: AuditLog } = await import('../models/AuditLog.js');
+const { auditRows } = await import('./helpers/auditRows.js');
 const { default: paymentRequestRepository } = await import('../repositories/paymentRequestRepository.js');
 
 const BASE = '/api/v1';
@@ -121,7 +121,7 @@ describe('Accounts adds a payment made outside the panel (owner 2026-12-15)', ()
     expect(await Payment.countDocuments()).toBe(0);
     const claim = await PaymentProofClaim.findOne({ key: `utr:${r.payment.reference}` }).lean();
     expect(claim?.label).toBe(r.number);
-    const audit = await AuditLog.findOne({ resourceId: r.id }).lean();
+    const [audit] = await auditRows({ resourceId: r.id });
     expect(audit).toBeTruthy();
   });
 

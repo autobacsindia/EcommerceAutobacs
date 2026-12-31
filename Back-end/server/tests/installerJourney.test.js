@@ -7,6 +7,7 @@
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { jest } from '@jest/globals';
+import { officeHoursOn } from '../config/officeHours.js';
 
 jest.setTimeout(120000);
 
@@ -521,7 +522,7 @@ describe('Installer journey', () => {
     it('the installation is due on the agreed day; then the vehicle; then nothing', async () => {
       await upTo('after');
       const [fit] = await soup();
-      expect(fit).toMatchObject({ stage: 'order_installer.fitted', dueAt: new Date(`${day(2)}T18:00:00+05:30`) });
+      expect(fit).toMatchObject({ stage: 'order_installer.fitted', dueAt: new Date(`${day(2)}T${officeHoursOn(day(2)).end}:00+05:30`) });
       await ok(ops, 'fitted', { date: day(0) });
       expect((await soup()).map((s) => s.stage)).toEqual(['order_installer.handover']);
       await ok(ops, 'handover', { date: day(0) });

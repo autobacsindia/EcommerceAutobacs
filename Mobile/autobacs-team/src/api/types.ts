@@ -325,6 +325,8 @@ export type AlarmPlan = {
   breaks: { perDay: number; minutes: number; used: number; startedAt: string | null };
   /** Today and the next days on which the clock-in alarm stays quiet. */
   quietDays: Record<string, QuietReason>;
+  /** Each coming day's shift start, 'HH:MM': the hours can change on a date (older servers omit it). */
+  startByDate?: Record<string, string>;
   answers: AlarmAnswer[];
 };
 

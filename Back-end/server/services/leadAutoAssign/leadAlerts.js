@@ -5,7 +5,7 @@
  *
  *   given to a seller   the seller (alerts.js for automatic hand-outs and moves; here
  *                       for a GTM head or admin pressing "Give to")
- *   nobody has it       office hours (10–6, Mon–Sat): the GTM head and the GTM leads.
+ *   nobody has it       office hours (Mon–Sat): the GTM head and the GTM leads.
  *                       Outside them: the on-call person the admin picks on the GTM
  *                       report screen, or the GTM head while nobody is picked
  *   not opened          15 office minutes after an alert, if that person has not

@@ -208,7 +208,7 @@ export default function FestivePage() {
           </div>
         ) : campaign?.eligible ? (
           <div className="mt-12 rounded-xl border border-emerald-600/30 bg-emerald-50 p-8 text-center">
-            <CheckCircle2 className="mx-auto text-emerald-600" size={32} />
+            <CheckCircle2 className="mx-auto text-emerald-700" size={32} />
             <h2 className="mt-4 text-2xl font-semibold">You&apos;re in.</h2>
             <p className="mt-2 text-ink-muted">
               Your reward is active. Add items to your cart and the discount is applied
@@ -216,7 +216,7 @@ export default function FestivePage() {
             </p>
             <Link
               href="/products"
-              className="mt-6 inline-flex items-center gap-2 rounded-lg bg-gold px-6 py-3 font-semibold text-white transition hover:brightness-110"
+              className="mt-6 inline-flex items-center gap-2 rounded-lg bg-gold px-6 py-3 font-semibold text-white transition hover:opacity-90"
             >
               Start shopping <ArrowRight size={16} />
             </Link>
@@ -282,7 +282,7 @@ function Blocked({ reasonCode, signedIn, onRetry }: {
         <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Link
             href={`/login?redirect=${encodeURIComponent('/festive')}`}
-            className="inline-flex items-center gap-2 rounded-lg bg-gold px-6 py-3 font-semibold text-white transition hover:brightness-110"
+            className="inline-flex items-center gap-2 rounded-lg bg-gold px-6 py-3 font-semibold text-white transition hover:opacity-90"
           >
             Sign in <ArrowRight size={15} />
           </Link>
@@ -317,7 +317,7 @@ function Blocked({ reasonCode, signedIn, onRetry }: {
           <button
             type="button"
             onClick={onRetry}
-            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-gold px-6 py-3 font-semibold text-white transition hover:brightness-110"
+            className="mt-6 inline-flex items-center gap-2 rounded-lg bg-gold px-6 py-3 font-semibold text-white transition hover:opacity-90"
           >
             Activate my reward <ArrowRight size={15} />
           </button>
@@ -330,7 +330,7 @@ function Blocked({ reasonCode, signedIn, onRetry }: {
   if (reasonCode === 'unverified') {
     return (
       <div className={box}>
-        <MailWarning className="mx-auto text-amber-600" size={28} />
+        <MailWarning className="mx-auto text-amber-700" size={28} />
         <h2 className="mt-4 text-xl font-semibold">Confirm your email to unlock it.</h2>
         <p className="mt-2 text-ink-muted">
           We sent a confirmation link when you registered. Open it and your reward goes
@@ -338,7 +338,7 @@ function Blocked({ reasonCode, signedIn, onRetry }: {
         </p>
         <Link
           href="/verify-email"
-          className="mt-6 inline-flex items-center gap-2 rounded-lg bg-gold px-6 py-3 font-semibold text-white transition hover:brightness-110"
+          className="mt-6 inline-flex items-center gap-2 rounded-lg bg-gold px-6 py-3 font-semibold text-white transition hover:opacity-90"
         >
           Resend the link <ArrowRight size={15} />
         </Link>
@@ -367,7 +367,7 @@ function Blocked({ reasonCode, signedIn, onRetry }: {
   if (reasonCode === 'already_used') {
     return (
       <div className={box}>
-        <CheckCircle2 className="mx-auto text-emerald-600" size={28} />
+        <CheckCircle2 className="mx-auto text-emerald-700" size={28} />
         <h2 className="mt-4 text-xl font-semibold">You&apos;ve already used this one.</h2>
         <p className="mt-2 text-ink-muted">
           The reward is one per customer, and yours has been redeemed. Thank you.
