@@ -22,6 +22,9 @@ import {
 import {
   applyOnDuty, decideOnDuty, cancelOnDuty, onDutyInbox, listEmployeeOnDuty, getOnDutyRequest,
 } from '../../services/hr/leave/onDuty.js';
+import {
+  applyEarlyLeave, cancelEarlyLeave, decideEarlyLeave, earlyLeaveInbox, earlyLeaveOptions, getEarlyLeave, listEmployeeEarlyLeave,
+} from '../../services/hr/leave/earlyLeave.js';
 import { istToday, yearOf } from '../../services/hr/leave/calendar.js';
 import {
   compOffSummary, manualCompOff, compOffBalances, runCompOff,
@@ -211,6 +214,38 @@ router.post('/on-duty/:id/decide', asyncHandler(async (req, res) => {
 }));
 router.post('/on-duty/:id/cancel', hrOrAdmin, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await cancelOnDuty(req.user, req.params.id, { asHr: true, reason: req.body?.reason, req })) });
+}));
+
+// ── Leave early (go home up to a set time before closing; no early mark) ──────
+// One answer: the team head, or HR for anyone. `options` = what the form may offer that day.
+router.get('/me/early-leave/options', loadSelfEmployee, asyncHandler(async (req, res) => {
+  res.json({ success: true, options: await earlyLeaveOptions(req.employee, req.query.date === undefined ? istToday() : String(req.query.date)) });
+}));
+router.get('/me/early-leave', loadSelfEmployee, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await listEmployeeEarlyLeave(req.employee._id, pageOpts(req))) });
+}));
+router.post('/me/early-leave', loadSelfEmployee, asyncHandler(async (req, res) => {
+  const { request, replay } = await applyEarlyLeave(req.user, req.employee, req.body || {}, { req });
+  res.status(replay ? 200 : 201).json({ success: true, request, replay });
+}));
+router.post('/me/early-leave/:id/cancel', loadSelfEmployee, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await cancelEarlyLeave(req.user, req.params.id, { reason: req.body?.reason, req })) });
+}));
+router.get('/employees/:employeeId/early-leave', requireEmployeeAccess('leave'), asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await listEmployeeEarlyLeave(req.employee._id, pageOpts(req))) });
+}));
+router.get('/early-leave/inbox', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await earlyLeaveInbox(req.user, pageOpts(req))) });
+}));
+router.get('/early-leave/:id', asyncHandler(async (req, res) => {
+  res.json({ success: true, request: await getEarlyLeave(req.user, req.params.id) });
+}));
+router.post('/early-leave/:id/decide', asyncHandler(async (req, res) => {
+  const { decision, note, rev } = req.body || {};
+  res.json({ success: true, ...(await decideEarlyLeave(req.user, req.params.id, { decision, note, rev }, { req })) });
+}));
+router.post('/early-leave/:id/cancel', hrOrAdmin, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await cancelEarlyLeave(req.user, req.params.id, { asHr: true, reason: req.body?.reason, req })) });
 }));
 
 // ── Documents (scope `documents`: self, HR, admin — never a team head) ───────
