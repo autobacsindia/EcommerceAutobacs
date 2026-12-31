@@ -58,9 +58,11 @@ const wireStore = () => {
   });
   r2.deleteObject.mockImplementation(async ({ key }) => { store.delete(key); return true; });
   r2.downloadToFile.mockImplementation(async ({ key, filePath }) => {
-    if (!store.has(key)) throw new Error('missing');
-    await fs.promises.writeFile(filePath, store.get(key));
-    return store.get(key).length;
+    // Read once: like a real download, it must survive another run deleting the key meanwhile.
+    const bytes = store.get(key);
+    if (!bytes) throw new Error('missing');
+    await fs.promises.writeFile(filePath, bytes);
+    return bytes.length;
   });
   r2.putFile.mockImplementation(async ({ filePath, key }) => {
     store.set(key, await fs.promises.readFile(filePath));
@@ -274,6 +276,27 @@ describe('convertReel', () => {
     // The loser must not delete the file the winner just published.
     expect(store.has(row.media.publicId)).toBe(true);
     expect(row.media.publicId).toBe(convertedKeyFor(key));
+  });
+
+  // The other run can finish, and delete the original, at any point before ours has read it.
+  it.each([
+    ['before we look for the original', 'headObject'],
+    ['between finding and downloading it', 'downloadToFile'],
+  ])('a run overtaken %s is skipped, not failed', async (_l, step) => {
+    const { reel, key } = await mkProcessing();
+    const real = r2[step].getMockImplementation();
+    let winner;
+    r2[step].mockImplementationOnce(async (args) => {
+      winner = await convertReel(reel._id, { run: fakeFfmpeg() });
+      return real(args);
+    });
+    const run = fakeFfmpeg();
+    expect(await convertReel(reel._id, { run })).toEqual({ skipped: 'changed-meanwhile' });
+    expect(winner).toEqual({ converted: true, key: convertedKeyFor(key) });
+    expect(run).not.toHaveBeenCalled();
+    expect([...store.keys()]).toEqual([convertedKeyFor(key)]);
+    expect((await Reel.findById(reel._id).lean()).status).toBe('pending');
+    expect(tmpDirs()).toHaveLength(0);
   });
 
   it('a reel removed by staff while encoding is not brought back', async () => {

@@ -12,7 +12,7 @@
  *   - an oversized search or page size is a 400, never a slow query
  */
 import { jest } from '@jest/globals';
-import mongoose from 'mongoose';
+import { letterOid } from './helpers/letterIds.js';
 import bcrypt from 'bcryptjs';
 
 const { default: request } = await import('supertest');
@@ -24,7 +24,7 @@ const { default: Product } = await import('../models/Product.js');
 const { default: ReturnRequest } = await import('../models/ReturnRequest.js');
 
 const BASE = '/api/v1/returns/admin/all';
-const oid = () => new mongoose.Types.ObjectId();
+const oid = letterOid; // searched by number: digits typed in a test must not match an id
 const ist = (ymd) => new Date(`${ymd}T12:00:00+05:30`);
 const WIPER = { _id: oid(), name: 'Bosch Aerotwin Wiper Blade', slug: 'bosch-aerotwin' };
 const MAT = { _id: oid(), name: '3D Floor Mat Creta', slug: '3d-floor-mat' };
