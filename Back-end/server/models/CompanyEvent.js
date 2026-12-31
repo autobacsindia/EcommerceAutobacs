@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
-import { AUDIENCES, CANCEL_NOTE_MAX, COMPANY_KINDS, REPEATS } from '../config/companyCalendar.js';
+import {
+  ALL_KINDS, AUDIENCES, CANCEL_NOTE_MAX, COMPANY_COLOURS, LOCATION_MAX, REPEATS, RULE_FREQS, RULE_MONTH_BY,
+} from '../config/companyCalendar.js';
 import { DESCRIPTION_MAX, TITLE_MAX } from '../config/salesCalendar.js';
 import { STAFF_TEAM_VALUES } from '../config/staff.js';
 
@@ -14,10 +16,14 @@ import { STAFF_TEAM_VALUES } from '../config/staff.js';
  *   startTime  'HH:mm' India time, '' = all day.
  *   repeat     a rule, never one row per date. `exceptions` hold the single dates that were
  *              cancelled or moved, named by the day the rule gives them.
+ *   rule       only with repeat 'custom': every N days / weeks / months / years. `count` is what
+ *              the person chose; repeatUntil holds the day it works out to.
  *   firstDay,  the days it can appear on, moved dates included; every list is read by these.
  *   lastDay
  *   ownerTeam  whose event it is: '' = made by an admin, else the team whose head (or HR) made
  *              it. The CURRENT head of that team can change it, whoever made it.
+ *   reminders  minutes before the start, soonest-to-start first. reminderMin = the first, for app
+ *              versions that know only one. Events from before 2027 have reminderMin alone.
  *   remindAt   the next reminder still to send; null = none.
  *   rev        goes up on every write; an edit names the rev it saw.
  *
@@ -34,12 +40,28 @@ const ExceptionSchema = new mongoose.Schema({
   toDay: { type: String, default: '', match: /^(\d{4}-\d{2}-\d{2})?$/ },
   startTime: { type: String, default: '', match: TIME },
   endTime: { type: String, default: '', match: TIME },
+  // Only when this date has its own; missing = the series'.
+  title: { type: String, default: undefined, maxlength: TITLE_MAX },
+  description: { type: String, default: undefined, maxlength: DESCRIPTION_MAX },
+  location: { type: String, default: undefined, maxlength: LOCATION_MAX },
+}, { _id: false });
+
+const RuleSchema = new mongoose.Schema({
+  freq: { type: String, enum: RULE_FREQS, required: true },
+  every: { type: Number, required: true },
+  weekdays: { type: [Number], default: [] }, // 0 = Sunday; for 'week'
+  by: { type: String, enum: RULE_MONTH_BY, default: 'date' }, // for 'month'
+  count: { type: Number, default: null },
 }, { _id: false });
 
 const CompanyEventSchema = new mongoose.Schema({
-  kind: { type: String, enum: COMPANY_KINDS, required: true },
+  kind: { type: String, enum: ALL_KINDS, required: true },
   title: { type: String, required: true, maxlength: TITLE_MAX },
   description: { type: String, default: '', maxlength: DESCRIPTION_MAX },
+  location: { type: String, default: '', maxlength: LOCATION_MAX },
+  colour: { type: String, enum: ['', ...COMPANY_COLOURS], default: '' },
+  /** Does not make the people on it busy. */
+  free: { type: Boolean, default: false },
 
   day: { type: String, required: true, match: DAY },
   endDay: { type: String, required: true, match: DAY },
@@ -47,6 +69,7 @@ const CompanyEventSchema = new mongoose.Schema({
   endTime: { type: String, default: '', match: TIME },
 
   repeat: { type: String, enum: REPEATS, default: '' },
+  rule: { type: RuleSchema, default: null },
   repeatUntil: { type: String, default: '', match: /^(\d{4}-\d{2}-\d{2})?$/ },
   exceptions: { type: [ExceptionSchema], default: [] },
   firstDay: { type: String, required: true, match: DAY },
@@ -65,8 +88,10 @@ const CompanyEventSchema = new mongoose.Schema({
   ownerTeam: { type: String, enum: ['', ...STAFF_TEAM_VALUES], default: '' },
 
   reminderMin: { type: Number, default: null },
+  reminders: { type: [Number], default: undefined },
   remindAt: { type: Date, default: null },
   remindDay: { type: String, default: '' }, // which date (onDay) that reminder is for
+  remindMin: { type: Number, default: null }, // and which of its reminders
 
   status: { type: String, enum: ['live', 'cancelled'], default: 'live', required: true },
   cancelNote: { type: String, default: '', maxlength: CANCEL_NOTE_MAX },

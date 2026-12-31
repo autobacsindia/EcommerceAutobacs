@@ -12,7 +12,8 @@ const CompanyEventChangeSchema = new mongoose.Schema({
   event: { type: ObjectId, ref: 'CompanyEvent', required: true },
   rev: { type: Number, required: true },
   title: { type: String, default: '' },
-  // created | edited | date_changed | date_cancelled | ended | cancelled
+  personal: { type: Boolean, default: undefined }, // nobody but its owner may read it
+  // created | edited | date_changed | date_cancelled | ended | cancelled | restored | date_restored
   action: { type: String, required: true },
   by: { type: ObjectId, ref: 'User', required: true },
   byName: { type: String, default: '' },
