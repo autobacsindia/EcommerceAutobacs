@@ -118,3 +118,48 @@ it('lists every person who can be added, however many', async () => {
   fireEvent.click(screen.getByRole('button', { name: /Add 31 to group/ }));
   await waitFor(() => expect(post.mock.calls[0][1].userIds).toHaveLength(31));
 });
+
+describe('a chat the app made (a team\'s, or between two teams)', () => {
+  const PAIR = { ...C, kind: 'space', audience: 'teams', key: 'pair:accounts:sales', name: 'Accounts & GTM', system: true, memberCount: 2 } as ChatChannel;
+  const boss = { ...P('b1', 'Boss'), role: 'admin' as const, team: null, teamLabel: 'Admin' };
+  const data = {
+    automatic: true, canManage: true, canRun: true, canDelete: false, createdBy: null,
+    members: [boss, P('u1', 'Hari'), { ...P('u2', 'Olu'), added: true }], takenOut: [P('u3', 'Mona')],
+  };
+
+  it('the admin sees where its people come from, takes one out after a warning, and puts one back', async () => {
+    get.mockImplementation((url: string) => Promise.resolve(url === '/chat/people' ? { people: [P('u3', 'Mona'), P('u4', 'Lata')] } : data));
+    del.mockResolvedValue({ members: [boss] });
+    post.mockResolvedValue({ members: [boss] });
+    wrap(<MembersPanel channel={PAIR} />);
+
+    expect(await screen.findByText(/People come from the Accounts and GTM teams\. When someone joins or leaves/)).toBeInTheDocument();
+    expect(screen.getByText(/Added by the admin/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Boss' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Hari' }));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/stop getting its order updates/));
+    await waitFor(() => expect(del).toHaveBeenCalledWith('/chat/channels/c1/members/u1'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Put Mona back' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/chat/channels/c1/members', { userIds: ['u3'] }));
+    // Someone taken out is put back from that list, not offered twice.
+    expect(await screen.findByRole('checkbox', { name: /Lata/ })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Mona/ })).not.toBeInTheDocument();
+  });
+
+  it('it cannot be deleted, and says why', async () => {
+    get.mockImplementation((url: string) => Promise.resolve(url === '/chat/people' ? { people: [] } : data));
+    wrap(<MembersPanel channel={PAIR} />);
+    expect(await screen.findByText(/built in and cannot be deleted, because order updates/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Delete group/ })).not.toBeInTheDocument();
+  });
+
+  it('staff see who is in it, and that only the admin changes it', async () => {
+    get.mockResolvedValue({ ...data, canManage: false, canRun: false, takenOut: [] });
+    wrap(<MembersPanel channel={PAIR} />);
+    expect(await screen.findByText(/Only the admin can add or take out people/)).toBeInTheDocument();
+    expect(screen.getByText('Hari')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Remove|Put/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Taken out by the admin/)).not.toBeInTheDocument();
+  });
+});

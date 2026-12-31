@@ -60,9 +60,9 @@ export interface ChatChannel {
   group?: boolean;
   /** Group conversation: who is in it. */
   memberIds?: string[];
-  /** Custom group: may I change its name, details and people? (admin, its creator, or a head in it) */
+  /** May I add and remove people? (admin; in a group people made also its group admins and a head in it) */
   canManageMembers?: boolean;
-  /** Custom group (these four are absent from an older server): may I change its name, photo and description? */
+  /** These four are absent from an older server. May I change its name, photo and description? */
   canEditDetails?: boolean;
   /** May I write here? False only where just the group admins may. */
   canPost?: boolean;

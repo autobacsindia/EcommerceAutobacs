@@ -213,8 +213,10 @@ export default function Conversation({
   const composer = useRef<ComposerHandle>(null);
   const mayPost = channel.canPost !== false;
   const drop = useFileDrop((dropped, folders) => composer.current?.addFiles(dropped, folders), tab === 'messages' && mayPost);
-  // Custom groups have a member list; team spaces and DMs do not.
+  // A group people made. Team spaces and chats between teams are made by the app.
   const isGroup = channel.kind === 'space' && channel.audience === 'members';
+  // Every space has a member list and Group info (an older server gives only custom groups a count).
+  const hasInfo = channel.kind === 'space' && (isGroup || channel.memberCount != null);
   const [quote, setQuote] = useState<ChatMessage | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   /*
@@ -498,7 +500,7 @@ export default function Conversation({
                 ? <DmCallButtons channelId={channel.id} name={title} />
                 : <CallButton channel={channel} onShare={(text) => doSend({ text, clientId: newClientId() })} />}
               <NotifyMenu channel={channel} />
-              {isGroup && (
+              {hasInfo && (
                 // On a phone the "Group info" tab just below does this; the row has no room for both.
                 <button type="button" onClick={() => setTab('members')} className="hidden rounded-full p-2 text-gray-600 hover:bg-gray-100 sm:block"
                   aria-label="Group info and settings" title="Group info and settings">
@@ -532,7 +534,7 @@ export default function Conversation({
               'messages',
               ...(hasUpdatesTab ? (['updates'] as const) : []),
               'files',
-              ...(isGroup ? (['members'] as const) : []),
+              ...(hasInfo ? (['members'] as const) : []),
             ] as const).map((key) => (
               <button
                 key={key}
@@ -561,7 +563,7 @@ export default function Conversation({
         </header>
         <PinnedStrip channelId={channel.id} onJump={(id) => { setTab('messages'); setTimeout(() => jumpTo(id), 0); }} />
 
-        {tab === 'members' && isGroup ? (
+        {tab === 'members' && hasInfo ? (
           <MembersPanel channel={channel} onDeleted={onBack} />
         ) : tab === 'files' ? (
           <FilesPanel channelId={channel.id} />
@@ -599,7 +601,7 @@ export default function Conversation({
                     <p className="text-[15px] font-medium text-gray-800">No messages yet</p>
                     <p className="text-sm text-gray-500">
                       {channel.audience === 'teams'
-                        ? `Only the ${channel.name} teams (and admin) can see this chat.`
+                        ? 'Only these two teams, the admin and anyone the admin adds can see this chat.'
                         : 'Say hello, share a photo, or link an order to get started.'}
                     </p>
                   </div>
