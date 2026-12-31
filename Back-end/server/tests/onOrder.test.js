@@ -278,6 +278,48 @@ describe('the customer', () => {
     expect(link).toHaveBeenCalledTimes(1);
   });
 
+  it('a first tap that fails while another is under way never leads to a second order or link', async () => {
+    const { key } = await approved();
+    const g = await guest();
+    const real = User.create.bind(User);
+    const other = {};
+    let firstDone;
+    const firstFinished = new Promise((r) => { firstDone = r; });
+    let secondCreating;
+    const secondReached = new Promise((r) => { secondCreating = r; });
+    const create = jest.spyOn(User, 'create')
+      .mockImplementationOnce(async () => {
+        // The second tap comes in now; wait until it has answered or is making the customer itself.
+        other.tap = g.post(`/pre-orders/on-order/${key}`, accept()).then((r) => r);
+        await Promise.race([other.tap, secondReached]);
+        throw Object.assign(new Error('email already exists'), { name: 'MongoServerError', code: 11000 });
+      })
+      .mockImplementationOnce(async (...args) => { secondCreating(); await firstFinished; return real(...args); });
+    const first = await g.post(`/pre-orders/on-order/${key}`, accept());
+    firstDone();
+    const second = await other.tap;
+    create.mockRestore();
+    expect(first.status).toBe(409);
+    expect(second.status).toBe(409);
+
+    expect((await g.post(`/pre-orders/on-order/${key}`, accept())).status).toBe(200);
+    expect(await Order.countDocuments()).toBe(1);
+    expect(link).toHaveBeenCalledTimes(1);
+    expect(String((await Quotation.findOne()).order)).toBe(String((await Order.findOne())._id));
+  });
+
+  it('while one tap holds the booking, another waits instead of making the order too', async () => {
+    const { q, key } = await approved();
+    const id = new mongoose.Types.ObjectId();
+    await Quotation.updateOne({ _id: q.id }, { status: 'accepted', order: id, acceptedAt: new Date() });
+    const g = await guest();
+    expect((await g.post(`/pre-orders/on-order/${key}`, accept())).status).toBe(409);
+    expect(await Order.countDocuments()).toBe(0);
+    await Quotation.updateOne({ _id: q.id }, { acceptedAt: new Date(Date.now() - 2 * 60 * 1000) });
+    expect((await g.post(`/pre-orders/on-order/${key}`, accept())).status).toBe(200);
+    expect(String((await Order.findOne())._id)).toBe(String(id));
+  });
+
   it('a crash after the claim is finished by the next tap, on the same order id', async () => {
     const { q, key } = await approved();
     const id = new mongoose.Types.ObjectId();
