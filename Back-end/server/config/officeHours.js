@@ -4,6 +4,10 @@
  * are working on. A change of hours is a new dated line, never an edit of an old one:
  * a December day recalculated in January must keep December's hours.
  *
+ * Later changes are HR's (HR panel → Work sites & settings), kept in HrSettings.officeHours.
+ * services/hr/officeHours.js copies them here at startup, on every save and every few minutes,
+ * as it does the holiday list. Without them only the built-in lines below apply.
+ *
  * Not customer support hours: those are published separately (config/supportPolicy.js).
  */
 const IST = '+05:30';
@@ -14,16 +18,28 @@ const line = (from, start, end) => Object.freeze({
 });
 
 /** Oldest first. `from` is the first India day the hours apply. */
-export const OFFICE_HOURS = Object.freeze([
+const BUILT_IN = Object.freeze([
   line('2000-01-01', '10:00', '18:00'),
   line('2027-01-01', '09:00', '17:00'), // owner, 2026-12-31
 ]);
 
+let lines = BUILT_IN;
+
+/** HR's own lines; one for the same day as a built-in line replaces it. */
+export function setOfficeHours(own = []) {
+  const byDay = new Map(BUILT_IN.map((l) => [l.from, l]));
+  for (const { from, start, end } of own) byDay.set(from, line(from, start, end));
+  lines = Object.freeze([...byDay.values()].sort((a, b) => a.fromMs - b.fromMs));
+}
+
+/** Every line, oldest first, as the panels and apps read it. */
+export const officeHoursLines = () => lines.map(({ from, start, end }) => ({ from, start, end }));
+
 /** The hours in force at a moment (Date or ms). */
 export function officeHoursAt(at = Date.now()) {
   const ms = Number(at);
-  for (let i = OFFICE_HOURS.length - 1; i > 0; i -= 1) if (ms >= OFFICE_HOURS[i].fromMs) return OFFICE_HOURS[i];
-  return OFFICE_HOURS[0];
+  for (let i = lines.length - 1; i > 0; i -= 1) if (ms >= lines[i].fromMs) return lines[i];
+  return lines[0];
 }
 
 /** The hours of an India day, 'YYYY-MM-DD'. */
