@@ -166,6 +166,7 @@ export async function getSupplier(actor, supplierId, params = {}) {
     supplier: { id: idOf(supplier._id), name: supplier.name, active: supplier.active !== false, rating: ratingView(totals.get(idOf(supplier._id))) },
     entries: page.items.map((e) => entryView(e, actor)),
     nextAfter: page.nextCursor,
+    options: options(),
   };
 }
 

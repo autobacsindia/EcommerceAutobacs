@@ -320,6 +320,7 @@ describe('corrections and history', () => {
     expect((await buyer.put(url, { ...bad, reason: 'No, it was bad', rev: 2 })).status).toBe(200);
     const seen = (await admin.get(`${F}/suppliers/${arb._id}`)).body;
     expect(seen.supplier.rating).toMatchObject({ count: 1, overall: 1.8, problemOrders: 1, lowCount: 1 });
+    expect(seen.options.criteria.map((c) => c.key)).toEqual(CRITERIA_KEYS);
     expect(seen.entries[0].earlier.map((v) => v.byName)).toEqual(['Head', 'Buyer']);
   });
 
