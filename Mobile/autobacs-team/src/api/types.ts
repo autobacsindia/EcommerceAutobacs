@@ -228,6 +228,8 @@ export type AttendanceDay = {
   /** The server's mark: late/early on a `present` day only (a half day is not marked). */
   lateMark?: boolean;
   earlyMark?: boolean;
+  /** Left early with an approved request, so there is no mark. */
+  earlyAllowed?: boolean;
   autoClosed: boolean;
   needsReview: boolean;
   /** Approved on-duty (work away from the office) on this day: counts as present. */
@@ -253,6 +255,8 @@ export type DayDetail = {
   corrections: { id: string; punchType: PunchType; at: string; status: string; createdAt: string; decidedAt: string | null; reason: string; decisionNote: string }[];
   leave: { id: string; number: string; name: string; from: string; to: string; status: LeaveStatus; needsManagement: boolean; reason: string; decisions: RequestDecision[] }[];
   away: { id: string; number: string; kind: AwayKind; sessionLabel: string; from: string; to: string; status: LeaveStatus; place: string; reason: string; decisions: RequestDecision[] }[];
+  /** Leave early requests (older servers omit it). */
+  leaveEarly?: { id: string; number: string; leaveAt: string; status: LeaveStatus; reason: string; decisions: RequestDecision[] }[];
   alarms: { id: string; kind: string; choice: string | null; reason: string; eventAt: string; answeredAt: string | null }[];
 };
 
@@ -593,6 +597,33 @@ export type OnDutyInput = {
   session: OnDutySession;
   place?: string;
   reason: string;
+};
+
+// ── leave early (approved = no early mark at that time or later) ─────────────
+
+export type EarlyLeaveRequest = {
+  id: string;
+  rev?: number;
+  number?: string;
+  employee?: string;
+  employeeName?: string;
+  employeeCode?: string;
+  date: string;
+  /** IST 'HH:mm'. */
+  leaveAt: string;
+  /** Minutes before closing, counted by the server when it was asked. */
+  minutesEarly: number;
+  reason: string;
+  status: LeaveStatus;
+  decisions?: { step: 'head' | 'hr'; decision: Decision; byName: string; at: string; note: string }[];
+  createdAt: string;
+};
+export type EarlyLeaveInput = { clientRequestId: string; date: string; leaveAt: string; reason: string };
+/** What the form may offer for one day. `ok` false → `why` says it in words. */
+export type EarlyLeaveOptions = {
+  date: string; start: string; end: string; maxMinutes: number; graceMinutes: number; perMonth: number; used: number; ok: boolean; why: string;
+  /** My waiting or approved request for this day. */
+  request: { id: string; number: string; leaveAt: string; status: LeaveStatus } | null;
 };
 
 // ── payslips (payroll branch shapes, mapped in api/hr.ts) ────────────────────

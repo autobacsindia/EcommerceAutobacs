@@ -73,7 +73,7 @@ export const conflictText = (err: unknown) => {
 };
 
 /**
- * The number on the Approve tab: leave plus work from home and on-duty, the same count as
+ * The number on the Approve tab: leave, leave early, work from home and on-duty, the same count as
  * the website. Another page behind either list makes it "50+", never a wrong exact number.
  */
 export function waitingBadge(lists: { items: unknown[]; nextCursor: string | null }[]): string | undefined {

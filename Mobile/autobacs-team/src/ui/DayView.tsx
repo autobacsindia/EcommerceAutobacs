@@ -161,6 +161,21 @@ function Body({ d, self }: { d: DayDetail; self: boolean }) {
           </Section>
         ) : null}
 
+        {d.leaveEarly?.length ? (
+          <Section title="Leave early">
+            {d.leaveEarly.map((r, i, all) => {
+              const c = leaveChip(r.status);
+              const at = formatClock(r.leaveAt);
+              return (
+                <LinkRow key={r.id} last={i === all.length - 1} label={`Leave early at ${at}, ${c.label}. Open request`} onPress={() => router.push(`/request/early_leave/${r.id}`)}>
+                  <T kind="bodyBold" style={{ flex: 1 }}>Asked to leave at {at}</T>
+                  <Chip label={c.label} tone={c.tone} />
+                </LinkRow>
+              );
+            })}
+          </Section>
+        ) : null}
+
         {d.corrections.length ? (
           <Section title="Requests to fix this day">
             {d.corrections.map((c, i) => {

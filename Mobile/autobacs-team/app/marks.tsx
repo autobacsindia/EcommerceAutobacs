@@ -97,7 +97,7 @@ function Days({ rows }: { rows: ReturnType<typeof markRows> }) {
             <T kind="small">
               {[
                 r.late ? `Late ${minutesText(r.late)}` : '',
-                r.early ? `Left ${minutesText(r.early)} early` : '',
+                r.early ? `Left ${minutesText(r.early)} early${r.allowed ? ' (approved)' : ''}` : '',
               ]
                 .filter(Boolean)
                 .join(' · ')}
