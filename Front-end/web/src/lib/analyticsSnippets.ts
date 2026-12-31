@@ -23,6 +23,7 @@
 import { GTM_ID, GTM_DATA_LAYER } from './gtm';
 import { GOOGLE_ADS_ID } from './googleAds';
 import { META_PIXEL_ID } from './metaPixel';
+import { PRIVATE_LINK_PATH_SOURCE } from './trackingPrivacy';
 
 /**
  * Staff panels (/admin, /team) and the anonymous staff survey (/thank-you-2026)
@@ -67,13 +68,18 @@ export const STAFF_PANEL_PATH_TEST = `/^\\/(admin|team|thank-you-2026)(\\/|$)/.t
  * The script URLs still appear verbatim in the served HTML, so Google's and
  * Meta's tag-coverage checkers keep finding the tags.
  *
+ * On a page opened from a private emailed link they wait until the visitor has moved
+ * on to another page: the tags read the address bar, and that link is not theirs.
+ *
  * Returns a self-contained JS statement that runs `inject` exactly once. Each
  * `inject` falls back to <head> if the script it was to sit beside has since been
  * removed from the page (it now runs seconds later, after React has hydrated).
  */
 export const THIRD_PARTY_START_MAX_WAIT_MS = 4000;
 export const START_AT_ONCE_PATH_TEST = `/^\\/(checkout|order)(\\/|$)/.test(location.pathname)`;
-const afterPageLoad = (inject: string) => `(function(){var done=0;function go(){if(done)return;done=1;${inject}}
+export const PRIVATE_LINK_PATH_TEST = `/${PRIVATE_LINK_PATH_SOURCE}/.test(location.pathname)`;
+const afterPageLoad = (inject: string) => `(function(){var done=0;function go(){if(done)return;
+if(${PRIVATE_LINK_PATH_TEST}){setTimeout(go,1000);return;}done=1;${inject}}
 if(${START_AT_ONCE_PATH_TEST}||document.readyState==='complete'){go();return;}
 window.addEventListener('load',function(){var r=window.requestIdleCallback;if(r)r(go,{timeout:1500});else setTimeout(go,1);},{once:true});
 setTimeout(go,${THIRD_PARTY_START_MAX_WAIT_MS});})();`;

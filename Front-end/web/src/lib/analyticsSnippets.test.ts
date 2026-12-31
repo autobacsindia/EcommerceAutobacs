@@ -124,6 +124,21 @@ describe('ad and tracking scripts wait for the page to load (shop pages)', () =>
     },
   );
 
+  it.each(['/reset-password', '/verify-email', '/claim-order', '/rate/abc'])(
+    'on %s, opened from a private link, they wait until the visitor moves on',
+    (path) => {
+      parseAt(path);
+      finishLoading();
+      jest.advanceTimersByTime(60_000);
+      expect(injectedSrcs()).toEqual([]);
+      window.history.pushState(null, '', '/products');
+      jest.advanceTimersByTime(1_000);
+      for (const part of ALL) expect(has(injectedSrcs(), part)).toBe(true);
+      jest.advanceTimersByTime(60_000);
+      expect(injectedSrcs()).toHaveLength(3);
+    },
+  );
+
   it('events pushed before the scripts arrive wait in the queues', () => {
     const { w } = parseAt('/products/some-kit');
     (w.gtag as (...a: unknown[]) => void)('event', 'view_item');

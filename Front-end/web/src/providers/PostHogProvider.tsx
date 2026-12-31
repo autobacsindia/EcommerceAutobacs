@@ -4,6 +4,7 @@ import { useEffect, Suspense } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { flushWaitingAnalytics, whenAnalyticsReady } from '@/lib/analytics';
 import { loadPostHog, readyPostHog } from '@/lib/posthogLoader';
+import { cleanEvent } from '@/lib/trackingPrivacy';
 import { isSurveyPath } from '@/components/survey/surveyPath';
 
 /**
@@ -64,6 +65,9 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
             // Vercel Speed Insights. Shows up under Web Analytics / Web Vitals in the
             // PostHog dashboard, no extra dependency or cost.
             capture_performance: { web_vitals: true },
+            // No private links, emails or phone numbers, and no text from the page.
+            before_send: cleanEvent,
+            mask_all_text: true,
             persistence: 'localStorage+cookie',
             loaded: () => flushWaitingAnalytics(posthog),
           });
