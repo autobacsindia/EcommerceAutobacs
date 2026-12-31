@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { FileDown } from 'lucide-react';
 import { tokenManager } from '@/lib/http/tokenManager';
+import { shouldShareOnPhone } from '@/lib/phoneShare';
 
 /** The same filename the server sends (and the paid-order email attaches). */
 export function filenameFrom(disposition: string | null, fallback: string): string {
@@ -15,7 +16,7 @@ export function filenameFrom(disposition: string | null, fallback: string): stri
  * was emailed; not a tax invoice), for a salesperson to forward on WhatsApp.
  *
  * On a phone it opens the share sheet with the PDF attached, so WhatsApp is one
- * tap away; on a computer (or a browser that can't share files) it downloads.
+ * tap away; on a computer (or a browser that can't share files) it always downloads.
  * The server decides who may download and refuses unpaid orders; this shows its
  * message as it is.
  */
@@ -37,7 +38,7 @@ export default function DownloadSummaryButton({ orderId, orderNumber }: { orderI
       const blob = await res.blob();
       const name = filenameFrom(res.headers.get('Content-Disposition'), `order-summary-${orderNumber || orderId}.pdf`);
       const file = new File([blob], name, { type: 'application/pdf' });
-      if (navigator.canShare?.({ files: [file] })) {
+      if (shouldShareOnPhone([file])) {
         try {
           await navigator.share({ files: [file], title: name });
           return;
