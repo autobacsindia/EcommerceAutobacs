@@ -22,14 +22,14 @@ export default function VisitChoiceBar({ pathname }: { pathname: string }) {
       aria-label="Remember your visit"
       data-testid="visit-choice"
       style={{ transform: `translateY(-${buyBarHeight}px)` }}
-      className="fixed bottom-[calc(16px_+_env(safe-area-inset-bottom))] left-3 z-40 w-[calc(100vw_-_84px)] max-w-[340px] rounded-xl border border-hairline bg-white p-4 font-display text-ink shadow-lg shadow-black/15 md:left-6"
+      className="fixed bottom-[calc(16px_+_env(safe-area-inset-bottom))] left-3 z-40 w-[calc(100vw_-_84px)] max-w-[340px] rounded-xl border border-hairline bg-white p-3 font-display text-ink shadow-lg shadow-black/15 md:left-6"
     >
       <p className="text-sm font-semibold leading-snug">Can we remember your visit to improve our shop?</p>
       <p className="mt-1 text-[13px] leading-snug text-ink/70">
         Never passwords or payment details. Google, Facebook and Clarity tracking is separate.{' '}
         <Link href="/privacy#cookies" className="underline underline-offset-2">What this covers</Link>
       </p>
-      <div className="mt-3 flex gap-2">
+      <div className="mt-2.5 flex gap-2">
         <button type="button" onClick={() => setVisitChoice('yes')} className={`${button} border-[#0a5c33] bg-[#0a5c33] text-[#fff] hover:bg-[#084a29]`}>OK</button>
         <button type="button" onClick={() => setVisitChoice('no')} className={`${button} border-hairline bg-white text-ink hover:border-ink/40`}>No thanks</button>
       </div>
