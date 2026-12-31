@@ -79,7 +79,7 @@ export default function TimeView({ days, today, items, byDay, closed, canAdd, on
   const landing = drag.preview?.to;
 
   return (
-    <div data-testid="time-grid" className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+    <div data-testid="time-grid" className="isolate overflow-hidden rounded-xl border border-gray-200 bg-white">
       <div ref={scroller} tabIndex={0} role="region" aria-label="Hours of the day" className="max-h-[calc(100dvh-13rem)] min-h-96 overflow-y-auto lg:max-h-[calc(100dvh-10.5rem)]">
         <div className="sticky top-0 z-20 border-b border-gray-200 bg-white">
           <div className="grid" style={cols}>
