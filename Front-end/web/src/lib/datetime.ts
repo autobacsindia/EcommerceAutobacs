@@ -26,6 +26,14 @@
 
 export const IST_TIME_ZONE = 'Asia/Kolkata';
 
+/**
+ * The calendar year in India. The server runs on UTC, so `getFullYear()` there says
+ * last year until 5:30 AM IST on 1 January while the browser says the new one (a
+ * hydration mismatch on every page that prints it).
+ */
+export const currentYearIST = (now: Date = new Date()): string =>
+  new Intl.DateTimeFormat('en-US', { timeZone: IST_TIME_ZONE, year: 'numeric' }).format(now);
+
 /** Shown when a timestamp is absent or unparseable — never render "Invalid Date". */
 export const EMPTY_DATE = '—';
 

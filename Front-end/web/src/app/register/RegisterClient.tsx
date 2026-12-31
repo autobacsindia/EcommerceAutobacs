@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { AuthPageParams } from '@/lib/authPageParams';
 import Link from 'next/link';
+import { currentYearIST } from '@/lib/datetime';
 import { useAuth } from '@/context/AuthContext';
 import { safeInternalPath } from '@/lib/utils';
 import { LEGAL_LINKS, BRAND_NAME, FACEBOOK_LOGIN_ENABLED } from '@/lib/constants';
@@ -343,8 +344,8 @@ export default function RegisterClient({ redirect, offer }: AuthPageParams = {})
               <Link href={LEGAL_LINKS.privacy.href} className="hover:text-ink transition-colors">{LEGAL_LINKS.privacy.label}</Link>
               <Link href="/help" className="hover:text-ink transition-colors">Help</Link>
             </div>
-            <p className="text-xs text-ink-muted font-display">
-              Copyright © {new Date().getFullYear()} {BRAND_NAME}. All rights reserved
+            <p className="text-xs text-ink-muted font-display" suppressHydrationWarning>
+              Copyright © {currentYearIST()} {BRAND_NAME}. All rights reserved
             </p>
           </div>
         </div>
