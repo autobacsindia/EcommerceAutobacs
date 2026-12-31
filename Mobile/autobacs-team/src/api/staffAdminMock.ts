@@ -81,6 +81,8 @@ export function createMockStaffAdmin(api: HrApi): StaffAdminApi {
     async adjustLeave() { await wait(); },
     async cancelLeave() { await wait(); },
     async away(id) { await wait(); return { items: away.filter((r) => r.employee === id), nextCursor: null }; },
+    async earlyLeave() { await wait(); return api.earlyLeaveInbox(); },
+    async cancelEarlyLeave() { await wait(); },
     async addHomeDays(id, input) {
       await wait();
       const r: OnDutyRequest = { ...input, id: input.clientRequestId, employee: id, dayCount: 1, place: '', status: 'approved', createdAt: now() };

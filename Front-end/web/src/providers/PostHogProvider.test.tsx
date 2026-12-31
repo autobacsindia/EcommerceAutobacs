@@ -3,6 +3,7 @@ import posthog from 'posthog-js';
 import { PostHogProvider } from './PostHogProvider';
 import { cleanEvent } from '@/lib/trackingPrivacy';
 import * as loader from '@/lib/posthogLoader';
+import { resetChoice, setAsking, setVisitChoice } from '@/lib/journey/choice';
 
 jest.mock('posthog-js', () => ({
   __esModule: true,
@@ -29,6 +30,9 @@ describe('PostHogProvider start-up timing', () => {
     jest.useFakeTimers();
     init.mockClear();
     loader.__resetPostHogLoader();
+    localStorage.clear();
+    resetChoice();
+    setAsking(false); // "Customer behaviour" is off: no question, as before
     process.env.NEXT_PUBLIC_POSTHOG_KEY = 'test-key';
     setPageState('loading');
   });
@@ -53,6 +57,28 @@ describe('PostHogProvider start-up timing', () => {
     await settle();
     expect(init).toHaveBeenCalledTimes(1);
     expect(init.mock.calls[0][1]).toMatchObject({ before_send: cleanEvent, mask_all_text: true });
+  });
+
+  it('while visitors are asked, it starts only after OK', async () => {
+    resetChoice();
+    setAsking(true);
+    render(<PostHogProvider><p>page</p></PostHogProvider>);
+    act(() => { jest.advanceTimersByTime(10_000); });
+    await settle();
+    expect(init).not.toHaveBeenCalled();
+    act(() => setVisitChoice('yes'));
+    await settle();
+    expect(init).toHaveBeenCalledTimes(1);
+  });
+
+  it('never starts after a no', async () => {
+    resetChoice();
+    setAsking(true);
+    render(<PostHogProvider><p>page</p></PostHogProvider>);
+    act(() => setVisitChoice('no'));
+    act(() => { jest.advanceTimersByTime(10_000); });
+    await settle();
+    expect(init).not.toHaveBeenCalled();
   });
 
   it('starts soon after load when the page loads quickly', async () => {

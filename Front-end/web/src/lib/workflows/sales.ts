@@ -523,6 +523,7 @@ export const SALES_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Look at the top bar', icon: 'star', link: { href: '/team/roav-points', label: 'My Roav Points' }, do: ['Your level this month is at the top of every page. Before the first level, it shows how many points are left.'], notes: [{ kind: 'rule', text: 'Levels start again on the 1st of every month.' }] },
       { title: 'See the levels', icon: 'chart', link: { href: '/team/roav-points', label: 'My Roav Points' }, do: ['Press the badge. **My Roav Points** opens, with your points and the next level.'] },
+      { title: 'Plan the next sale', icon: 'target', link: { href: '/team/roav-points/calculator', label: 'Points calculator' }, do: ['Type a sales amount in **Points calculator**. It shows the points, the working and what is left to each level.'], notes: [{ kind: 'rule', text: 'It is an estimate. Nothing you type there changes your points.' }] },
       { title: 'See your teammates', icon: 'users', link: { href: '/team/roav-points', label: 'My Roav Points' }, do: ['The team list shows each person’s points, level, number of sales and sales total. The **Dashboard** has the same list.'], notes: [{ kind: 'rule', text: 'A sale is a paid order, on the day the payment was confirmed. Customer details and payouts are never shown here.' }] },
     ],
   },
@@ -612,7 +613,7 @@ export const SALES_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Accounts allows it', icon: 'approve', by: 'Accounts or admin', do: ['A seller asks them. They turn on shipping before payment, with a reason.'], notes: [{ kind: 'stop', text: 'GTM cannot turn this on, and a customer with an overdue order cannot get it again.' }] },
       { title: 'See what is due', icon: 'eye', link: { href: '/team/pay-later', label: 'B2B / B2C · Pay later' }, do: ['Open the page to see each customer and due date.'], notes: [{ kind: 'time', text: 'Payment is due 3 days after the parcel leaves.' }] },
-      { title: 'Chase the late ones', icon: 'phone', link: { href: '/team/pay-later', label: 'B2B / B2C · Pay later' }, do: ['Call the customer, or ask the seller to call.', 'The customer also gets a reminder every day.'] },
+      { title: 'Chase the late ones', icon: 'phone', link: { href: '/team/pay-later', label: 'B2B / B2C · Pay later' }, do: ['Call the customer, or ask the seller to call.', 'The system does not remind the customer, so please call.'] },
       { title: 'Record the payment', icon: 'bank', link: ORDERS, do: ['If they paid by bank, record it on the order. Accounts confirms it.'] },
     ],
   },

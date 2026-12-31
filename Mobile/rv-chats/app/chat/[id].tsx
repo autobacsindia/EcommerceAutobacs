@@ -221,7 +221,7 @@ export default function ChatScreen() {
           ),
         }}
       />
-      <PinnedStrip key={id} channelId={id} onJump={jumpToPin} />
+      <PinnedStrip key={`pins-${id}`} channelId={id} onJump={jumpToPin} />
       <View style={{ flex: 1 }}>
         {timeline.isPending ? (
           <MessagesSkeleton />
@@ -235,6 +235,7 @@ export default function ChatScreen() {
             meId={me.userId}
             names={names}
             groupChat={groupChat}
+            runsGroup={!!channel?.canRunGroup}
             // Offline: the next scroll to the top tries again.
             onEndReached={() => void timeline.loadOlder().catch(() => {})}
             onOpenThread={openThread}

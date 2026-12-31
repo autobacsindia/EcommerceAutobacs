@@ -72,6 +72,11 @@ const HrSettingsSchema = new mongoose.Schema({
   // days after the worked day; then the unused part lapses (nightly HR leave job).
   compOffExpiryDays: { type: Number, default: 60, min: 1, max: 365 },
 
+  // "Leave early" requests (owner, 2026-12-31): how long before closing, and how many
+  // a person may have in a month (0 = switched off). Rules in services/hr/leave/earlyLeave.js.
+  earlyLeaveMaxMinutes: { type: Number, default: 120, min: 15, max: 240 },
+  earlyLeavePerMonth: { type: Number, default: 2, min: 0, max: 31 },
+
   // Changes of the company's hours, by first day. Checked in services/hr/officeHours.js.
   officeHours: {
     type: [new mongoose.Schema({

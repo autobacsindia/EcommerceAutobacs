@@ -77,6 +77,3 @@ export const PRIORITY_LABELS: Record<TicketPriority, string> = {
   high: 'High',
   urgent: 'Urgent',
 };
-
-/** Published support hours — keep in step with BUSINESS_HOURS on the backend. */
-export const SUPPORT_HOURS_LABEL = 'Mon–Sat, 10:00 AM – 6:00 PM IST';

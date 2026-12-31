@@ -4,7 +4,7 @@ import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, font, radius, spacing } from '../theme';
 import { CHROME_FONT_SCALE, haptic, T, type IconName } from '../ui';
-import { detailText, lookOf, type FeedItem } from './model';
+import { detailText, isWaiting, lookOf, type FeedItem } from './model';
 import { Pressable, Text } from '../ui/selectable';
 
 /** The coloured square with a type's icon: white on the type's own colour, the same in both themes. */
@@ -16,9 +16,10 @@ export function Tile({ main, icon, size = 32 }: { main: string; icon: IconName; 
   );
 }
 
-export function ItemRow({ item, last, onPress }: { item: FeedItem; last?: boolean; onPress: () => void }) {
+/** `day` = said first, where the list is not under a date. */
+export function ItemRow({ item, day, last, onPress }: { item: FeedItem; day?: string; last?: boolean; onPress: () => void }) {
   const look = lookOf(item);
-  const detail = detailText(item);
+  const detail = [day, detailText(item)].filter(Boolean).join(' · ');
   return (
     <Pressable
       onPress={() => { haptic.light(); onPress(); }}
@@ -31,8 +32,8 @@ export function ItemRow({ item, last, onPress }: { item: FeedItem; last?: boolea
     >
       <Tile main={look.main} icon={look.icon} />
       <View style={{ flex: 1 }}>
-        <T kind="bodyBold" numberOfLines={2}>{item.title}</T>
-        {detail ? <T kind="small" numberOfLines={2}>{detail}</T> : null}
+        <T kind="bodyBold" numberOfLines={2} style={item.kind === 'company' && item.reply === 'no' ? { textDecorationLine: 'line-through', opacity: 0.6 } : undefined}>{item.title}</T>
+        {detail ? <T kind="small" numberOfLines={2} style={isWaiting(item) ? { color: colors.green } : undefined}>{detail}</T> : null}
       </View>
       <Ionicons name="chevron-forward" size={16} color={colors.muted} />
     </Pressable>

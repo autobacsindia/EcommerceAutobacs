@@ -15,6 +15,10 @@ export type Person = {
   status?: { text: string; until: string | null } | null;
   /** In a group's member list: runs the group. */
   groupAdmin?: boolean;
+  /** In a group's member list: may add and remove ordinary members. */
+  moderator?: boolean;
+  /** In a built-in chat's member list: put in by the admin, not by their team. */
+  added?: boolean;
 };
 
 export type NotifyLevel = 'all' | 'mentions' | 'off';
@@ -57,13 +61,36 @@ export type Channel = {
   canEditDetails?: boolean;
   canRunGroup?: boolean;
   canPost?: boolean;
+  /** Who may find and join it, and how many people are waiting (only for those who can let them in). Absent on an older server. */
+  whoJoins?: JoinRule | null;
+  joinRequests?: number;
   /** Groups and spaces: the saved Google Meet link, and whether I may change it. */
   meetUrl?: string | null;
   canSetMeet?: boolean;
 };
 
 export type GroupRule = 'everyone' | 'admins';
-export type GroupSettings = { whoPosts: GroupRule; whoEdits: GroupRule };
+/** Only people we add / anyone at work can ask / anyone at work can join. */
+export type JoinRule = 'invite' | 'ask' | 'open';
+export type GroupSettings = {
+  whoPosts: GroupRule;
+  whoEdits: GroupRule;
+  whoJoins: JoinRule;
+  /** May I change who can join? */
+  canOpenUp: boolean;
+  /** A built-in chat: its people come from the team. */
+  automatic: boolean;
+  /** Built-in chat, for the admin: taken out by hand. */
+  takenOut: Person[];
+  /** Asked to join, for those who can let them in. */
+  requests: Person[];
+};
+/** One row of Company groups (GET /chat/groups/company). */
+export type CompanyGroup = Pick<Channel, 'id' | 'name' | 'description' | 'audience' | 'key'> & {
+  memberCount: number;
+  whoJoins: JoinRule;
+  state: 'in' | 'asked' | 'out';
+};
 
 export type Attachment = { url: string; kind: 'image' | 'video' | 'file' | string; name: string; mime: string; size: number };
 
@@ -93,6 +120,8 @@ export type Message = {
   kind: 'user' | 'system' | string;
   text: string;
   deleted: boolean;
+  /** Removed by whoever runs the group, not by its sender. Absent from an older server. */
+  deletedByAdmin?: boolean;
   sender: Person | null;
   clientId: string | null;
   attachments: Attachment[];
@@ -166,7 +195,7 @@ export type ChatEvent =
   /** The link card for a message, worked out by the server a moment after it was sent. */
   | { type: 'message_preview'; channelId: string; messageId: string; threadRoot: string | null; preview: Message['preview'] }
   | { type: 'message_edited'; channelId: string; message: Message; thread?: Message }
-  | { type: 'message_deleted'; channelId: string; messageId: string; thread?: Message }
+  | { type: 'message_deleted'; channelId: string; messageId: string; byAdmin?: boolean; thread?: Message }
   | { type: 'message_reactions'; channelId: string; messageId: string; threadRoot: string | null; reactions: Reaction[] }
   | { type: 'message_poll'; channelId: string; messageId: string; threadRoot: string | null; poll: Poll }
   | { type: 'message_pinned'; channelId: string }

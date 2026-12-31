@@ -5,7 +5,14 @@
  *   …/exotel/<EXOTEL_WEBHOOK_TOKEN>/start  — first, before the Greeting
  *   …/exotel/<EXOTEL_WEBHOOK_TOKEN>/end    — after Connect, on BOTH of its exits
  *                                            ("after the call" and "nobody answered")
- * "Make Passthru Async" ON for both, so our server never holds up a customer's call.
+ *
+ * Two more, only while CALL_ROUTING=on (services/calls/callRouting.js). Exotel waits for
+ * these (5 seconds), so they only read:
+ *   …/exotel/<EXOTEL_WEBHOOK_TOKEN>/route  — Connect applet, "Dial Whom" = URL
+ *   …/exotel/<EXOTEL_WEBHOOK_TOKEN>/say    — Greeting applet, text = URL, on Connect's
+ *                                            "nobody answers" and "didn't dial anyone"
+ *
+ * "Make Passthru Async" ON for start and end, so our server never holds up a customer's call.
  *
  * Exotel signs nothing (developer.exotel.com "Authentication"), so the secret in the
  * path is the check: compared in constant time; wrong → 404, unset or too short → 503.
@@ -22,9 +29,10 @@ import crypto from 'crypto';
 import express from 'express';
 import { parseExotelPassthru } from '../services/calls/exotelProvider.js';
 import { recordCallEvent } from '../services/calls/callLogService.js';
+import { callRoutingOn, connectReply, messageFor, phonesFor } from '../services/calls/callRouting.js';
 
 const MIN_TOKEN_LENGTH = 24;
-const STAGES = new Set(['start', 'end']);
+const STAGES = new Set(['start', 'end', 'route', 'say']);
 
 const digest = (v) => crypto.createHash('sha256').update(String(v)).digest();
 /** Constant-time compare; hashing first makes both sides the same length. */
@@ -52,14 +60,24 @@ router.all('/:token/:stage', async (req, res) => {
   if (!STAGES.has(req.params.stage)) return res.status(404).send('Not found');
 
   const params = req.method === 'POST' && req.body && typeof req.body === 'object' ? { ...req.query, ...req.body } : req.query;
-  const event = parseExotelPassthru(params, req.params.stage);
+  const { stage } = req.params;
+  if (stage === 'say') {
+    const from = Array.isArray(params.CallFrom) ? params.CallFrom[0] : params.CallFrom || params.From;
+    return res.status(200).type('text/plain').send(await messageFor(from));
+  }
+  // Off: not a 200, so Exotel uses the applet's fallback.
+  if (stage === 'route' && !callRoutingOn()) return res.status(503).send('Not switched on');
+  const event = parseExotelPassthru(params, stage);
   if (!event) return res.status(400).send('CallSid missing');
 
   try {
+    if (stage === 'route') {
+      return res.status(200).json(connectReply(await phonesFor({ callerPhone: event.callerRaw, callId: event.callId })));
+    }
     await recordCallEvent(event);
     return res.status(200).type('text/plain').send('OK');
   } catch (err) {
-    console.error(`[ExotelWebhook] could not record call ${event.callId}: ${err?.message || err}`);
+    console.error(`[ExotelWebhook] ${stage} failed for call ${event.callId}: ${err?.message || err}`);
     return res.status(500).send('Error');
   }
 });

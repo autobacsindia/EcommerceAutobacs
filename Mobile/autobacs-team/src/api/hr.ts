@@ -36,6 +36,9 @@ import type {
   LeaveInput,
   TeamClashPreview,
   LeaveRequest,
+  EarlyLeaveInput,
+  EarlyLeaveOptions,
+  EarlyLeaveRequest,
   OnDutyInput,
   OnDutyRequest,
   LoginResult,
@@ -90,6 +93,11 @@ export interface HrApi {
   /** Attach a medical certificate (photo or PDF) to one of my waiting requests. */
   attachLeaveCertificate(id: string, file: PickedFile): Promise<LeaveRequest>;
   /** On-duty: working away from the office (counts as present once approved). */
+  earlyLeaveOptions(date: string): Promise<EarlyLeaveOptions>;
+  earlyLeaveRequest(id: string): Promise<EarlyLeaveRequest>;
+  myEarlyLeave(cursor?: string | null): Promise<Page<EarlyLeaveRequest>>;
+  applyEarlyLeave(input: EarlyLeaveInput): Promise<{ request: EarlyLeaveRequest; replay: boolean }>;
+  cancelEarlyLeave(id: string): Promise<void>;
   myOnDuty(cursor?: string | null): Promise<Page<OnDutyRequest>>;
   applyOnDuty(input: OnDutyInput): Promise<{ request: OnDutyRequest; replay: boolean }>;
   cancelOnDuty(id: string): Promise<void>;
@@ -130,6 +138,8 @@ export interface HrApi {
   leaveInbox(cursor?: string | null): Promise<Page<LeaveRequest>>;
   decideLeave(id: string, decision: Decision, note: string, rev: number | undefined): Promise<LeaveRequest>;
   /** On-duty waiting for me (same people as the leave inbox). */
+  earlyLeaveInbox(cursor?: string | null): Promise<Page<EarlyLeaveRequest>>;
+  decideEarlyLeave(id: string, decision: Decision, note: string, rev: number | undefined): Promise<EarlyLeaveRequest>;
   onDutyInbox(cursor?: string | null): Promise<Page<OnDutyRequest>>;
   decideOnDuty(id: string, decision: Decision, note: string, rev: number | undefined): Promise<OnDutyRequest>;
   pendingCorrections(cursor?: string | null): Promise<Page<Correction>>;
@@ -391,6 +401,16 @@ export function createHrApi({ http, isWeb, readFile, downloadPdf, baseUrl }: Dep
       }
       return (await http.upload<{ request: LeaveRequest }>(`/hr/me/leave/${encodeURIComponent(id)}/certificate`, form)).request;
     },
+    earlyLeaveOptions: async (date) => (await http.get<{ options: EarlyLeaveOptions }>(`/hr/me/early-leave/options?date=${enc(date)}`)).options,
+    earlyLeaveRequest: async (id) => (await http.get<{ request: EarlyLeaveRequest }>(`/hr/early-leave/${enc(id)}`)).request,
+    myEarlyLeave: (cursor) => listPage<EarlyLeaveRequest>(http, '/hr/me/early-leave?limit=20', cursor),
+    applyEarlyLeave: (input) => http.post<{ request: EarlyLeaveRequest; replay: boolean }>('/hr/me/early-leave', input),
+    cancelEarlyLeave: async (id) => {
+      await http.post(`/hr/me/early-leave/${enc(id)}/cancel`);
+    },
+    earlyLeaveInbox: (cursor) => listPage<EarlyLeaveRequest>(http, '/hr/early-leave/inbox?limit=50', cursor),
+    decideEarlyLeave: async (id, decision, note, rev) =>
+      (await http.post<{ request: EarlyLeaveRequest }>(`/hr/early-leave/${enc(id)}/decide`, { decision, note, rev })).request,
     myOnDuty: async (cursor) => {
       const r = await http.get<Page<OnDutyRequest>>(`/hr/me/on-duty?limit=20${cursor ? `&cursor=${enc(cursor)}` : ''}`);
       return { items: r.items ?? [], nextCursor: r.nextCursor ?? null };

@@ -2,7 +2,8 @@
 
 import { useEffect, Suspense } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { flushWaitingAnalytics, whenAnalyticsReady } from '@/lib/analytics';
+import { flushWaitingAnalytics, stopAnalytics, whenAnalyticsReady } from '@/lib/analytics';
+import { mayRemember, onChoiceChange } from '@/lib/journey/choice';
 import { loadPostHog, readyPostHog } from '@/lib/posthogLoader';
 import { cleanEvent } from '@/lib/trackingPrivacy';
 import { isSurveyPath } from '@/components/survey/surveyPath';
@@ -17,6 +18,9 @@ import { isSurveyPath } from '@/components/survey/surveyPath';
  *   1. Create a project at https://us.posthog.com
  *   2. Add NEXT_PUBLIC_POSTHOG_KEY (Project API Key) to env (Railway + .env.local)
  *   3. (optional) NEXT_PUBLIC_POSTHOG_UI_HOST — defaults to https://us.posthog.com
+ *
+ * While the feature "Customer behaviour" is on, it starts only for visitors who said OK
+ * (lib/journey/choice.ts). Off, or before that feature existed: it starts for everyone.
  *
  * No key → no-op (analytics simply disabled), so local/dev runs are unaffected.
  */
@@ -34,6 +38,7 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
 
     let cancelled = false;
     let started = false;
+    let due = false; // the page has settled; only the visitor's answer is missing
     let idleId: number | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let deadline: ReturnType<typeof setTimeout> | undefined;
@@ -47,6 +52,8 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
 
     const start = () => {
       if (cancelled || started) return;
+      due = true;
+      if (mayRemember() !== true) return;
       started = true;
       clearPending();
       // The library itself is fetched only now (see lib/posthogLoader.ts), not with
@@ -54,7 +61,7 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
       // and the page untouched; analytics must never be able to break a page.
       loadPostHog()
         .then((posthog) => {
-          if (cancelled || posthog.__loaded) return;
+          if (cancelled || posthog.__loaded || mayRemember() !== true) return;
           posthog.init(key, {
             // Reverse-proxy through our own domain (see next.config.ts rewrites).
             api_host: '/ingest',
@@ -69,7 +76,11 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
             before_send: cleanEvent,
             mask_all_text: true,
             persistence: 'localStorage+cookie',
-            loaded: () => flushWaitingAnalytics(posthog),
+            loaded: () => {
+              // They said no once and OK since.
+              if (posthog.has_opted_out_capturing?.()) posthog.opt_in_capturing();
+              flushWaitingAnalytics(posthog);
+            },
           });
         })
         .catch(() => {
@@ -90,8 +101,16 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
     if (document.readyState === 'complete') startWhenIdle();
     else window.addEventListener('load', startWhenIdle, { once: true });
 
+    const stopChoice = onChoiceChange(() => {
+      const answer = mayRemember();
+      if (answer === false) stopAnalytics();
+      else if (answer && readyPostHog()?.has_opted_out_capturing()) readyPostHog()?.opt_in_capturing();
+      else if (answer && due) start();
+    });
+
     return () => {
       cancelled = true;
+      stopChoice();
       clearPending();
     };
   }, []);

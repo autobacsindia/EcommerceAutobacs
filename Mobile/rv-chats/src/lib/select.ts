@@ -26,9 +26,12 @@ export function personTap(personId: string, meId: string, people: { id: string }
   return people.some((p) => p.id === personId) ? 'chat' : 'left';
 }
 
-/** Delete is offered only when every chosen message is mine and still inside its time limit. */
-export const canDeleteAll = (messages: Message[], meId: string, now = Date.now()): boolean =>
-  messages.length > 0 && messages.every((m) => m.sender?.id === meId && isEditable(m, now));
+/**
+ * "Delete for everyone": every chosen message is mine and still inside its time
+ * limit — or I run this group, and they are all people's messages.
+ */
+export const canDeleteAll = (messages: Message[], meId: string, runsGroup = false, now = Date.now()): boolean =>
+  messages.length > 0 && messages.every((m) => (runsGroup && canPick(m)) || (m.sender?.id === meId && isEditable(m, now)));
 
 /** The Forward screen's `msg` param: one id, or several joined by commas. */
 export const forwardIds = (param: string | undefined): string[] => [...new Set((param ?? '').split(',').filter(Boolean))].slice(0, MAX_PICKED);

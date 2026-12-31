@@ -11,7 +11,7 @@ import {
   SOFT_HANDOFF_REASONS, MODEL_HANDOFF_REASONS, CUSTOMER_WINDOW_MS,
 } from '../../config/whatsappAssistant.js';
 import { isSmallTalk, isNudge, waitingNote, WAITING_NOTE, WAITING_NOTE_GAP_MS } from './smallTalk.js';
-import { personaFor, STORE_FACTS, FIXED_REPLIES, HOURS_TEXT } from '../../config/rexaPersona.js';
+import { personaFor, storeFacts, FIXED_REPLIES } from '../../config/rexaPersona.js';
 import { backText, teamDayLines } from '../../config/teamDays.js';
 import { runLoop, SprocketError } from '../sprocket/claudeLoop.js';
 import { takeDailyMessage, budgetExhausted, recordUsage } from '../sprocket/limits.js';
@@ -169,10 +169,10 @@ const IST_DATE = new Intl.DateTimeFormat('en-IN', {
  * The customer's WhatsApp display name is deliberately NOT here: they choose it, and
  * the system prompt is no place for text a stranger controls.
  */
-export function systemBlocks(config, { teamOpen, now = new Date(), firstContact = false, salesperson = '', discountAsked = false }, { persona = personaFor(config.assistantName, config.style), firstContactNote = FIRST_CONTACT_NOTE } = {}) {
+export function systemBlocks(config, { teamOpen, now = new Date(), firstContact = false, salesperson = '', discountAsked = false }, { persona = personaFor(config.assistantName, config.style, now), firstContactNote = FIRST_CONTACT_NOTE } = {}) {
   const origin = storefrontOrigin();
   return [
-    { type: 'text', text: `${persona}\n\n${STORE_FACTS}`, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: `${persona}\n\n${storeFacts(now)}`, cache_control: { type: 'ephemeral' } },
     {
       type: 'text',
       text: [
@@ -508,7 +508,7 @@ async function answer(channel, phone, conv, pending, ids, config, { finalAttempt
   const opts = { finalAttempt, fetchImpl, since };
   const fixed = (key, reason, summary) => deliver(channel, phone, conv, ids, {
     by: 'system',
-    text: FIXED_REPLIES[`${key}${teamOpen ? 'Open' : 'Closed'}`].replace(HOURS_TEXT, backText(now)),
+    text: FIXED_REPLIES[`${key}${teamOpen ? 'Open' : 'Closed'}`].replace('{when}', backText(now)),
     handoff: { reason, summary },
   }, plan, opts);
 

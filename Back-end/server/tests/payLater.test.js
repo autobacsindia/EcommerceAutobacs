@@ -8,7 +8,8 @@
  *     for a customer with an overdue unpaid order
  *   - turning it on never marks the order paid; it sends the order to the teams
  *   - only a paid order or an approved pay-later order can be shipped
- *   - dispatch sends ONE payment link, and the due date runs from dispatch
+ *   - dispatch starts the due date and sends NOTHING to the customer (owner 2026-12-31);
+ *     only staff make a link, by hand, one payable at a time, and Razorpay sends nothing
  *   - only the verified webhook (or accounts confirming a transfer) marks it paid;
  *     the same webhook twice → one Payment; the shipped status is left alone
  *   - a payment the webhook missed is recovered by the sweep, through the same routine
@@ -92,12 +93,14 @@ const webhook = async (orderId, payment) => {
     payment: { entity: payment },
   });
 };
-/** Approved, shipped, link sent — the normal "waiting for the customer" state. */
+const makeLink = (o, by = seller) => svc.createPayLaterLink(by, String(o._id), req);
+/** Approved, shipped, and a link made by hand — "waiting for the customer". */
 async function shippedUnpaid(over = {}) {
   const o = await unpaidOrder(over);
   await approve(o);
   const s = await ship(o);
   expect(s.success).toBe(true);
+  await makeLink(o, admin);
   return Order.findById(o._id);
 }
 const expectFail = async (p, status, msg) => {
@@ -299,66 +302,93 @@ describe('dispatch', () => {
     expect(r.message).toMatch(/not been paid/);
   });
 
-  it('first parcel: due date set and ONE 7-day link sent; again / second parcel sends no more', async () => {
+  it('parcels leave: the due date starts once and nothing goes to the customer, then or in later sweeps', async () => {
     const o = await unpaidOrder({ items: [{ custom: true, name: 'A', quantity: 1, price: 4000 }, { custom: true, name: 'B', quantity: 1, price: 4000 }] });
     await approve(o);
     const fresh = await Order.findById(o._id);
     const r = await shipmentService.createShipment(String(o._id), { lines: [{ itemId: String(fresh.items[0]._id), quantity: 1 }], trackingNumber: 'AWB-A' }, { userId: admin._id });
     expect(r.success).toBe(true);
-    // The shipment's own background call and two more at once: still one link.
-    await Promise.all([svc.afterDispatch(String(o._id)), svc.afterDispatch(String(o._id))]);
     await svc.whenIdle();
-    let saved = await Order.findById(o._id).lean();
-    expect(links).toHaveLength(1);
-    expect(links[0].opts).toMatchObject({ attempt: 2, ttlSeconds: PAY_LATER.LINK_TTL_DAYS * 86400 });
-    expect(saved.paymentLinkId).toBe(links[0].id);
-    expect(saved.payLater.linkSentAt).toBeInstanceOf(Date);
-    expect(saved.payLater.dueAt.getTime() - saved.payLater.dispatchedAt.getTime()).toBe(PAY_LATER.DUE_DAYS * DAY);
-    expect(saved.paymentStatus).toBe('pending');
-
+    const first = await Order.findById(o._id).lean();
+    expect(first.payLater.dueAt.getTime() - first.payLater.dispatchedAt.getTime()).toBe(PAY_LATER.DUE_DAYS * DAY);
     await shipmentService.createShipment(String(o._id), { lines: [{ itemId: String(fresh.items[1]._id), quantity: 1 }], trackingNumber: 'AWB-B' }, { userId: admin._id });
     await svc.whenIdle();
-    saved = await Order.findById(o._id).lean();
-    expect(links).toHaveLength(1);
-    expect(saved.status).toBe('shipped');
+    for (const days of [0, 4, 8]) await svc.sweepPayLater({ now: new Date(Date.now() + days * DAY) });
+    const saved = await Order.findById(o._id).lean();
+    expect(saved.payLater.dueAt).toEqual(first.payLater.dueAt);
+    expect(saved).toMatchObject({ status: 'shipped', paymentStatus: 'pending' });
+    expect(saved.paymentLinkId).toBeUndefined();
+    expect(razorpayService.createPaymentLink).not.toHaveBeenCalled();
+    expect(razorpayService.notifyPaymentLink).not.toHaveBeenCalled();
+  });
+});
+
+describe('a link made by hand', () => {
+  const sent = async (over) => { const o = await unpaidOrder(over); await approve(o); await ship(o); razorpayService.cancelPaymentLink.mockClear(); return o; };
+
+  it('seller, head, accounts and admin may; another seller may not. Razorpay is told to send nothing', async () => {
+    const o = await sent();
+    const other = await staff('other', 'sales', { gtmRole: 'lead' });
+    const ops = await staff('ops', 'operations', { isHead: true });
+    await expectFail(makeLink(o, other), 403);
+    await expectFail(makeLink(o, ops), 403);
+    expect(links).toHaveLength(0);
+    for (const by of [seller, head, accounts, admin]) expect((await makeLink(o, by)).payLater.payUrl).toBe('https://rzp.io/i/new');
+    expect(links).toHaveLength(4);
+    for (const l of links) expect(l.opts).toMatchObject({ notify: false, ttlSeconds: PAY_LATER.LINK_TTL_DAYS * 86400 });
+    // Each new link closed the one before: only the last is payable.
+    expect(razorpayService.cancelPaymentLink.mock.calls.map((c) => c[0])).toEqual(links.slice(0, 3).map((l) => l.id));
+    expect((await Order.findById(o._id).lean()).paymentLinkId).toBe(links[3].id);
   });
 
-  it('Razorpay down when sending: claim released, the sweep sends it later', async () => {
-    const o = await unpaidOrder();
-    await approve(o);
-    razorpayService.createPaymentLink.mockRejectedValueOnce(new Error('Razorpay 503'));
-    await ship(o);
+  it('refused: not sent yet, not approved, paid, transfer waiting, part cancelled', async () => {
+    const a = await unpaidOrder();
+    await expectFail(makeLink(a), 409);
+    await approve(a);
+    await expectFail(makeLink(a), 409, /after the parcel is sent/);
+    await ship(a);
+    for (const $set of [{ bankTransferPendingAt: new Date() }, { cancellations: [{ _id: new mongoose.Types.ObjectId() }] }, { paymentStatus: 'paid' }]) {
+      await Order.collection.updateOne({ _id: a._id }, { $set });
+      await expectFail(makeLink(a), 409);
+      await Order.collection.updateOne({ _id: a._id }, { $set: { paymentStatus: 'pending' }, $unset: { bankTransferPendingAt: '', cancellations: '' } });
+    }
     expect(links).toHaveLength(0);
-    let saved = await Order.findById(o._id).lean();
-    expect(saved.payLater.linkClaimedAt).toBeUndefined();
-    expect(saved.payLater.dispatchedAt).toBeInstanceOf(Date);
-    await svc.sweepPayLater({ now: new Date() });
-    saved = await Order.findById(o._id).lean();
-    expect(saved.payLater.linkSentAt).toBeInstanceOf(Date);
+  });
+
+  it('two clicks at once: one link', async () => {
+    const o = await sent();
+    const r = await Promise.allSettled([makeLink(o), makeLink(o, admin)]);
+    const live = links.length - razorpayService.cancelPaymentLink.mock.calls.length;
+    expect(r.some((x) => x.status === 'fulfilled')).toBe(true);
+    expect(live).toBe(1);
+  });
+
+  it('Razorpay down: nothing kept, and the next click works', async () => {
+    const o = await sent();
+    razorpayService.createPaymentLink.mockRejectedValueOnce(new Error('Razorpay 503'));
+    await expect(makeLink(o)).rejects.toThrow();
+    expect((await Order.findById(o._id).lean()).payLater.linkClaimedAt).toBeUndefined();
+    await makeLink(o);
+    expect(links).toHaveLength(1);
+  });
+
+  it('the customer already paid the earlier link: no second link', async () => {
+    const o = await sent();
+    await makeLink(o);
+    razorpayService.fetchPaymentLinkCaptures.mockResolvedValue({ status: 'paid', payments: [capture()] });
+    await expectFail(makeLink(o), 409, /already paid/);
     expect(links).toHaveLength(1);
   });
 
   it('paid while the link was being made: the new link is cancelled, not saved', async () => {
-    const o = await unpaidOrder();
-    await approve(o);
+    const o = await sent();
     razorpayService.createPaymentLink.mockImplementationOnce(async () => {
       await Order.updateOne({ _id: o._id }, { $set: { paymentStatus: 'paid' } }); // e.g. a transfer confirmed
       return { id: 'plink_race', shortUrl: 'x' };
     });
-    await ship(o);
+    await expectFail(makeLink(o), 409);
     expect(razorpayService.cancelPaymentLink).toHaveBeenCalledWith('plink_race');
-    expect((await Order.findById(o._id).lean()).paymentLinkId).not.toBe('plink_race');
-  });
-
-  it('part of the order was cancelled: no link for the old total, flagged for the admin', async () => {
-    const p = await unpaidOrder();
-    await approve(p);
-    await Order.collection.updateOne({ _id: p._id }, { $set: { cancellations: [{ _id: new mongoose.Types.ObjectId() }] } });
-    await ship(p);
-    expect(await svc.afterDispatch(String(p._id))).toMatchObject({ sent: false });
-    const saved = await Order.findById(p._id).lean();
-    expect(saved.payLater.linkBlocked).toBe('part_cancelled');
-    expect(saved.paymentLinkId).toBeUndefined();
+    expect((await Order.findById(o._id).lean()).paymentLinkId).toBeUndefined();
   });
 });
 
@@ -453,40 +483,33 @@ describe('overdue', () => {
     return o;
   };
 
-  it('reminds once per IST day, and only in working hours', async () => {
+  it('staff are alerted once per IST day, in working hours only; the customer is never messaged', async () => {
     const o = await makeOverdue();
     const night = new Date('2026-11-24T20:30:00Z'); // 02:00 IST on the 25th
     expect((await svc.sweepPayLater({ now: night })).overdue).toBe(0);
-    const s1 = await svc.sweepPayLater({ now: NOON_IST });
-    const s2 = await svc.sweepPayLater({ now: new Date(NOON_IST.getTime() + 60 * 60 * 1000) });
-    expect(s1).toMatchObject({ overdue: 1, reminded: 1 });
-    expect(s2).toMatchObject({ overdue: 0, reminded: 0 });
-    expect(razorpayService.notifyPaymentLink).toHaveBeenCalledWith(expect.any(String), 'sms');
-    const next = await svc.sweepPayLater({ now: new Date(NOON_IST.getTime() + DAY) });
-    expect(next.overdue).toBe(1);
-    expect((await Order.findById(o._id).lean()).payLater.chaseCount).toBe(2);
+    expect((await svc.sweepPayLater({ now: NOON_IST })).overdue).toBe(1);
+    expect((await svc.sweepPayLater({ now: new Date(NOON_IST.getTime() + 60 * 60 * 1000) })).overdue).toBe(0);
+    expect((await svc.sweepPayLater({ now: new Date(NOON_IST.getTime() + DAY) })).overdue).toBe(1);
+    expect(razorpayService.notifyPaymentLink).not.toHaveBeenCalled();
+    expect((await Order.findById(o._id).lean()).payLater.chaseCount || 0).toBe(0);
   });
 
-  it('an expired link is replaced with a new one', async () => {
+  it('an expired link is NOT replaced by itself (regression: ₹2,30,000 link, owner 2026-12-31)', async () => {
     const o = await makeOverdue();
     await Order.updateOne({ _id: o._id }, { $set: { paymentLinkExpiresAt: new Date(NOON_IST.getTime() - 1000) } });
     const before = links.length;
-    const s = await svc.sweepPayLater({ now: NOON_IST });
-    expect(s.linksSent).toBe(1);
-    expect(links.length).toBe(before + 1);
-    const saved = await Order.findById(o._id).lean();
-    expect(saved.paymentLinkId).toBe(links.at(-1).id);
-    expect(saved.paymentLinkAttempts).toBe(3);
+    await svc.sweepPayLater({ now: NOON_IST });
+    await svc.sweepPayLater({ now: new Date(NOON_IST.getTime() + 8 * DAY) });
+    expect(links).toHaveLength(before);
   });
 
-  it('shipped from the status menu (no afterDispatch call): the sweep starts the clock and sends the link', async () => {
+  it('shipped from the status menu (no afterDispatch call): the sweep starts the clock, and sends nothing', async () => {
     const o = await unpaidOrder();
     await approve(o);
     await ship(o);
-    await Order.updateOne({ _id: o._id }, { $unset: { 'payLater.dispatchedAt': '', 'payLater.dueAt': '', 'payLater.linkSentAt': '', paymentLinkId: '', paymentLinkUrl: '', paymentLinkExpiresAt: '' } });
-    const s = await svc.sweepPayLater({ now: new Date() });
-    expect(s.dispatched).toBe(1);
-    expect(s.linksSent).toBe(1);
+    await Order.updateOne({ _id: o._id }, { $unset: { 'payLater.dispatchedAt': '', 'payLater.dueAt': '' } });
+    expect((await svc.sweepPayLater({ now: new Date() })).dispatched).toBe(1);
+    expect(links).toHaveLength(0);
   });
 
   it('bell, list and sales row', async () => {

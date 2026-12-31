@@ -69,13 +69,13 @@ export function shapePayLater(order, now = new Date()) {
     linkSentAt: p.linkSentAt || null,
     payUrl: due && live ? order.paymentLinkUrl : null,
     payUrlExpiresAt: due && live ? order.paymentLinkExpiresAt : null,
-    // Why no link went out by itself — the admin follows it up.
+    // Older orders: why no link went out — the admin follows it up.
     linkBlocked: due ? (p.linkBlocked || null) : null,
     reminders: p.chaseCount || 0,
   };
 }
 
-/** 10:00–19:00 IST: when a reminder SMS and the overdue email may go out. */
+/** 10:00–19:00 IST: when the overdue email may go out. */
 export const inChaseHours = (now = new Date()) => {
   const h = new Date(new Date(now).getTime() + 330 * 60 * 1000).getUTCHours();
   return h >= 10 && h < 19;

@@ -1,4 +1,4 @@
-import { QrCode, BookOpen, Sparkles, Globe, Ticket, Megaphone, Gift, Image as ImageIcon, Target, MessageSquareText, ShoppingBag, Tag, FolderTree, Car, ReceiptText, Bug, Wallet, MailCheck, MessageSquareQuote } from 'lucide-react';
+import { ChartLine, QrCode, BookOpen, Sparkles, Globe, Ticket, Megaphone, Gift, Image as ImageIcon, Target, MessageSquareText, ShoppingBag, Tag, FolderTree, Car, ReceiptText, Bug, Wallet, MailCheck, MessageSquareQuote } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { MARKETING_BASE } from '@/lib/usePanel';
 
@@ -31,6 +31,7 @@ export const MARKETING_AREAS: MarketingArea[] = [
   { href: `${MARKETING_BASE}/consultation`, label: 'Consultations', text: 'Specialist consultation requests from the website.', icon: MessageSquareText },
   // Read only: every email / WhatsApp message to a customer, and whether it went.
   { href: `${MARKETING_BASE}/customer-messages`, label: 'Messages sent to customers', text: 'Every email and WhatsApp message to a customer — sent, failed or not sent, and why. Check the failed ones each day.', icon: MailCheck },
+  { href: `${MARKETING_BASE}/customer-behaviour`, label: 'Customer behaviour', text: 'What visitors do on the website, where they stop, and what to try.', icon: ChartLine },
   // Read only, payments / checkout / careers only (the API scopes it).
   { href: `${MARKETING_BASE}/site-errors`, label: 'Website errors', text: 'Customers whose payment failed or whose job application upload failed, and why.', icon: Bug },
 ];

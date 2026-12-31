@@ -87,6 +87,32 @@ class PhoneCallRepository {
     );
   }
 
+  /** Queue the "we will call you back" message, once per call however often it is reported. */
+  async queueText(id) {
+    await PhoneCall.updateOne({ _id: id, 'callback.needed': true, 'callback.text': null }, { $set: { 'callback.text': 'due' } });
+  }
+
+  /** Messages to send for calls still to call back. Rides phone_call_status. */
+  async findTextsDue(since, limit) {
+    return PhoneCall.find({
+      status: CALL_STATUSES.MISSED, startedAt: { $gte: since }, 'callback.needed': true, 'callback.text': 'due',
+    }).sort({ startedAt: -1 }).limit(limit).select({ _id: 1 }).lean();
+  }
+
+  /** Compare-and-set on the message's state: the call, or null when another server has it. */
+  async moveText(id, from, to) {
+    return PhoneCall.findOneAndUpdate(
+      { _id: id, 'callback.text': from }, { $set: { 'callback.text': to } }, { returnDocument: 'after' },
+    ).select({ callerPhone: 1, customerName: 1, 'callback.ownerName': 1 }).lean();
+  }
+
+  /** Whether this customer already got the message for another call. Rides phone_call_caller. */
+  async textedSince(callerPhone, since, exceptId) {
+    return !!(await PhoneCall.exists({
+      callerPhone, startedAt: { $gte: since }, _id: { $ne: exceptId }, 'callback.text': { $in: ['sending', 'sent'] },
+    }));
+  }
+
   /**
    * One open call back per customer: of their open missed calls only the newest stays
    * open, with how many times they have tried. Computed from the rows, not counted up,
@@ -126,6 +152,65 @@ class PhoneCallRepository {
       { _id: id, 'callback.needed': true, 'callback.escalatedAt': null }, { $set: { 'callback.escalatedAt': at } },
     );
     return res.modifiedCount === 1;
+  }
+
+  /** The ringing call to announce, or null: already announced, over, too old, or one of us. */
+  async claimRingAlert(id, since, at) {
+    return PhoneCall.findOneAndUpdate(
+      { _id: id, status: CALL_STATUSES.RINGING, internal: { $ne: true }, ringAlertAt: null, startedAt: { $gte: since } },
+      { $set: { ringAlertAt: at } },
+      { returnDocument: 'after' },
+    ).lean();
+  }
+
+  /**
+   * Counts for the calls report, for calls started in [from, to). One pass over the range
+   * (phone_call_recent), which the service keeps to about a quarter.
+   */
+  async report(from, to, now = new Date()) {
+    const missed = { $match: statusClause(CALL_STATUSES.MISSED, now) };
+    const done = { $in: ['$callback.how', ['button', 'answered_later']] };
+    // Judged by the FIRST try: "no answer" moves the due time on, which must not hide a late start.
+    const late = { $ifNull: [{ $first: '$callback.tries.late' }, { $gt: ['$callback.doneAt', '$callback.dueAt'] }] };
+    const [out] = await PhoneCall.aggregate([
+      { $match: { startedAt: { $gte: from, $lt: to }, internal: { $ne: true } } },
+      { $project: { status: 1, startedAt: 1, agent: 1, agentName: 1, durationSec: 1, callback: 1 } },
+      { $facet: {
+        answered: [
+          { $match: { status: CALL_STATUSES.ANSWERED } },
+          { $group: { _id: '$agent', name: { $last: '$agentName' }, calls: { $sum: 1 }, talkSec: { $sum: '$durationSec' } } },
+        ],
+        totals: [missed, { $group: {
+          _id: null,
+          missed: { $sum: 1 },
+          waiting: { $sum: { $cond: ['$callback.needed', 1, 0] } },
+          inTime: { $sum: { $cond: [{ $and: [done, { $not: [late] }] }, 1, 0] } },
+          late: { $sum: { $cond: [{ $and: [done, late] }, 1, 0] } },
+        } }],
+        calledBack: [
+          { $match: { 'callback.how': 'button' } },
+          { $group: { _id: '$callback.doneBy', name: { $last: '$callback.doneByName' }, calls: { $sum: 1 } } },
+        ],
+        noAnswer: [
+          { $match: { 'callback.tries.0': { $exists: true } } },
+          { $unwind: '$callback.tries' },
+          { $group: { _id: '$callback.tries.by', name: { $last: '$callback.tries.byName' }, calls: { $sum: 1 } } },
+        ],
+        missedByHour: [
+          missed,
+          { $group: { _id: { $hour: { date: '$startedAt', timezone: 'Asia/Kolkata' } }, calls: { $sum: 1 } } },
+          { $sort: { _id: 1 } },
+        ],
+      } },
+    ]);
+    return { ...out, totals: out.totals[0] || null };
+  }
+
+  /** Calls ringing now. Rides phone_call_status. */
+  async findRinging(since, limit) {
+    return PhoneCall.find({ status: CALL_STATUSES.RINGING, startedAt: { $gte: since }, internal: { $ne: true } })
+      .sort({ startedAt: -1 }).limit(limit)
+      .select({ callerPhone: 1, customerName: 1, startedAt: 1, usualAgentName: 1 }).lean();
   }
 
   /**
@@ -191,6 +276,24 @@ class PhoneCallRepository {
         'callback.needed': false, 'callback.doneAt': at, 'callback.doneBy': by,
         'callback.doneByName': byName, 'callback.how': 'button',
       } },
+    );
+    return res.modifiedCount === 1;
+  }
+
+  /**
+   * "I called, no answer": noted, and due again later. A second click by the same person
+   * inside `quietMs` is the same try. Returns true if this click was counted.
+   */
+  async noteNoAnswer(id, { by, byName, at, late, dueAt, quietMs, keep }) {
+    const res = await PhoneCall.updateOne(
+      {
+        _id: id, 'callback.needed': true,
+        'callback.tries': { $not: { $elemMatch: { by, at: { $gt: new Date(at.getTime() - quietMs) } } } },
+      },
+      {
+        $push: { 'callback.tries': { $each: [{ by, byName, at, late }], $slice: -keep } },
+        $set: { 'callback.dueAt': dueAt, 'callback.escalatedAt': null },
+      },
     );
     return res.modifiedCount === 1;
   }

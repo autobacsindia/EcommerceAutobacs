@@ -113,7 +113,7 @@ export default function BlackFridayHeroCard({
           </span>
           <span className="bfh-card-perks" data-testid="bfh-card-perks">
             {free ? (
-              <span className="bfh-card-checks" aria-label="Black Friday: ₹0 shipping, packing, handling and other fees">
+              <span className="bfh-card-checks" aria-label="₹0 shipping, packing, handling and other fees">
                 {FREEBIES.map((f) => (
                   <span key={f} className="bfh-card-check" aria-hidden="true">
                     <Tick />₹0 {f}

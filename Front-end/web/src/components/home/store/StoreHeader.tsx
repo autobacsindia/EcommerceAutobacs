@@ -15,12 +15,16 @@ import VehiclePicker from './VehiclePicker';
 import SiteLiveCount from '@/components/live/SiteLiveCount';
 import StoreSearch from './StoreSearch';
 import { useFestivalChrome } from '@/components/festival/FestivalThemeContext';
-import { PineCorner, SantaHat } from '@/components/festival/ChristmasArt';
+import { GiftIcon, PineCorner, SantaHat } from '@/components/festival/ChristmasArt';
 import { festivalVars } from '@/components/festival/festivalStyle';
 import './store.css';
 
 /** A department link: the home page passes StoreCategory, other pages the nav list. */
 export type HeaderCategory = { name: string; href: string; slug?: string };
+
+function TopIcon({ d }: { d: string }) {
+  return <svg className="nyc-top-ico" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
+}
 
 /**
  * Dark top bar (the white Autobacs logo needs it), Amazon-style: logo · vehicle ·
@@ -57,6 +61,8 @@ export default function StoreHeader({ categories }: { categories: HeaderCategory
   const fxTokens = useFestivalChrome();
   const festival = fxTokens ? { tokens: fxTokens } : null;
   const xmas = fxTokens?.style === 'christmas';
+  // New Year: white top bar, so it takes the dark-ink logo and icon links (owner's design).
+  const newYear = fxTokens?.style === 'newyear';
   const barLinks = [
     { label: "Today's Deals", href: '/offers' },
     ...categories.slice(0, 9).map((c) => ({ label: c.name, href: c.href })),
@@ -79,12 +85,14 @@ export default function StoreHeader({ categories }: { categories: HeaderCategory
         </button>
         <Link href="/" className="sh-logo" aria-label={brand.logoAlt}>
           <Img src={brand.logo} alt={brand.logoAlt} className="sh-logo-img" sizes="(max-width: 768px) 140px, 190px" width={960} height={226} priority />
+          {newYear && <Img src={brand.logoOnLight} alt="" className="sh-logo-img nyc-logo" sizes="(max-width: 768px) 140px, 190px" width={960} height={226} priority />}
           {xmas && <SantaHat className="xmc-logo-hat" />}
         </Link>
         <span className="sh-divider sh-only-desktop" aria-hidden="true" />
         <div className="sh-only-desktop"><VehiclePicker /></div>
         <Link href={accountHref} className="sh-account">
-          <span className="sh-small">{isAuthenticated ? `Hello, ${firstName || 'there'}` : 'Hello, sign in'}</span>
+          {newYear && <TopIcon d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5c.5-4 3.5-6 7.5-6s7 2 7.5 6" />}
+          <span className="sh-small">{newYear ? firstName || 'Account' : isAuthenticated ? `Hello, ${firstName || 'there'}` : 'Hello, sign in'}</span>
           <span className="sh-big">Account &amp; Lists</span>
         </Link>
         <Link href="/orders" className="sh-orders sh-only-desktop">
@@ -92,6 +100,12 @@ export default function StoreHeader({ categories }: { categories: HeaderCategory
           <span className="sh-big">&amp; Orders</span>
         </Link>
         <StoreSearch />
+        {newYear && (
+          <>
+            <Link href="/track" className="nyc-top-link sh-only-desktop"><TopIcon d="M5 5h14v14H5zM9 5v5l3-1.8 3 1.8V5" /><span>Track Order</span></Link>
+            <Link href="/wishlist" className="nyc-top-link sh-only-desktop"><TopIcon d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z" /><span>Wishlist</span></Link>
+          </>
+        )}
         {/* Desktop only. On a 360px phone the top row is logo + account +
             toggle + cart, and the toggle pushed the cart onto a second line —
             a preference control must never cost the cart its place. Phones get
@@ -113,7 +127,7 @@ export default function StoreHeader({ categories }: { categories: HeaderCategory
         <span className="sh-bar-sep" aria-hidden="true" />
         {festival && (
           <Link href="/offers" className="sh-bar-fx" data-fx-style={festival.tokens.style} style={festivalVars(festival.tokens)} data-testid="festive-nav">
-            <span aria-hidden="true">{festival.tokens.icons.lamp}</span> {festival.tokens.home.navLabel}
+            {newYear ? <GiftIcon className="nyc-nav-gift" /> : <span aria-hidden="true">{festival.tokens.icons.lamp}</span>} {festival.tokens.home.navLabel}
           </Link>
         )}
         {barLinks.map((l) => (

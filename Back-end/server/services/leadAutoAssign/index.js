@@ -20,6 +20,8 @@ import { claimLateCallbacks, claimMissedCalls, claimWaitingChats } from './waiti
 import { sendLeadAlerts, sendWaitingAlerts } from './alerts.js';
 import { alertUnassignedLeads, sendLeadReminders } from './leadAlerts.js';
 import { retryCallOwnership } from '../calls/callOwnership.js';
+import { sendCallBackTexts } from '../calls/callBackText.js';
+import { syncExotelAgents } from '../calls/exotelAgents.js';
 import { alertWaitingDms } from '../instagram/dmWaitingAlerts.js';
 
 export { autoAssignOn };
@@ -34,6 +36,8 @@ export async function runLeadAutoAssignSweep(now = new Date(), deps = {}) {
   const out = { assigned: [], moved: [], missed: [], waiting: { chats: [], calls: [] }, skipped: null };
   const result = await handOut(now, deps, out);
   await retryCallOwnership(now, deps); // off unless CALL_OWNERSHIP=on
+  await sendCallBackTexts(now, deps); // off unless CALL_BUSY_TEXT=on
+  await syncExotelAgents(now); // off unless EXOTEL_AVAILABILITY=on
   result.waiting = { ...result.waiting, calls: await alertMissedCalls(now, deps) };
   // A lead the hand-out could not give (off, closed, nobody available) is told to the team now.
   await alertUnassignedLeads(now, { handOutRunning: result.skipped === null }, deps);

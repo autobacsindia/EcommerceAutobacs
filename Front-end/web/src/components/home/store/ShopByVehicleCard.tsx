@@ -8,7 +8,7 @@ import { useVehicleMakes, useVehicleModels } from '@/hooks/queries/useVehicleMak
 const POPULAR = ['Toyota', 'Mahindra', 'Tata', 'Maruti Suzuki', 'Hyundai', 'Kia', 'Land Rover', 'Jeep'];
 
 /** Make → model picker as a card, with one-tap popular makes (only ones we stock). */
-export default function ShopByVehicleCard() {
+export default function ShopByVehicleCard({ title = 'Parts that fit your car', text = 'Pick your car — we\'ll show only what fits.', cta = 'Show parts' }: { title?: string; text?: string; cta?: string }) {
   const router = useRouter();
   const { data: makes = [] } = useVehicleMakes();
   const [make, setMake] = useState('');
@@ -32,8 +32,8 @@ export default function ShopByVehicleCard() {
           </svg>
         </span>
         <div>
-          <h2 className="st-h3">Parts that fit your car</h2>
-          <p className="st-sub">Pick your car — we&apos;ll show only what fits.</p>
+          <h2 className="st-h3">{title}</h2>
+          <p className="st-sub">{text}</p>
         </div>
       </div>
       <div className="sh-vcard-body">
@@ -51,7 +51,7 @@ export default function ShopByVehicleCard() {
           {models.map((m) => <option key={m} value={m}>{m}</option>)}
         </select>
       </label>
-      <button type="button" className="sh-btn sh-btn-primary sh-vcard-go" onClick={go} disabled={!make}>Show parts</button>
+      <button type="button" className="sh-btn sh-btn-primary sh-vcard-go" onClick={go} disabled={!make}>{cta}</button>
       {popular.length > 0 && (
         <div className="sh-vchips">
           {popular.map((n) => (

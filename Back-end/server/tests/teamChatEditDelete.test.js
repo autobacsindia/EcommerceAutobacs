@@ -3,7 +3,8 @@
  * "editing and deleting your own message").
  *
  * The rule: the AUTHOR may edit or delete their own message within 30 minutes
- * of sending it. Nobody may change anyone else's. Both are soft — an admin still
+ * of sending it. Nobody may edit anyone else's; whoever runs the group may delete
+ * it (tests/teamChatGroupAdminDelete.test.js). Both are soft — an admin still
  * sees the original words and every earlier version; everyone else sees
  * "edited" or "This message was deleted".
  *
@@ -113,10 +114,15 @@ describe('Editing and deleting your own chat message', () => {
     /*
       One person changing another's words is the thing this must never allow —
       not a head over their member, not an admin over anyone. Admins SEE
-      everything; they do not rewrite it.
+      everything; they do not rewrite it. (Deleting it is theirs, in a group.)
     */
+    it('an admin cannot edit someone else’s message', async () => {
+      const m = await send(salesMember, company, { text: 'mine' });
+      expect((await admin.patch(`/chat/messages/${m.id}`, { text: 'not yours' })).status).toBe(403);
+      expect(await find(salesMember, company, m.id)).toMatchObject({ text: 'mine', edited: false });
+    });
+
     it.each([
-      ['an admin', () => admin],
       ['the team head', () => salesHead],
       ['someone from another team', () => accounts],
     ])('%s cannot edit or delete someone else’s message', async (_label, who) => {
@@ -231,10 +237,10 @@ describe('Editing and deleting your own chat message', () => {
       expect(await find(accounts, company, m.id)).toMatchObject({ text: 'too late', deleted: false });
     });
 
-    it('applies to an admin’s own message too', async () => {
+    it('applies to editing an admin’s own message too', async () => {
       const m = await send(admin, company, { text: 'announcement' });
       await ageMessage(m.id);
-      expect((await admin.del(`/chat/messages/${m.id}`)).status).toBe(403);
+      expect((await admin.patch(`/chat/messages/${m.id}`, { text: 'changed' })).status).toBe(403);
     });
 
     it('tells the client when the window closes', async () => {

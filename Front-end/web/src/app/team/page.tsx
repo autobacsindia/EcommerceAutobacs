@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Bug, ClipboardCheck, Banknote, HandCoins, Users, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, Landmark, Contact, Megaphone, Coins, Hourglass, Building2, MapPin, ToggleRight } from 'lucide-react';
+import { ChartLine, Bug, ClipboardCheck, Banknote, HandCoins, Users, PlusCircle, ReceiptText, FileText, BadgeCheck, PackageCheck, PackageSearch, PhoneCall, Wallet, Truck, Landmark, Contact, Megaphone, Coins, Hourglass, Building2, MapPin, ToggleRight } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { MARKETING_AREAS } from './marketingAreas';
@@ -83,6 +83,7 @@ function shortcutsFor(team: string | undefined, isHead: boolean, canSell: boolea
     case 'developer':
       return [
         { href: '/team/site-errors', title: 'Website errors', text: 'Problems customers hit on the website — crashed pages, failed payments, failed careers uploads — with what to fix. Mark each resolved once fixed.', icon: Bug },
+        ...(isHead ? [{ href: '/team/customer-behaviour', title: 'Customer behaviour', text: 'What visitors do on the website and where they stop. Totals only.', icon: ChartLine }] : []),
         ...(isHead ? [{ href: '/team/features', title: 'Feature switches', text: 'Turn parts of the website, staff panel and phone apps on or off — no deploy needed.', icon: ToggleRight }] : []),
       ];
     case 'marketing': {

@@ -30,7 +30,7 @@ import ticketRepository from '../repositories/supportTicketRepository.js';
 import { trackOrderUrl } from '../utils/storefrontUrl.js';
 import messageRepository from '../repositories/supportMessageRepository.js';
 import { REPLY_SENTINEL } from './supportSanitizer.js';
-import { isWithinSupportHours, afterHoursKey, SUPPORT_HOURS_TEXT } from '../config/supportHours.js';
+import { isWithinSupportHours, afterHoursKey, nextOpening, supportHoursText } from '../config/supportHours.js';
 
 /** The public support address customers see and reply to. */
 const supportAddress = () =>
@@ -280,7 +280,8 @@ export const ACK_LINES = Object.freeze({
  */
 export const AFTER_HOURS_LINES = Object.freeze({
   heading: 'Thanks for your message',
-  body: `Our support team is offline right now. We work ${SUPPORT_HOURS_TEXT}, and we will reply as soon as we are back.`,
+  /** The hours of the day we are back. */
+  body: (now) => `Our support team is offline right now. We work ${supportHoursText(nextOpening(now))}, and we will reply as soon as we are back.`,
 });
 
 /**
@@ -301,7 +302,7 @@ export const sendAcknowledgement = async (ticket, { now = new Date() } = {}) => 
     `Hi ${name},`,
     '',
     ACK_LINES.body,
-    ...(afterHours ? ['', AFTER_HOURS_LINES.body] : []),
+    ...(afterHours ? ['', AFTER_HOURS_LINES.body(now)] : []),
     ...(trackUrl ? ['', `${ACK_LINES.track} ${trackUrl}`] : []),
     '',
     ACK_LINES.replyHint,
@@ -317,7 +318,7 @@ export const sendAcknowledgement = async (ticket, { now = new Date() } = {}) => 
     bodyHtml: `
       <p style="margin:0 0 12px;">Hi ${escapeHtml(name)},</p>
       <p style="margin:0 0 12px;">${escapeHtml(ACK_LINES.body)}</p>
-      ${afterHours ? `<p style="margin:0 0 12px;">${escapeHtml(AFTER_HOURS_LINES.body)}</p>` : ''}
+      ${afterHours ? `<p style="margin:0 0 12px;">${escapeHtml(AFTER_HOURS_LINES.body(now))}</p>` : ''}
       ${trackUrl ? `<p style="margin:0 0 12px;">${escapeHtml(ACK_LINES.track)}</p>` : ''}
       <p style="margin:0;color:#6b7280;font-size:13px;">${escapeHtml(ACK_LINES.replyHint)}</p>`,
     ctaLabel: 'Track your order',
@@ -337,7 +338,7 @@ export const sendAcknowledgement = async (ticket, { now = new Date() } = {}) => 
 /**
  * After-hours auto-reply on an EXISTING ticket: one polite note per ticket per
  * closed stretch (the once-only key is the day we next open, so every mail from
- * 6 pm to 10 am — or across Sunday — shares one key). Callers decide whether
+ * closing to the next opening — or across Sunday — shares one key). Callers decide whether
  * the inbound mail deserves one (see followUpInbound); this only sends it.
  */
 export const sendAfterHoursReply = async (ticket, { now = new Date() } = {}) => {
@@ -346,7 +347,7 @@ export const sendAfterHoursReply = async (ticket, { now = new Date() } = {}) => 
   const text = [
     `Hi ${name},`,
     '',
-    AFTER_HOURS_LINES.body,
+    AFTER_HOURS_LINES.body(now),
     ...(trackUrl ? ['', `${ACK_LINES.track} ${trackUrl}`] : []),
     '',
     `— ${supportName()}`,
@@ -359,7 +360,7 @@ export const sendAfterHoursReply = async (ticket, { now = new Date() } = {}) => 
     reference: ticket.reference,
     bodyHtml: `
       <p style="margin:0 0 12px;">Hi ${escapeHtml(name)},</p>
-      <p style="margin:0 0 12px;">${escapeHtml(AFTER_HOURS_LINES.body)}</p>
+      <p style="margin:0 0 12px;">${escapeHtml(AFTER_HOURS_LINES.body(now))}</p>
       ${trackUrl ? `<p style="margin:0 0 12px;">${escapeHtml(ACK_LINES.track)}</p>` : ''}`,
     ctaLabel: 'Track your order',
     ctaHref: trackUrl,

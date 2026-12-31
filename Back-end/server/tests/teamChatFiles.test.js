@@ -185,11 +185,10 @@ describe('Team chat — files, mentions, order refs, automatic updates', () => {
       except an admin's — admins see every message, and a file someone sent is
       still a file the company received.
     */
-    it('only the author can delete a shared file, and an admin still sees it', async () => {
+    it('the author can delete a shared file, and an admin still sees it', async () => {
       const sent = await salesHead.upload(`/chat/channels/${company}/messages`, { text: 'invoice' },
         [{ buffer: PNG, name: 'invoice.png', type: 'image/png' }]);
       const id = sent.body.message.id;
-      expect((await admin.del(`/chat/messages/${id}`)).status).toBe(403);   // not theirs
       expect((await salesHead.del(`/chat/messages/${id}`)).status).toBe(200);
 
       expect((await salesHead.get(`/chat/channels/${company}/files`)).body.files).toHaveLength(0);

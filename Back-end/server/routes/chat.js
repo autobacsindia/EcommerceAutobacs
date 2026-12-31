@@ -599,10 +599,13 @@ router.post('/messages/:id/reactions', validateReaction, validateRequest, asyncH
   res.json({ success: true, ...(await reactToMessage(req.user, req.params.id, { emoji: req.body.emoji, on: req.body.on })) });
 }));
 
-// DELETE /chat/messages/:id — delete your own message, within 15 minutes.
+// DELETE /chat/messages/:id — delete your own message, within 30 minutes. Whoever runs
+// the group may delete anyone's, at any time; that goes in the group's change history.
 // Soft: admins still see it (see chatService, "editing and deleting").
 router.delete('/messages/:id', validateMessageIdParam, validateRequest, asyncHandler(async (req, res) => {
-  res.json({ success: true, ...(await deleteMessage(req.user, req.params.id)) });
+  const { removed, ...result } = await deleteMessage(req.user, req.params.id);
+  if (removed) auditGroup(req, 'message_removed', removed.channelId, { userId: removed.userId }, 'DELETE');
+  res.json({ success: true, ...result });
 }));
 
 // ── calls (one-to-one chats only; see services/chatCallService.js) ──────────

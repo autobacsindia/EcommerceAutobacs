@@ -74,7 +74,10 @@ export default function HrLayoutClient({
   // Work-from-home and on-duty requests sit on the same page, so they count too:
   // someone at home cannot clock in until HR sees theirs.
   const away = useQuery({ queryKey: hrKeys.onDutyBadge(), queryFn: () => hrApi.onDutyInbox(), retry: false });
-  const waiting = inbox.data || away.data ? (inbox.data?.items.length ?? 0) + (away.data?.items.length ?? 0) : undefined;
+  // Leave early requests are usually for today, so they count as well.
+  const early = useQuery({ queryKey: hrKeys.earlyLeaveBadge(), queryFn: () => hrApi.earlyLeaveInbox(), retry: false });
+  const lists = [inbox.data, away.data, early.data].filter((d) => !!d);
+  const waiting = lists.length ? lists.reduce((n, d) => n + d.items.length, 0) : undefined;
 
   const sections = HR_NAV_GROUPS.map(({ title, items }) => ({
     title,

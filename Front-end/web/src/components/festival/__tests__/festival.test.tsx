@@ -8,6 +8,7 @@ import OrderCelebration, { isConfirmedOrder } from '../OrderCelebration';
 import FestivalEffects from '../FestivalEffects';
 import { resetEngineForTests } from '../loadEngine';
 import { emitCartAddIntent } from '@/lib/festival/events';
+import type { CountdownOffer } from '@/lib/festival/offerCountdown';
 import { isStaffPanelRoute, type PublicFestivalTheme } from '@/lib/festival/festivalTheme';
 
 let mockPath = '/';
@@ -34,8 +35,8 @@ const liveTheme = (p: Partial<PublicFestivalTheme> = {}): PublicFestivalTheme =>
   themeKey: 'diwali', startsAt: new Date(Date.now() - HOUR).toISOString(), endsAt: new Date(Date.now() + HOUR).toISOString(), live: true, ...p,
 });
 
-const withTheme = (ui: React.ReactNode, theme: PublicFestivalTheme | null = liveTheme(), initialLive = true) =>
-  render(<FestivalThemeProvider theme={theme} initialLive={initialLive}>{ui}</FestivalThemeProvider>);
+const withTheme = (ui: React.ReactNode, theme: PublicFestivalTheme | null = liveTheme(), initialLive = true, offer: CountdownOffer | null = { endsAt: new Date(Date.now() + HOUR).toISOString(), needsSaleTheme: false }) =>
+  render(<FestivalThemeProvider theme={theme} initialLive={initialLive} countdownOffer={offer}>{ui}</FestivalThemeProvider>);
 
 const flush = () => act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
@@ -84,8 +85,9 @@ describe('theme hidden when off or expired', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('has no countdown when there is no end date', () => {
-    withTheme(<FestivalCountdown />, liveTheme({ endsAt: null }));
+  it('has no countdown when the offer has no end date, or no offer is running', () => {
+    withTheme(<FestivalCountdown />, liveTheme(), true, { endsAt: null, needsSaleTheme: false });
+    withTheme(<FestivalCountdown />, liveTheme(), true, null);
     expect(screen.queryByTestId('festival-countdown')).toBeNull();
   });
 

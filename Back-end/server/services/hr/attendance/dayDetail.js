@@ -87,6 +87,7 @@ export async function dayDetail(actor, employee, date, now = new Date()) {
       leave: facts.leaveByDate.get(date) || null,
       holiday: facts.holidays.has(date),
       onDuty: facts.onDutyByDate.get(date) || null,
+      earlyOut: facts.earlyOutByDate?.get(date) || null,
       today,
     }),
     date,
@@ -132,6 +133,9 @@ export async function dayDetail(actor, employee, date, now = new Date()) {
     })),
     away: requests.away.map((r) => ({
       id: r.id, number: r.number, kind: r.kind, sessionLabel: r.sessionLabel, from: r.from, to: r.to, status: r.status, place: r.place, reason: r.reason, decisions: decisionsOf(r),
+    })),
+    leaveEarly: requests.early.map((r) => ({
+      id: r.id, number: r.number, leaveAt: r.leaveAt, status: r.status, reason: r.reason, decisions: decisionsOf(r),
     })),
     alarms: reasons.map((r) => ({
       id: String(r._id), kind: r.kind, choice: r.choice ?? null, reason: r.reason || '', eventAt: r.eventAt, answeredAt: r.answeredAt || null,

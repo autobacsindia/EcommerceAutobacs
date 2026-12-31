@@ -94,6 +94,7 @@ export function applyEvent(qc: QueryClient, ev: ChatEvent, meId: string): void {
       // A chat was created, renamed, archived or had members change.
       void qc.invalidateQueries({ queryKey: keys.channels });
       void qc.invalidateQueries({ queryKey: keys.members(ev.channelId) });
+      void qc.invalidateQueries({ queryKey: keys.groupSettings(ev.channelId) });
       return;
     case 'status':
       void qc.invalidateQueries({ queryKey: keys.people });

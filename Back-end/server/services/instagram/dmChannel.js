@@ -153,10 +153,10 @@ export function dmDeliveryPlan(config, chatId, conv) {
 }
 
 /** The persona, with the real Track Order page in the approved order reply. */
-function persona() {
+function persona(now) {
   const link = trackOrderUrl();
   const line = 'If you have the courier tracking number, you can also track it on our website: [track order link]';
-  return link ? instagramPersona().replace('[track order link]', link) : instagramPersona().replace(` ${line}`, '');
+  return link ? instagramPersona(now).replace('[track order link]', link) : instagramPersona(now).replace(` ${line}`, '');
 }
 
 const FIRST_CONTACT_NOTE = 'This is the customer\'s first message. Our automatic Instagram greeting has already greeted them, so do not greet, welcome or introduce yourself. Start straight with the answer.';
@@ -186,7 +186,7 @@ export const instagramChannel = Object.freeze({
   enqueue: enqueueDmReply,
   isOptedOut: async () => false, // STOP pauses the chat instead (dmService.acceptMessage)
   isFirstContact: (conv, ids) => isFirstContact({ messages: (conv.messages || []).filter((m) => !isAutomaticNote(m)) }, ids),
-  systemBlocks: (config, about) => systemBlocks(config, about, { persona: persona(), firstContactNote: FIRST_CONTACT_NOTE }),
+  systemBlocks: (config, about) => systemBlocks(config, about, { persona: persona(about.now), firstContactNote: FIRST_CONTACT_NOTE }),
   tools: INSTAGRAM_TOOL_DEFS,
   runTool: (name, input, ctx) => runRexaTool(name, input, ctx, INSTAGRAM_TOOL_DEFS),
   toolLinks: () => [trackOrderUrl()].filter(Boolean),

@@ -133,7 +133,8 @@ function Bell() {
 function useWaitingBadge(enabled: boolean): string | undefined {
   const q = useQuery({
     queryKey: ['approvals', 'leave', 'badge'],
-    queryFn: () => Promise.all([api.leaveInbox(), api.onDutyInbox()]),
+    // The leave-early list must never hide the other two counts (an older server has none).
+    queryFn: () => Promise.all([api.leaveInbox(), api.onDutyInbox(), api.earlyLeaveInbox().catch(() => ({ items: [], nextCursor: null }))]),
     enabled,
     refetchInterval: 60_000,
     retry: false,

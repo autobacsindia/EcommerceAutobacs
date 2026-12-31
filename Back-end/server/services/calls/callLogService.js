@@ -27,6 +27,9 @@ import { orderRefOf } from '../customerMessageLog.js';
 import { canSeeChats } from '../rexa/chatPanelService.js';
 import { addOfficeMinutes } from '../../utils/officeHours.js';
 import { callOwnershipOn, settleCallOwnership } from './callOwnership.js';
+import { callRoutingOn, customerOwner } from './callRouting.js';
+import { callBackTextOn } from './callBackText.js';
+import { alertRinging } from './ringAlert.js';
 import { companyInfo, SUPPORT_PHONE_DISPLAY } from '../../config/company.js';
 
 const PAGE = 30;
@@ -34,6 +37,10 @@ const MAX_PAGE = 50;
 const STAFF_CACHE_MS = 60 * 1000;
 /** Office minutes to call a missed customer back before the GTM head hears of it. */
 export const CALLBACK_DUE_MIN = 15;
+/** "No answer": try again after this many office minutes. */
+export const RETRY_DUE_MIN = 60;
+const SAME_TRY_MS = 60_000;
+const MAX_TRIES = 20;
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const nameOf = (u) => String(u?.name || '').slice(0, 100);
@@ -121,7 +128,11 @@ export async function recordCallEvent(event, { now = new Date() } = {}) {
     : await Promise.all([phoneCalls.lastAnsweredBefore(callerPhone, startedAt), callerIdentity(callerPhone)]);
 
   // Who should call back if this is missed, before anyone is known to have been rung.
-  const theirs = (callOwnershipOn() && who.leadOwner) || (usual?.agent ? { _id: usual.agent, name: usual.agentName } : null);
+  // With our routing on, the call back goes to exactly whose phone it was for; an empty
+  // position's customer is anyone's to call back.
+  const routed = !internal && callRoutingOn() ? await customerOwner(callerPhone, { now: startedAt }) : null;
+  const holder = routed?.person ? { _id: routed.person.user._id, name: nameOf(routed.person.user) } : null;
+  const theirs = routed ? holder : (callOwnershipOn() && who.leadOwner) || (usual?.agent ? { _id: usual.agent, name: usual.agentName } : null);
   const insert = {
     provider: event.provider,
     callId: event.callId,
@@ -147,6 +158,7 @@ export async function recordCallEvent(event, { now = new Date() } = {}) {
 
   if (event.stage !== 'end') {
     await phoneCalls.upsert(id, { insert });
+    await alertRinging(id, { now });
     return id;
   }
 
@@ -183,11 +195,12 @@ export async function recordCallEvent(event, { now = new Date() } = {}) {
   if (missed && !internal) {
     // Whoever has the customer calls back; else the one salesperson rung; else the
     // caller's usual one; else anyone.
-    const owner = (callOwnershipOn() && who.leadOwner) || agent || theirs;
+    const owner = routed ? holder : (callOwnershipOn() && who.leadOwner) || agent || theirs;
     await phoneCalls.openCallback(id, {
       owner: owner?._id || null, ownerName: owner?.name || '', dueAt: addOfficeMinutes(startedAt, CALLBACK_DUE_MIN),
     });
     await phoneCalls.mergeCallbacks(callerPhone, now);
+    if (holder && callBackTextOn()) await phoneCalls.queueText(id);
   }
   return id;
 }
@@ -231,6 +244,9 @@ export function rowOf(row, user, now = new Date()) {
       dueAt: cb.needed ? cb.dueAt || null : null,
       late: !!cb.needed && !!cb.dueAt && new Date(cb.dueAt).getTime() < now.getTime(),
       attempts: cb.attempts || 1,
+      noAnswer: cb.tries?.length
+        ? { count: cb.tries.length, at: cb.tries[cb.tries.length - 1].at, byName: cb.tries[cb.tries.length - 1].byName || '' }
+        : null,
       doneAt: cb.doneAt || null,
       doneByName: cb.doneByName || '',
       how: cb.how || null,
@@ -310,15 +326,27 @@ export async function callsSummary(user, { now = new Date() } = {}) {
   return { toCallBack, missedToday, answeredToday, seesAll: all };
 }
 
-/** "Called back": closes a missed call. Clicking twice (or two people) is harmless. */
-export async function markCalledBack(user, id, { now = new Date() } = {}) {
+/**
+ * What came of calling a missed customer back from one's own phone.
+ *   'answered' (default)  they spoke: closes it
+ *   'no_answer'           stays open, due again in RETRY_DUE_MIN office minutes
+ * Clicking twice (or two people) is harmless.
+ */
+export async function markCalledBack(user, id, { result = 'answered', now = new Date() } = {}) {
   assertView(user);
   const row = await phoneCalls.findById(id);
   if (!row) throw fail('Call not found', 404);
   if (row.callback?.needed && !mayCallBack(user, row)) {
     throw fail('This call is for someone else to call back. Ask the GTM head to move it.', 403);
   }
-  await phoneCalls.markCalledBack(row._id, { by: user._id, byName: nameOf(user), at: now });
+  if (!['answered', 'no_answer'].includes(result)) throw fail('Choose answered or no answer', 400);
+  const who = { by: user._id, byName: nameOf(user), at: now };
+  if (result === 'answered') await phoneCalls.markCalledBack(row._id, who);
+  else {
+    await phoneCalls.noteNoAnswer(row._id, {
+      ...who, late: !!row.callback?.dueAt && now > new Date(row.callback.dueAt), dueAt: addOfficeMinutes(now, RETRY_DUE_MIN), quietMs: SAME_TRY_MS, keep: MAX_TRIES,
+    });
+  }
   return rowOf(await phoneCalls.findById(row._id), user, now);
 }
 

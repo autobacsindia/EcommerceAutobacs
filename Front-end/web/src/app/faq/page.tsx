@@ -4,6 +4,7 @@ import FaqItem from '@/components/faq/FaqItem';
 import { FAQ_CATEGORIES, type FaqCategory } from '@/lib/help/faq';
 import { PREORDER_FAQ_GROUP } from '@/lib/help/preOrderFaqs';
 import { isPreOrderOn } from '@/lib/preorder/preOrderSwitch';
+import { supportHoursText } from '@/lib/supportHours';
 import { whatsappLink } from '@/lib/contactInfo';
 import { serializeJsonLd } from '@/lib/jsonLd';
 import StorePageHeader from '@/components/store/StorePageHeader';
@@ -28,6 +29,9 @@ const faqSchema = (categories: FaqCategory[]) => ({
     acceptedAnswer: { '@type': 'Answer', text: f.answer },
   })),
 });
+
+/** The page names our hours, which change by date. */
+export const revalidate = 300;
 
 export default async function FAQPage() {
   // The pre-order group joins the page and the search data only while pre-orders are on.
@@ -72,7 +76,7 @@ export default async function FAQPage() {
           <div className="mt-12 rounded-lg border border-gold/30 bg-gold/10 p-8 text-center">
             <h2 className="mb-3 font-display text-xl font-bold tracking-[-0.01em] text-ink">Still need help?</h2>
             <p className="mx-auto mb-6 max-w-xl font-display text-ink/70">
-              Can&apos;t find the answer you&apos;re looking for? Our team is here Monday to Saturday, 10 AM to 6 PM.
+              Can&apos;t find the answer you&apos;re looking for? Our team is here {supportHoursText()}.
             </p>
             <div className="flex flex-col justify-center gap-4 sm:flex-row">
               <Link href="/contact" className="inline-flex items-center justify-center gap-2 rounded-full bg-gold px-6 py-3 font-display font-bold text-white transition-colors hover:opacity-90">

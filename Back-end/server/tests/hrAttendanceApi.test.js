@@ -554,10 +554,13 @@ describe('punch', () => {
     // +2 once the leave module landed: the day reads approved leave and holidays (in parallel),
     // so someone on leave or on a holiday is never marked absent.
     // +1 for on-duty (approved work away from the office counts as present): read in
-    // parallel with leave and holidays, on hr_od_employee_to_from. 15 is the bound now.
-    expect(hr.length).toBeLessThanOrEqual(15);
+    // parallel with leave and holidays, on hr_od_employee_to_from.
+    // +1 for "leave early" (an approved one means no early mark): one small read in the same
+    // parallel batch, so it adds no waiting step. 16 is the bound now.
+    expect(hr.length).toBeLessThanOrEqual(16);
     expect(hr.filter((o) => o === 'leaverequests.find')).toHaveLength(1);
     expect(hr.filter((o) => o === 'ondutyrequests.find')).toHaveLength(1);
+    expect(hr.filter((o) => o === 'earlyleaverequests.find')).toHaveLength(1);
     expect(hr.filter((o) => o === 'hrholidays.find')).toHaveLength(1);
     expect(hr.filter((o) => o === 'attendancepunches.find')).toHaveLength(2); // pre-check + in-transaction re-check
   });

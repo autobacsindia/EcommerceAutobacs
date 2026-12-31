@@ -30,6 +30,7 @@ jest.mock('@/hooks/queries/useNotifications', () => ({ useWaitingWork: () => ({ 
 jest.mock('@/components/tasks/ProjectReminderPopup', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/notifications/NewWorkPopup', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/notifications/LiveWorkSync', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/components/staff/calls/IncomingCallCard', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/tasks/lateDates', () => ({ LateTasksPrompt: () => null }));
 jest.mock('@/components/calls/CallProvider', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => children }));
 // The live parts have their own test (components/staff/playbook/LivePlaybook.test.tsx).

@@ -118,13 +118,15 @@ export function monthExamples(f: MonthForm): Record<MonthKey, string> {
 
 // ── the other settings ───────────────────────────────────────────────────────
 
-type NumberKey = 'maxFaceAttempts' | 'offlineMaxHours' | 'gpsMaxAccuracyM' | 'payday' | 'compOffExpiryDays' | 'alarmRepeatMinutes' | 'alarmRepeatTimes' | 'breaksPerDay' | 'breakMinutes';
+type NumberKey = 'maxFaceAttempts' | 'offlineMaxHours' | 'gpsMaxAccuracyM' | 'payday' | 'compOffExpiryDays' | 'alarmRepeatMinutes' | 'alarmRepeatTimes' | 'breaksPerDay' | 'breakMinutes' | 'earlyLeaveMaxMinutes' | 'earlyLeavePerMonth';
 export const GENERAL_NUMBERS: readonly Rule<NumberKey>[] = [
   { key: 'maxFaceAttempts', label: 'Face tries before HR review', min: 1, max: 10 },
   { key: 'offlineMaxHours', label: 'Offline clock-in allowed for (hours)', min: 1, max: 168 },
   { key: 'gpsMaxAccuracyM', label: 'Reject GPS weaker than (metres)', min: 10, max: 1000 },
   { key: 'payday', label: 'Payday (day of month)', min: 1, max: 28 },
   { key: 'compOffExpiryDays', label: 'Comp-off can be used within (days of the day worked)', min: 1, max: 365 },
+  { key: 'earlyLeaveMaxMinutes', label: 'Leave early: at most (minutes before closing)', min: 15, max: 240 },
+  { key: 'earlyLeavePerMonth', label: 'Leave early: times a month (0 = off)', min: 0, max: 31 },
 ];
 export const ALARM_NUMBERS: readonly Rule<NumberKey>[] = [
   { key: 'alarmRepeatMinutes', label: 'Unanswered alarm rings again every (minutes)', min: 1, max: 30 },
@@ -152,6 +154,7 @@ type SettingsNow = Record<NumberKey, number> & Record<SwitchKey, boolean>;
 const settingsNow = (s: HrSettings): SettingsNow => ({
   maxFaceAttempts: s.maxFaceAttempts, offlineMaxHours: s.offlineMaxHours, gpsMaxAccuracyM: s.gpsMaxAccuracyM, payday: s.payday, compOffExpiryDays: s.compOffExpiryDays ?? 60,
   alarmRepeatMinutes: s.alarmRepeatMinutes ?? 5, alarmRepeatTimes: s.alarmRepeatTimes ?? 3, breaksPerDay: s.breaksPerDay ?? 2, breakMinutes: s.breakMinutes ?? 30,
+  earlyLeaveMaxMinutes: s.earlyLeaveMaxMinutes ?? 120, earlyLeavePerMonth: s.earlyLeavePerMonth ?? 2,
   punchMovementCheck: s.punchMovementCheck === true, leaveHeadStep: s.leaveHeadStep, includeIncentives: s.includeIncentives,
   clockInReminder: s.clockInReminder !== false, clockOutReminder: s.clockOutReminder !== false,
   alarmClockIn: s.alarmClockIn !== false, alarmClockOut: s.alarmClockOut !== false, alarmLeftArea: s.alarmLeftArea !== false, alarmBreakOver: s.alarmBreakOver !== false,

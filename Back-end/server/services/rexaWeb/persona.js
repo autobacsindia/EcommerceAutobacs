@@ -1,4 +1,4 @@
-import { STORE_FACTS } from '../../config/rexaPersona.js';
+import { storeFacts } from '../../config/rexaPersona.js';
 
 /**
  * The website chat's characters. ONE chat engine (rexaWebService.js), several
@@ -167,13 +167,13 @@ export const isPersonaId = (v) => typeof v === 'string' && PERSONA_IDS.includes(
 export const resolvePersona = (v) => PERSONAS[isPersonaId(v) ? v : DEFAULT_PERSONA];
 
 /** Stable, cached: the character's voice + shared rules + store facts. Then a tiny uncached block for this shopper (and the season). */
-export function webSystemBlocks({ persona = DEFAULT_PERSONA, signedIn, firstName, christmas = false }) {
+export function webSystemBlocks({ persona = DEFAULT_PERSONA, signedIn, firstName, christmas = false, now = new Date() }) {
   const p = resolvePersona(persona);
   const who = signedIn
     ? `The shopper is signed in${firstName ? ` (first name ${firstName})` : ''}. my_orders shows their own orders.`
     : 'The shopper is a guest (not signed in). my_orders will ask them to sign in.';
   return [
-    { type: 'text', text: `${p.prompt}\n\n${STORE_FACTS}`, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: `${p.prompt}\n\n${storeFacts(now)}`, cache_control: { type: 'ephemeral' } },
     { type: 'text', text: christmas ? `${who}\n\n${p.christmasNote}` : who },
   ];
 }

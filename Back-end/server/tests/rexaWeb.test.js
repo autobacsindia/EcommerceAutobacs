@@ -537,14 +537,14 @@ describe('website chat personas (Rexa and Brian)', () => {
 
   it('gives each character its own system prompt over the SAME rules and store facts', async () => {
     const { webSystemBlocks, SHARED_RULES, BRIAN_CHRISTMAS_NOTE, CHRISTMAS_NOTE } = await import('../services/rexaWeb/persona.js');
-    const { STORE_FACTS } = await import('../config/rexaPersona.js');
+    const { storeFacts } = await import('../config/rexaPersona.js');
     const rexa = webSystemBlocks({ signedIn: false });
     const brian = webSystemBlocks({ persona: 'brian', signedIn: false });
     expect(rexa[0].text).not.toEqual(brian[0].text);
     expect(webSystemBlocks({ persona: 'rexa', signedIn: false })).toEqual(rexa);
     for (const b of [rexa, brian]) {
       expect(b[0].text).toContain(SHARED_RULES);
-      expect(b[0].text).toContain(STORE_FACTS);
+      expect(b[0].text).toContain(storeFacts());
       expect(b[0].cache_control).toEqual({ type: 'ephemeral' });
     }
     // Christmas: each keeps its own voice; neither names an offer.

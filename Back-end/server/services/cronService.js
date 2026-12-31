@@ -43,6 +43,8 @@ import { loadCustomerProgressConfig } from '../config/customerProgress.js';
 import { loadFollowUpConfig, DEFAULT_OFFICE } from '../config/followUp.js';
 import { isOfficeTime } from './followUp/officeClock.js';
 import { isStepAfterOpening } from '../config/officeHours.js';
+import { closeVisits } from './journey/closeVisits.js';
+import { saveDays } from './journey/reportService.js';
 import { runTaskAlertSweep } from './taskAlertService.js';
 import { loadTaskAlertConfig } from '../config/taskAlerts.js';
 
@@ -125,6 +127,7 @@ class CronService {
     this.schedulePushCleanup();
     this.scheduleIncentives();
     this.scheduleCallSweep();
+    this.scheduleJourney();
     this.scheduleFollowUpSweep();
     this.scheduleHotSoup();
     this.scheduleTaskAlerts();
@@ -510,6 +513,28 @@ class CronService {
       { scheduled: true, timezone: 'Asia/Kolkata' }
     );
     this.scheduledTasks.push({ name: 'chatCallSweep', task, schedule: '* * * * *', description: 'Team chat: end unanswered and abandoned calls' });
+  }
+
+  /**
+   * Customer behaviour: visits quiet for 30 minutes become one record each
+   * (services/journey/closeVisits.js). Runs with the switch off too, so visits already
+   * under way are finished; with none waiting it is one small Redis read.
+   */
+  scheduleJourney() {
+    const task = cron.schedule('* * * * *', () =>
+      this.withDistributedLock('cron:lock:journeyClose', 55, () =>
+        closeVisits().catch(err => console.error('[CronService] Closing visits failed:', err.message))
+      ),
+      { scheduled: true, timezone: 'Asia/Kolkata' }
+    );
+    const daily = cron.schedule('40 3 * * *', () =>
+      this.withDistributedLock('cron:lock:journeyDays', 1800, () =>
+        saveDays().catch(err => console.error('[CronService] Saving daily behaviour totals failed:', err.message))
+      ),
+      { scheduled: true, timezone: 'Asia/Kolkata' }
+    );
+    this.scheduledTasks.push({ name: 'journeyDays', task: daily, schedule: '40 3 * * *', description: 'Customer behaviour: save the totals of the last three days' });
+    this.scheduledTasks.push({ name: 'journeyClose', task, schedule: '* * * * *', description: 'Customer behaviour: save finished website visits' });
   }
 
   /**

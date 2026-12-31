@@ -9,7 +9,8 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { fetchMyTickets } from '../../src/api/support';
-import { SUPPORT_HOURS_LABEL, ticketStatus } from '../../src/account/supportRules';
+import { supportHoursLabel } from '../../src/account/supportHours';
+import { ticketStatus } from '../../src/account/supportRules';
 import { shortDate } from '../../src/account/format';
 import { GroupTitle, LinkRow, Panel, Pill } from '../../src/account/AccountParts';
 import { SUPPORT_EMAIL, SUPPORT_PHONE, WHATSAPP_URL } from '../../src/support';
@@ -41,7 +42,7 @@ export default function SupportScreen() {
       contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.xxl }}
       refreshControl={customer ? <RefreshControl refreshing={tickets.isRefetching} onRefresh={() => { void tickets.refetch(); }} tintColor={colors.green} /> : undefined}
     >
-      <Text style={s.lead}>Our team is here {SUPPORT_HOURS_LABEL}.</Text>
+      <Text style={s.lead}>Our team is here {supportHoursLabel()}.</Text>
       <PremiumButton label="Send us a message" variant="green" icon="chatbox-ellipses-outline" onPress={() => router.push('/support/new')} full />
 
       <GroupTitle>TALK TO US</GroupTitle>

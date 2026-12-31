@@ -1,3 +1,4 @@
+import VisitChoiceSettings from '@/components/journey/VisitChoiceSettings';
 import type { Metadata } from 'next';
 import React from 'react';
 import Link from 'next/link';
@@ -68,13 +69,14 @@ export default function PrivacyPage() {
                 </p>
               </div>
 
-              <div className="border-t border-hairline pt-8">
+              <div id="cookies" className="scroll-mt-28 border-t border-hairline pt-8">
                 <h2 className="font-display font-bold text-ink tracking-[-0.01em] text-xl mb-3">Cookies</h2>
                 <p className="text-ink/70 font-display leading-relaxed">
                   We use cookies and similar tracking technologies to track activity on our website and hold
                   certain information. You can instruct your browser to refuse all cookies or to indicate when
                   a cookie is being sent.
                 </p>
+                <VisitChoiceSettings />
               </div>
 
               <div className="border-t border-hairline pt-8">

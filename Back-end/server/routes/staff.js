@@ -773,6 +773,11 @@ router.post('/orders/:id/pay-later', validatePayLaterApprove, validateRequest, a
   res.json({ success: true, ...(await payLater.approvePayLater(req.user, req.params.id, { reason: req.body.reason }, req)) });
 }));
 
+// @route  POST /staff/orders/:id/pay-later/link — make a Razorpay link by hand (nothing is sent to the customer)
+router.post('/orders/:id/pay-later/link', validateOrderIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await payLater.createPayLaterLink(req.user, req.params.id, req)) });
+}));
+
 // @route  GET /staff/pay-later?view=due|paid&cursor= — accounts, admin, GTM head
 router.get('/pay-later', validatePayLaterList, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await payLater.listPayLater(req.user, req.query)) });

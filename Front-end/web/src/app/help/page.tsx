@@ -4,6 +4,7 @@ import { buildPageMetadata } from '@/lib/pageSeo';
 import Link from 'next/link';
 import StorePageHeader from '@/components/store/StorePageHeader';
 import FaqSection from '@/components/faq/FaqSection';
+import { supportHoursText } from '@/lib/supportHours';
 import { SUPPORT_PHONE_DISPLAY } from '@/lib/contactInfo';
 
 // Admin-managed via /admin/seo (override -> this fallback -> site default).
@@ -12,6 +13,9 @@ export const generateMetadata = (): Promise<Metadata> =>
     title: 'Help Centre',
     description: 'Help and support resources for shopping with Autobacs India.',
   });
+
+/** The page names our hours, which change by date. */
+export const revalidate = 300;
 
 export default function HelpPage() {
   return (
@@ -26,7 +30,7 @@ export default function HelpPage() {
           {/* Contact box */}
           <div className="bg-gold/10 border border-gold/30 rounded-lg p-6">
             <h2 className="font-display font-bold text-ink tracking-[-0.01em] text-xl mb-3">Contact Support</h2>
-            <p className="text-ink/70 font-display mb-4">Our support team is available Monday – Saturday, 10 AM – 6 PM IST.</p>
+            <p className="text-ink/70 font-display mb-4">Our support team is available {supportHoursText()} (India time).</p>
             <ul className="space-y-2">
               <li className="text-ink/70 font-display">
                 Email:{' '}

@@ -20,7 +20,7 @@ const EDITABLE = [
   'marksPerHalfDayLop', 'punctualityBonusPaise', 'punctualityFullMaxMarks', 'punctualityHalfMaxMarks',
   'clockInReminder', 'clockOutReminder',
   'alarmClockIn', 'alarmClockOut', 'alarmLeftArea', 'alarmBreakOver', 'alarmRepeatMinutes', 'alarmRepeatTimes',
-  'breaksPerDay', 'breakMinutes', 'officeHours',
+  'breaksPerDay', 'breakMinutes', 'officeHours', 'earlyLeaveMaxMinutes', 'earlyLeavePerMonth',
 ];
 
 const plain = (doc) => {

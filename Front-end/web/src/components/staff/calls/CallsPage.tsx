@@ -10,6 +10,7 @@ import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import { noteCallTap } from '@/components/staff/salesActivity/salesActivity';
+import AvailabilityPanel from './AvailabilityPanel';
 import {
   STATUS_TEXT, STATUS_TONE, callbackDoneLine, recordingHref, talkTime, urgencyLine, whoLine,
   type CallPage, type CallRow, type CallSummary,
@@ -41,7 +42,7 @@ export function CallItem({ c, inAdmin, showUsual }: { c: CallRow; inAdmin: boole
   const queryClient = useQueryClient();
   const [error, setError] = useState('');
   const done = useMutation({
-    mutationFn: () => apiClient.post<{ call: CallRow }>(`/staff/calls/${encodeURIComponent(c.id)}/called-back`, {}),
+    mutationFn: (result: 'answered' | 'no_answer') => apiClient.post<{ call: CallRow }>(`/staff/calls/${encodeURIComponent(c.id)}/called-back`, { result }),
     onSuccess: () => {
       setError('');
       queryClient.invalidateQueries({ queryKey: staffKeys.calls() });
@@ -95,10 +96,15 @@ export function CallItem({ c, inAdmin, showUsual }: { c: CallRow; inAdmin: boole
           <button
             type="button"
             disabled={done.isPending}
-            onClick={() => done.mutate()}
+            onClick={() => done.mutate('answered')}
             className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-60"
           >
-            {done.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Called back
+            {done.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />} Called back, we spoke
+          </button>
+        )}
+        {c.canMarkCalledBack && (
+          <button type="button" disabled={done.isPending} onClick={() => done.mutate('no_answer')} className="rounded-lg border border-gray-300 px-2.5 py-1 text-xs font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-60">
+            Called, no answer
           </button>
         )}
         {c.canPlay && <Recording id={c.id} />}
@@ -158,6 +164,8 @@ export default function CallsPage() {
           Customers&apos; calls to the business number, from Exotel. {seesAll ? 'You see everyone’s calls.' : 'You see your own calls and missed calls waiting on you.'}
         </p>
       </div>
+
+      <AvailabilityPanel />
 
       {s && (
         <div className="grid grid-cols-3 gap-2">

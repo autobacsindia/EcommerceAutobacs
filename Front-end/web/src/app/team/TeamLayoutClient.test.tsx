@@ -24,6 +24,7 @@ jest.mock('@/hooks/queries/useNotifications', () => ({ useWaitingWork: () => ({ 
 jest.mock('@/components/tasks/ProjectReminderPopup', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/notifications/NewWorkPopup', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/notifications/LiveWorkSync', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/components/staff/calls/IncomingCallCard', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/components/tasks/lateDates', () => ({ LateTasksPrompt: () => null }));
 jest.mock('@/components/calls/CallProvider', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('@/components/incentives/ChampionBanner', () => ({ __esModule: true, default: () => null }));
@@ -202,36 +203,37 @@ it('accounts gets one "Refunds" item plus "Returns", and no "Return refunds" or 
 
 const TOP = ['Hot soup', 'Tasks', 'My delays', 'Weekly scorecard', 'Team chat', 'Sprocket', 'Workflows'];
 const MORE = ['Lessons', 'Training', 'Handover', 'Past members', 'My team', 'Help'];
-const MARKETING = ['Sales calendar', 'Orders', 'Messages sent to customers', 'Website errors', 'Leads', 'Consultations', 'Instagram auto-DM', 'Products', 'Brands', 'Categories', 'Vehicles', 'Coupons', 'QR coupons', 'Campaigns', 'Promo banners', 'Festival theme', 'Spin to win', 'Blog & media', 'Page SEO', 'Extra payments received'];
+const MARKETING = ['Sales calendar', 'Orders', 'Messages sent to customers', 'Customer behaviour', 'Website errors', 'Leads', 'Consultations', 'Instagram auto-DM', 'Products', 'Brands', 'Categories', 'Vehicles', 'Coupons', 'QR coupons', 'Campaigns', 'Promo banners', 'Festival theme', 'Spin to win', 'Blog & media', 'Page SEO', 'Extra payments received'];
 // The flat menu before this change (Dashboard aside): nobody may gain or lose a page.
 // + 'Weekly scorecard' (item 11, 2026-12-20): a new page for every team, added on purpose.
 // + 'Approvals' for every head (2026-12-27): they could use the page but had no link to it.
 // + 'Workflows' (2026-12-27): step-by-step guides for every team, added on purpose.
+// + 'Points calculator' (2026-12-31): a new page for GTM, asked for by the owner.
 // + 'Pre-orders' (2026-12-30): a new page for GTM sellers, Accounts and Operations, added on purpose.
 // + 'Sales calendar' (2026-12-21): a new page for GTM and Marketing, added on purpose.
 const OLD_TOP = ['Team chat', 'Sprocket', 'Tasks', 'My delays', 'Hot soup', 'Problems', 'Weekly scorecard', 'Workflows'];
-const OLD_MARKETING = ['Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'QR coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Messages sent to customers', 'Website errors', 'Instagram auto-DM'];
+const OLD_MARKETING = ['Products', 'Brands', 'Categories', 'Vehicles', 'Orders', 'Extra payments received', 'Blog & media', 'Page SEO', 'Coupons', 'QR coupons', 'Campaigns', 'Spin to win', 'Promo banners', 'Festival theme', 'Leads', 'Consultations', 'Messages sent to customers', 'Customer behaviour', 'Website errors', 'Instagram auto-DM'];
 
 type Role = { name: string; args: [team: string, isHead?: boolean, canSell?: boolean]; visible: string[]; more: string[]; before: string[] };
 const ROLES: Role[] = [
   {
     name: 'GTM lead / executive', args: ['sales', false, true],
-    visible: [...TOP, 'Sales calendar', 'Sales inbox', 'Follow-ups', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Product questions', 'Calls', 'QR coupons', 'Sales playbook', 'New quotation', 'Quotations', 'Coupons', 'Payment first', 'My orders', 'Customer decisions', 'Bank transfers', 'Extra charges', 'Pre-orders', 'Returns', 'My Roav Points', 'Claim a website order', 'Google reviews', 'Problems', 'Payments'],
+    visible: [...TOP, 'Sales calendar', 'Sales inbox', 'Follow-ups', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Product questions', 'Calls', 'QR coupons', 'Sales playbook', 'New quotation', 'Quotations', 'Coupons', 'Payment first', 'My orders', 'Customer decisions', 'Bank transfers', 'Extra charges', 'Pre-orders', 'Returns', 'My Roav Points', 'Points calculator', 'Claim a website order', 'Google reviews', 'Problems', 'Payments'],
     more: ['Past sales', ...MORE],
-    before: [...OLD_TOP, 'Pre-orders', 'Sales calendar', 'Sales inbox', 'Follow-ups', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Product questions', 'Calls', 'QR coupons', 'Sales playbook', 'New quotation', 'Payment first', 'Quotations', 'Coupons', 'My orders', 'Customer decisions', 'Returns', 'Bank transfers', 'Extra charges', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews', 'Claim a website order', ...MORE],
+    before: [...OLD_TOP, 'Pre-orders', 'Sales calendar', 'Sales inbox', 'Follow-ups', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Product questions', 'Calls', 'QR coupons', 'Sales playbook', 'New quotation', 'Payment first', 'Quotations', 'Coupons', 'My orders', 'Customer decisions', 'Returns', 'Bank transfers', 'Extra charges', 'Past sales', 'Payments', 'My Roav Points', 'Points calculator', 'Google reviews', 'Claim a website order', ...MORE],
   },
   {
     name: 'GTM head', args: ['sales', true, true],
-    visible: [...TOP, 'Approvals', 'Sales calendar', 'Sales inbox', 'Follow-ups', 'Sales team report', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Product questions', 'Calls', 'QR coupons', 'Sales playbook', 'New quotation', 'Quotations', 'Coupons', 'Payment first', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Bank transfers', 'Extra charges', 'Pre-orders', 'Returns', 'B2B / B2C · Pay later', 'My Roav Points', 'Claim a website order', 'Google reviews', 'Problems', 'Payments'],
+    visible: [...TOP, 'Approvals', 'Sales calendar', 'Sales inbox', 'Follow-ups', 'Sales team report', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Product questions', 'Calls', 'QR coupons', 'Sales playbook', 'New quotation', 'Quotations', 'Coupons', 'Payment first', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Bank transfers', 'Extra charges', 'Pre-orders', 'Returns', 'B2B / B2C · Pay later', 'My Roav Points', 'Points calculator', 'Claim a website order', 'Google reviews', 'Problems', 'Payments'],
     // Only the GTM head also gets the customer service ratings (read only).
     more: ['Past sales', ...MORE.slice(0, 4), 'Service ratings', ...MORE.slice(4)],
-    before: [...OLD_TOP, 'Pre-orders', 'Sales calendar', 'Sales inbox', 'Follow-ups', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Product questions', 'Calls', 'QR coupons', 'Sales playbook', 'New quotation', 'Payment first', 'Quotations', 'Coupons', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Returns', 'Bank transfers', 'Extra charges', 'B2B / B2C · Pay later', 'Past sales', 'Payments', 'My Roav Points', 'Google reviews', 'Claim a website order', 'Sales team report', 'Service ratings', 'Approvals', ...MORE],
+    before: [...OLD_TOP, 'Pre-orders', 'Sales calendar', 'Sales inbox', 'Follow-ups', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Product questions', 'Calls', 'QR coupons', 'Sales playbook', 'New quotation', 'Payment first', 'Quotations', 'Coupons', 'Team orders', 'Customer decisions', 'Order processing', 'Delivered', 'Returns', 'Bank transfers', 'Extra charges', 'B2B / B2C · Pay later', 'Past sales', 'Payments', 'My Roav Points', 'Points calculator', 'Google reviews', 'Claim a website order', 'Sales team report', 'Service ratings', 'Approvals', ...MORE],
   },
   {
     name: 'GTM customer support', args: ['sales', false, false],
-    visible: [...TOP, 'Sales calendar', 'Sales inbox', 'Follow-ups', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Product questions', 'Calls', 'QR coupons', 'Sales playbook', 'My Roav Points', 'Google reviews', 'Problems', 'Payments'],
+    visible: [...TOP, 'Sales calendar', 'Sales inbox', 'Follow-ups', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Product questions', 'Calls', 'QR coupons', 'Sales playbook', 'My Roav Points', 'Points calculator', 'Google reviews', 'Problems', 'Payments'],
     more: MORE,
-    before: [...OLD_TOP, 'Sales calendar', 'Sales inbox', 'Follow-ups', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Product questions', 'Calls', 'QR coupons', 'Sales playbook', 'Payments', 'My Roav Points', 'Google reviews', ...MORE],
+    before: [...OLD_TOP, 'Sales calendar', 'Sales inbox', 'Follow-ups', 'Website leads', 'Meta leads', 'WhatsApp chats', 'Product questions', 'Calls', 'QR coupons', 'Sales playbook', 'Payments', 'My Roav Points', 'Points calculator', 'Google reviews', ...MORE],
   },
   {
     name: 'Procurement', args: ['procurement'],
@@ -428,6 +430,8 @@ it('Roav Points: GTM sees only "My Roav Points"; Accounts sees everyone\'s (view
   expect(menuLabels('accounts')).toContainEqual({ href: '/team/roav-points/all', label: 'Roav Points' });
   expect(hrefs('accounts')).not.toContain('/team/roav-points');
   expect(hrefs('sales', true, true)).toContain('/team/roav-points');
+  expect(hrefs('sales')).toContain('/team/roav-points/calculator');
+  expect(hrefs('accounts')).not.toContain('/team/roav-points/calculator');
   expect(hrefs('sales', true, true)).not.toContain('/team/roav-points/all');
   for (const team of ['procurement', 'operations', 'marketing', 'developer']) {
     expect(hrefs(team, true)).not.toEqual(expect.arrayContaining(['/team/roav-points/all']));

@@ -1,0 +1,17 @@
+/* Chart colours (validated for colour-blind readers on both surfaces). */
+.cb-root {
+  --cb-main: #257de0;
+  --cb-second: #f47230;
+  --cb-surface: #ffffff;
+  --cb-text: #191919;
+  --cb-axis: #666666;
+  --cb-grid: #e5e7eb;
+}
+[data-theme='dark'] .cb-root {
+  --cb-main: #338ced;
+  --cb-second: #e76624;
+  --cb-surface: #171d1e;
+  --cb-text: #efefef;
+  --cb-axis: #9c9c9c;
+  --cb-grid: #2c3536;
+}

@@ -53,6 +53,39 @@ describe('who sees Edit and Delete', () => {
     expect(screen.queryByRole('button', { name: 'Delete message' })).toBeNull();
   });
 
+  describe('when I run the group', () => {
+    const old = { sender: anu, editableUntil: inMinutes(-600) };
+
+    it('I can delete anyone’s old message, never edit it, and am asked whose it is first', async () => {
+      const onDelete = jest.fn().mockResolvedValue({});
+      render_(base(old), { canDeleteAny: true, onDelete });
+      expect(screen.queryByRole('button', { name: 'Edit message' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Delete message' }));
+      expect(screen.getByRole('alertdialog')).toHaveTextContent('Delete Anu’s message for everyone?');
+      expect(onDelete).not.toHaveBeenCalled();
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Delete' })); });
+      expect(onDelete).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['an automatic update', base({ kind: 'system', sender: null, editableUntil: null })],
+      ['a deleted message', base({ ...old, deleted: true, text: '' })],
+      ['a message still sending', base({ ...old, pending: true })],
+    ])('but not %s', (_label, m) => {
+      render_(m, { canDeleteAny: true });
+      expect(screen.queryByRole('button', { name: 'Delete message' })).toBeNull();
+    });
+  });
+
+  it('a message a group admin removed says so; the company admin also sees who', () => {
+    const gone = base({ sender: me, deleted: true, deletedByAdmin: true, text: '', editableUntil: null });
+    const { unmount } = render_(gone);
+    expect(screen.getByText('Deleted by a group admin')).toBeInTheDocument();
+    unmount();
+    render_({ ...gone, text: 'the words', deletedBy: 'anu' }, { peopleById: new Map([['anu', anu]]) });
+    expect(screen.getByText(/Deleted by Anu/)).toBeInTheDocument();
+  });
+
   /*
     The buttons must not stay up after the window closes and then fail when
     clicked — they disappear at the moment the server would start refusing.

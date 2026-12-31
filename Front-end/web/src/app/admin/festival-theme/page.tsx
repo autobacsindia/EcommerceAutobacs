@@ -39,7 +39,7 @@ const hint = 'mt-1 text-xs text-gray-500';
 const THEME_HELP: Record<string, string> = {
   diwali: 'Toran along the top, diya mouse pointer and sparkles, gold "Diwali Deal" badges, lantern home page, fireworks when an order is confirmed.',
   blackfriday: 'Black-and-red neon look: moving "Black Friday" strip on top, red price-tag mouse pointer with sparks, big countdown, "Up to X% off" tag (the real top saving), red "Black Friday Deal" badges and offer cards. The gold "Without shipping, packing, delivery charges" seal appears only while the price offer below waives delivery fees, so it never promises what checkout does not do. Suggested dates: 23 Nov 00:00 to 30 Nov 23:59.',
-  newyear: 'New Year look with the SAME offers as Christmas (the ₹0 delivery-fees offer keeps running): midnight-blue and gold, a night highway whose lights write 2027, a "New Year benefits" ₹0 strip, big countdown and gold fireworks when an order is confirmed. No Santa, snow or scratch card.',
+  newyear: 'New Year look with the SAME offers as Christmas (the ₹0 delivery-fees offer keeps running): Autobacs green, white and gold, our pickup carrying gifts under fireworks, a "New Year benefits" ₹0 strip, a mint countdown bar and gold fireworks when an order is confirmed. No Santa, snow or scratch card.',
   christmas: 'Christmas Drive look with the SAME offers as Black Friday (the ₹0 delivery-fees offer works exactly as it did): red "Christmas Drive Sale" strip on top, snowy hero with Santa driving our red Hilux, a "Christmas benefits" ₹0 strip, big countdown, and festive red-green-gold colours, garland and snow on every page (header, listings, product pages, cart, checkout, account, footer). Snowflakes follow the mouse (computers only), and "Santa gave you a gift!" plays when an offer or coupon is applied. To end it, switch this off or let the end date pass. Suggested dates: 1 Dec 00:00 to 31 Dec 23:59.',
 };
 
@@ -160,7 +160,7 @@ export default function AdminFestivalThemePage() {
           <div>
             <label className={label} htmlFor="fx-end">Ends (IST)</label>
             <DateTimeField id="fx-end" className={input} value={endsAt} onChange={(v) => setEndsAt(v)} />
-            <p className={hint}>The countdown counts to this time. Leave empty for no end (no countdown).</p>
+            <p className={hint}>When the festive design comes off. The countdown follows the offer&apos;s end date below. ₹0 delivery also needs a sale theme on, so keep one running until the offer ends.</p>
           </div>
         </div>
 

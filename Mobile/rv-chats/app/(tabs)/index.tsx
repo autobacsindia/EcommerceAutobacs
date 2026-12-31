@@ -199,6 +199,13 @@ export default function Chats() {
               })}
             </ScrollView>
             </OwnDrag>
+            {filter === 'spaces' && !term.trim() ? (
+              <Pressable onPress={() => router.push('/company-groups')} style={styles.archivedRow} accessibilityRole="button">
+                <Ionicons name="business-outline" size={20} color={colors.greenText} />
+                <Text style={styles.archivedText}>Company groups</Text>
+                <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+              </Pressable>
+            ) : null}
             {!updatesTab && !term.trim() && (archivedList.length || showArchived) ? (
               <Pressable
                 onPress={() => setShowArchived((v) => !v)}

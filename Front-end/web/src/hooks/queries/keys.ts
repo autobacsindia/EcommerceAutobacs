@@ -321,6 +321,10 @@ export const staffKeys = {
   callList: (params: Record<string, string> = {}) => [...staffKeys.calls(), 'list', params] as const,
   callSummary: () => [...staffKeys.calls(), 'summary'] as const,
   callPeople: () => [...staffKeys.calls(), 'people'] as const,
+  /** Calls ringing now, and who in sales can take one. */
+  callReport: (from: string, to: string) => [...staffKeys.calls(), 'report', from, to] as const,
+  liveCalls: () => [...staffKeys.calls(), 'live'] as const,
+  callAvailability: () => [...staffKeys.calls(), 'availability'] as const,
   /** The sales calendar: invalidate `calendar()` after any change made from it. */
   calendar: () => [...staffKeys.all, 'calendar'] as const,
   calendarMonth: (from: string, to: string) => [...staffKeys.calendar(), 'days', from, to] as const,
@@ -554,6 +558,7 @@ export const incentiveKeys = {
   myOrders: (month: string, cursor: string) => ['incentives', 'me', month, 'orders', cursor] as const,
   myRatings: (month: string) => ['incentives', 'me', month, 'ratings'] as const,
   myTotals: (month: string) => ['incentives', 'me', month, 'totals'] as const,
+  calculator: (query: string) => ['incentives', 'me', 'calculator', query] as const,
   entries: (query: string) => ['incentives', 'entries', query] as const,
   entriesTotals: (query: string) => ['incentives', 'entries', 'totals', query] as const,
   myReviews: (month: string) => ['incentives', 'me', month, 'reviews'] as const,

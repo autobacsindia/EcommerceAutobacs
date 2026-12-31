@@ -15,6 +15,7 @@ import { Linking, View } from 'react-native';
 import { router } from 'expo-router';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { errorMessage, gtmApi, type CallRow } from '../src/api';
+import { LiveCalls, MyAvailability } from '../src/calls/LiveCalls';
 import { RecordingPlayer } from '../src/calls/RecordingPlayer';
 import {
   callbackDoneLine, callbackOwnerLine, STATUS_TEXT, STATUS_TONE, talkTime, urgencyLine, whoLine, type CallStatusFilter, type CallView,
@@ -34,7 +35,7 @@ function CallCard({ c, showUsual }: { c: CallRow; showUsual: boolean }) {
   const qc = useQueryClient();
   const done = useMutation({
     meta: { haptic: true },
-    mutationFn: () => gtmApi.calledBack(c.id),
+    mutationFn: (result: 'answered' | 'no_answer') => gtmApi.calledBack(c.id, result),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: CALLS_KEY });
       void qc.invalidateQueries({ queryKey: ['leads'] });
@@ -70,7 +71,10 @@ function CallCard({ c, showUsual }: { c: CallRow; showUsual: boolean }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
         {tel ? <Button label="Call" icon="call-outline" onPress={call} style={{ flexGrow: 1 }} /> : null}
         {c.canMarkCalledBack ? (
-          <Button label="Called back" icon="checkmark" variant="primary" loading={done.isPending} onPress={() => done.mutate()} style={{ flexGrow: 1 }} />
+          <>
+            <Button label="We spoke" icon="checkmark" variant="primary" loading={done.isPending} onPress={() => done.mutate('answered')} style={{ flexGrow: 1 }} />
+            <Button label="No answer" variant="ghost" disabled={done.isPending} onPress={() => done.mutate('no_answer')} style={{ flexGrow: 1 }} />
+          </>
         ) : null}
         {c.leadId ? (
           <Button label="Open lead" variant="ghost" onPress={() => router.push({ pathname: '/leads/[id]', params: { id: c.leadId as string } })} style={{ flexGrow: 1 }} />
@@ -107,6 +111,8 @@ export default function Calls() {
       <T kind="small">
         Customers’ calls to the business number, from Exotel. {s ? (seesAll ? 'You see everyone’s calls.' : 'You see your own calls and missed calls waiting on you.') : ''}
       </T>
+      <LiveCalls />
+      <MyAvailability />
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <StatTile label="To call back" value={s?.toCallBack} tone="bad" icon="call-outline" loading={summary.isPending} />
         <StatTile label="Missed today" value={s?.missedToday} icon="close-circle-outline" loading={summary.isPending} />

@@ -10,19 +10,23 @@ import { calendarApi, errorMessage } from '../../src/api';
 import { conflictOf } from '../../src/api/calendar';
 import { eventKey, useCalendarChanged, useClashes, useEvent, useFeed, usePickList } from '../../src/calendar/hooks';
 import {
-  clashAsk, dateOf, firstTime, formBody, formOf, formProblem, LAYERS, newForm, reachesAll, REMINDERS, REPEATS, withKind,
-  type AudienceMode, type CompanyEvent, type EventForm, type You,
+  clashAsk, dateOf, firstTime, formBody, formOf, formProblem, LAYERS, newForm, reachesAll, REMINDERS, withCalendar, withKind,
+  type AudienceMode, type CompanyEvent, type EventForm, type SharedCalendar, type You,
 } from '../../src/calendar/model';
 import { OptionField } from '../../src/calendar/OptionField';
+import { repeatChoices, repeatForDay } from '../../src/calendar/repeat';
+import { FreeTimes } from '../../src/calendar/FreeTimes';
 import { Note, Pick, Picks } from '../../src/calendar/ui';
 import { DateField } from '../../src/ui/DateField';
+import { useOfficeHours } from '../../src/hooks/useOfficeHours';
 import { newClientId } from '../../src/lib/device';
+import { clockText, hoursOn } from '../../src/lib/officeHours';
 import { formatDay, isRealDate, istDate } from '../../src/lib/dates';
 import { spacing } from '../../src/theme';
 import { Button, Card, ErrorState, Field, Screen, SkeletonList, T } from '../../src/ui';
 
 export default function CalendarEditScreen() {
-  const p = useLocalSearchParams<{ id?: string; on?: string; day?: string }>();
+  const p = useLocalSearchParams<{ id?: string; on?: string; following?: string; day?: string }>();
   const today = istDate();
   const day = p.day && isRealDate(p.day) ? p.day : today;
   const me = useFeed(day, day);
@@ -35,16 +39,28 @@ export default function CalendarEditScreen() {
   const one = event.data && p.on ? dateOf(event.data, p.on) : null;
   if (p.on && !one) return <Screen edges={['bottom']}><Note>That date is no longer on the calendar.</Note></Screen>;
   const only = one && p.on ? { ...one, onDay: p.on } : undefined;
-  return <Form key={p.id ?? 'new'} you={me.data.you} day={day} today={today} existing={p.id ? event.data : undefined} only={only} />;
+  const later = !!only && p.following === '1';
+  return <Form key={p.id ?? 'new'} you={me.data.you} calendars={me.data.calendars ?? []} later={later ? only : undefined} day={day} today={today} existing={p.id ? event.data : undefined} only={later ? undefined : only} />;
 }
 
 type Only = { onDay: string; day: string; endDay: string; time: string | null; endTime: string | null };
-function Form({ you, day, today, existing, only }: { you: You; day: string; today: string; existing?: CompanyEvent; only?: Only }) {
+/** `later` = this date and every later one. */
+function Form({ you, calendars, day, today, existing, only, later }: { you: You; calendars: SharedCalendar[]; day: string; today: string; existing?: CompanyEvent; only?: Only; later?: Only }) {
   // One id per form: a double tap, or a retry after a lost answer, makes one event.
   const [clientId] = useState(newClientId);
   const [rev, setRev] = useState(existing?.rev ?? 0);
   const [theirs, setTheirs] = useState<CompanyEvent | null>(null);
-  const [f, setF] = useState<EventForm>(() => (existing ? formOf(existing, only) : newForm(you, day, firstTime(day, today, new Date(Date.now() + 330 * 60_000).getUTCHours()))));
+  const hours = useOfficeHours();
+  const [hourNow] = useState(() => new Date(Date.now() + 330 * 60_000).getUTCHours());
+  const usual = firstTime(day, today, hourNow, hoursOn(hours, day)?.start);
+  const [f, setF] = useState<EventForm>(() => (existing ? formOf(existing, later ?? only, !!later, hoursOn(hours, (later ?? only ?? existing).day)?.start) : newForm(you, day, usual)));
+  // The office hours can arrive after the form: a time nobody has touched follows them.
+  const [offered, setOffered] = useState(usual);
+  if (offered !== usual) {
+    setOffered(usual);
+    if (!existing && f.startTime === offered) setF({ ...f, startTime: usual });
+  }
+  const opens = hoursOn(hours, f.day)?.start;
   const [tried, setTried] = useState(false);
   const [find, setFind] = useState('');
   const set = (change: Partial<EventForm>) => setF((was) => ({ ...was, ...change }));
@@ -63,7 +79,7 @@ function Form({ you, day, today, existing, only }: { you: You; day: string; toda
   const sending = useRef(false);
   const save = useMutation({
     meta: { haptic: true },
-    mutationFn: (useRev: number) => (existing ? calendarApi.update(existing.id, { rev: useRev, ...formBody(f, only?.onDay) }) : calendarApi.create({ clientId, ...formBody(f) })),
+    mutationFn: (useRev: number) => (existing ? calendarApi.update(existing.id, { rev: useRev, ...formBody(f, only?.onDay, true), ...(later ? { onDay: later.onDay, following: true } : {}) }) : calendarApi.create({ clientId, ...formBody(f) })),
     onSettled: () => { sending.current = false; },
     onSuccess: (res) => { qc.setQueryData(eventKey(res.event.id), res.event); changed(); router.back(); },
     onError: (err) => { const now = conflictOf(err); if (now) { setTheirs(now); setRev(now.rev); } },
@@ -76,6 +92,12 @@ function Form({ you, day, today, existing, only }: { you: You; day: string; toda
     save.mutate(useRev);
   };
   const flip = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const personal = f.kind === 'personal';
+  const calendar = calendars.find((c) => c.id === f.calendar);
+  const addTo = existing ? [] : calendars.filter((c) => c.can.add);
+  // Private and shared do not turn into each other, and an event stays in its calendar.
+  const kinds = f.calendar ? calendar?.kinds ?? [] : existing ? (personal ? [] : you.canAdd.filter((k) => k !== 'personal')) : you.canAdd;
+  const free = clashAsk(f, !!only);
   const several = f.several && !f.repeat && !only;
   const modes = ([['all', 'Everyone'], ['teams', wide ? 'Teams' : 'My team'], ['people', 'Chosen people']] as [AudienceMode, string][]).filter(([m]) => wide || m !== 'all');
   const hr = (what: string) => router.replace(`/calendar/hr?add=${what}&day=${f.day || day}` as Href);
@@ -93,19 +115,22 @@ function Form({ you, day, today, existing, only }: { you: You; day: string; toda
       {only ? <Note tone="info">{`You are changing ${formatDay(only.day)} only. The other dates stay as they are.`}</Note> : (
         <Card style={{ gap: spacing.md }}>
           {!existing && you.hr ? <Picks><Pick label="Meeting or event" on onPress={() => {}} /><Pick label="Holiday" on={false} onPress={() => hr('holiday')} /><Pick label="Work from home" on={false} onPress={() => hr('home')} /></Picks> : null}
+          {later ? <Note tone="info">{`You are changing ${formatDay(later.onDay)} and every later date. Earlier dates stay as they are.`}</Note> : null}
           <Field label="Title" value={f.title} onChangeText={(title) => set({ title })} maxLength={120} placeholder="e.g. Monthly review" />
-          {you.canAdd.length > 1 ? (
+          {addTo.length ? <OptionField label="Calendar" value={f.calendar} options={[{ value: '', label: you.canAdd.length > 1 ? 'No shared calendar' : 'My own calendar' }, ...addTo.map((c) => ({ value: c.id, label: c.name }))]} onChange={(id) => setF((was) => withCalendar(was, id, calendars, you))} /> : null}
+          {calendar ? <T kind="small">In “{calendar.name}”. Seen by: {calendar.label}.</T> : null}
+          {kinds.length > 1 ? (
             <View style={{ gap: 4 }}>
               <T kind="small">Type</T>
-              <Picks>{you.canAdd.map((k) => <Pick key={k} label={LAYERS[k].one} icon={LAYERS[k].icon} tint={LAYERS[k].main} on={f.kind === k} onPress={() => setF((was) => withKind(was, k, you))} />)}</Picks>
+              <Picks>{kinds.map((k) => <Pick key={k} label={LAYERS[k].one} icon={LAYERS[k].icon} tint={LAYERS[k].main} on={f.kind === k} onPress={() => setF((was) => withKind(was, k, you))} />)}</Picks>
             </View>
           ) : null}
-          {f.kind === 'hr_event' ? <T kind="small">People on it do not see who else was invited.</T> : f.kind === 'deadline' ? <T kind="small">Shows on the day. It is not a task, so nobody is marked late.</T> : null}
+          {f.kind === 'hr_event' ? <T kind="small">People on it do not see who else was invited.</T> : f.kind === 'deadline' ? <T kind="small">Shows on the day. It is not a task, so nobody is marked late.</T> : personal ? <T kind="small">Only you see it. Not your team, not HR, not an admin.</T> : null}
         </Card>
       )}
 
       <Card style={{ gap: spacing.md }}>
-        <DateField label={several ? 'First day' : 'Date'} value={f.day} onChange={(v) => set({ day: v, ...(f.endDay < v ? { endDay: v } : {}) })} />
+        <DateField label={several ? 'First day' : 'Date'} value={f.day} onChange={(v) => set({ day: v, repeat: repeatForDay(f.repeat, v), ...(f.endDay < v ? { endDay: v } : {}) })} />
         {several ? <DateField label="Last day" value={f.endDay} min={f.day} onChange={(endDay) => set({ endDay })} /> : null}
         {f.allDay ? null : (
           <>
@@ -118,7 +143,7 @@ function Form({ you, day, today, existing, only }: { you: You; day: string; toda
           {!only && !f.repeat ? <Pick box label="Several days" on={f.several} onPress={() => set({ several: !f.several })} /> : null}
           {!f.allDay && !several && f.endTime ? <Pick label="No end time" on={false} onPress={() => set({ endTime: '' })} /> : null}
         </Picks>
-        {!only && !f.several ? <OptionField label="Repeat" value={f.repeat} options={REPEATS} onChange={(repeat) => set({ repeat })} /> : null}
+        {!only && !f.several ? <OptionField label="Repeat" value={f.repeat} options={repeatChoices(f.day, existing)} onChange={(repeat) => set({ repeat })} /> : null}
         {!only && f.repeat ? (
           <>
             <DateField label="Until (optional)" value={f.repeatUntil} min={f.day} onChange={(repeatUntil) => set({ repeatUntil })} />
@@ -129,6 +154,8 @@ function Form({ you, day, today, existing, only }: { you: You; day: string; toda
 
       {only ? null : (
         <Card style={{ gap: spacing.md }}>
+          {personal || f.calendar ? null : (
+            <>
           <T kind="small">Who is it for?</T>
           <Picks>{modes.map(([m, label]) => <Pick key={m} label={label} on={f.mode === m} onPress={() => set({ mode: m, ...(m === 'teams' && !wide ? { teams: [you.team] } : {}) })} />)}</Picks>
           {f.mode !== 'all' && picks.isError ? <View style={{ gap: spacing.sm }}><Note tone="bad">Could not load the staff list.</Note><Button label="Try again" onPress={() => void picks.refetch()} /></View> : null}
@@ -141,8 +168,15 @@ function Form({ you, day, today, existing, only }: { you: You; day: string; toda
               {!picks.isPending && !shown.length ? <T kind="small">No one by that name.</T> : null}
             </>
           ) : null}
+          {free && f.mode !== 'all' && !several && f.kind !== 'deadline' && f.kind !== 'announcement' ? (
+            <FreeTimes ask={free} from={f.day < today ? today : f.day} startTime={f.allDay ? '' : f.startTime} endTime={f.allDay ? '' : f.endTime} ignore={existing?.id}
+              onPick={(t) => set({ day: t.day, endDay: t.day, allDay: false, startTime: t.start, endTime: t.end, repeat: repeatForDay(f.repeat, t.day) })} />
+          ) : null}
+            </>
+          )}
+          <Field label="Place or meeting link (optional)" value={f.location} onChangeText={(location) => set({ location })} maxLength={200} />
           <OptionField label="Reminder" value={f.reminderMin} options={REMINDERS} onChange={(reminderMin) => set({ reminderMin })} />
-          {f.allDay && f.reminderMin !== null ? <T kind="small">An all-day event counts from 10 am.</T> : null}
+          {f.allDay && f.reminderMin !== null && opens ? <T kind="small">An all-day event counts from {clockText(opens)}.</T> : null}
           <Field label="Details (optional)" value={f.description} onChangeText={(description) => set({ description })} multiline maxLength={2000} />
         </Card>
       )}

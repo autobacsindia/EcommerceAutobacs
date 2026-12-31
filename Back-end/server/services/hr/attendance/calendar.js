@@ -26,6 +26,7 @@ async function leaveModule() {
  * { leaveByDate: Map(date → { halves: 1|2, paid }), holidays: Set(date),
  *   onDutyByDate: Map(date → 'full'|'first_half'|'second_half') } for [from, to].
  * On-duty = approved work away from the office; it counts as present (dayRules.computeDay).
+ * `earlyOutByDate` = Map(date → 'HH:mm'), the approved "leave early" time.
  * `homeByDate` (same shape) = approved work from home, or a home day for the whole company: it only lets the punches be made
  * away from the site, so it is NOT an input of computeDay.
  */
@@ -34,12 +35,18 @@ export async function calendarFacts(employeeId, from, to, siteIds = []) {
   const leaveByDate = new Map();
   const onDutyByDate = new Map();
   const homeByDate = new Map();
+  const earlyOutByDate = new Map();
   let holidays = new Set();
-  if (!mod) return { leaveByDate, holidays, onDutyByDate, homeByDate };
-  const [leave, special, away] = await Promise.all([
+  if (!mod) {
+    return {
+      leaveByDate, holidays, onDutyByDate, homeByDate, earlyOutByDate,
+    };
+  }
+  const [leave, special, away, early] = await Promise.all([
     typeof mod.leaveDaysInRange === 'function' ? mod.leaveDaysInRange(employeeId, from, to) : [],
     typeof mod.specialDatesInRange === 'function' ? mod.specialDatesInRange(from, to, siteIds) : {},
     typeof mod.awayDaysInRange === 'function' ? mod.awayDaysInRange(employeeId, from, to) : {},
+    typeof mod.earlyLeaveDaysInRange === 'function' ? mod.earlyLeaveDaysInRange(employeeId, from, to) : [],
   ]);
   for (const d of leave || []) {
     const prev = leaveByDate.get(d.date);
@@ -56,9 +63,10 @@ export async function calendarFacts(employeeId, from, to, siteIds = []) {
   collect(away?.onDuty, onDutyByDate);
   collect(away?.workFromHome, homeByDate);
   for (const date of special?.homeDays || []) homeByDate.set(date, 'full');
+  for (const d of early || []) earlyOutByDate.set(d.date, d.leaveAt);
   holidays = new Set(special?.holidays || []);
   return {
-    leaveByDate, holidays, onDutyByDate, homeByDate,
+    leaveByDate, holidays, onDutyByDate, homeByDate, earlyOutByDate,
   };
 }
 
@@ -72,16 +80,17 @@ export async function isHomeDay(employeeId, date, siteIds = []) {
 
 /**
  * Leave and on-duty/home requests covering `date`, whatever their state except
- * cancelled: { leave, away }. For the day's detail screen, so a person sees
+ * cancelled: { leave, away, early }. For the day's detail screen, so a person sees
  * "asked, waiting for HR" and not only what was approved.
  */
 export async function requestsOn(employeeId, date) {
   const mod = await leaveModule();
-  const [leave, away] = await Promise.all([
+  const [leave, away, early] = await Promise.all([
     typeof mod?.leaveRequestsOn === 'function' ? mod.leaveRequestsOn(employeeId, date) : [],
     typeof mod?.onDutyRequestsOn === 'function' ? mod.onDutyRequestsOn(employeeId, date) : [],
+    typeof mod?.earlyLeaveRequestsOn === 'function' ? mod.earlyLeaveRequestsOn(employeeId, date) : [],
   ]);
-  return { leave, away };
+  return { leave, away, early };
 }
 
 /** Tests only: forget the cached module (so a test can mock it). */
