@@ -53,10 +53,10 @@ const baseData: StoreHomeData = {
   reviews: [],
 };
 
-const wrap = (t: PublicFestivalTheme | null, initialLive: boolean, ui: React.ReactNode) => (
+const wrap = (t: PublicFestivalTheme | null, initialLive: boolean, ui: React.ReactNode, offerEndsAt: string | null = new Date(Date.now() + 90 * HOUR).toISOString()) => (
   <QueryClientProvider client={new QueryClient()}>
     <CurrencyProvider>
-      <FestivalThemeProvider theme={t} initialLive={initialLive}>{ui}</FestivalThemeProvider>
+      <FestivalThemeProvider theme={t} initialLive={initialLive} countdownOffer={{ endsAt: offerEndsAt, needsSaleTheme: true }}>{ui}</FestivalThemeProvider>
     </CurrencyProvider>
   </QueryClientProvider>
 );
@@ -202,8 +202,8 @@ describe('Black Friday home page', () => {
     expect(timer).toHaveTextContent(/0[34]\s*Sec/);
   });
 
-  it('no end date: no countdown at all', () => {
-    renderHome(theme('blackfriday', { endsAt: null }), true);
+  it('offer without an end date: no countdown at all', () => {
+    render(wrap(theme('blackfriday'), true, <StoreHome data={baseData} />, null));
     expect(screen.queryByTestId('hero-countdown')).not.toBeInTheDocument();
   });
 

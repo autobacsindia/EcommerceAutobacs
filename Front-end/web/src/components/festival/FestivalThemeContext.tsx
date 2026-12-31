@@ -11,6 +11,7 @@ import {
   themeAt,
   type PublicFestivalTheme,
 } from '@/lib/festival/festivalTheme';
+import { offerCountdownEnd, type CountdownOffer } from '@/lib/festival/offerCountdown';
 import { FESTIVAL_THEMES, getThemeTokens, hasCalmChrome, type FestivalThemeTokens } from '@/lib/festival/themes';
 
 interface FestivalState {
@@ -24,9 +25,11 @@ interface FestivalState {
   windowLive: boolean;
   /** Header/page colours: every decorated route, plus checkout for Christmas (calm: no motion). */
   chromeLive: boolean;
+  /** When the running OFFER ends (ms), or null: what the countdowns count to. */
+  countdownEnd: number | null;
 }
 
-const FestivalContext = createContext<FestivalState>({ theme: null, tokens: null, live: false, trailLive: false, windowLive: false, chromeLive: false });
+const FestivalContext = createContext<FestivalState>({ theme: null, tokens: null, live: false, trailLive: false, windowLive: false, chromeLive: false, countdownEnd: null });
 
 /** setTimeout's ceiling (~24.8 days); longer waits just re-arm. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -44,10 +47,13 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
 export function FestivalThemeProvider({
   theme: served,
   initialLive,
+  countdownOffer = null,
   children,
 }: {
   theme: PublicFestivalTheme | null;
   initialLive: boolean;
+  /** The offer running right now (server), for the countdown; none = no countdown. */
+  countdownOffer?: CountdownOffer | null;
   children: ReactNode;
 }) {
   const [live, setLive] = useState(initialLive);
@@ -94,7 +100,7 @@ export function FestivalThemeProvider({
   }, [active, chromeActive, tokens]);
 
   return (
-    <FestivalContext.Provider value={{ theme, tokens, live: active, trailLive: trailActive, windowLive: live && !!tokens, chromeLive: chromeActive }}>
+    <FestivalContext.Provider value={{ theme, tokens, live: active, trailLive: trailActive, windowLive: live && !!tokens, chromeLive: chromeActive, countdownEnd: offerCountdownEnd(countdownOffer, theme) }}>
       {children}
     </FestivalContext.Provider>
   );
@@ -108,6 +114,21 @@ export function useFestival(): { theme: PublicFestivalTheme; tokens: FestivalThe
   const { theme, tokens, live } = useContext(FestivalContext);
   if (!live || !theme || !tokens) return null;
   return { theme, tokens };
+}
+
+/** Milliseconds left on the running offer (null before mount), or `end: null` for no countdown. */
+export function useOfferCountdown(): { end: number | null; left: number | null } {
+  const { countdownEnd: end } = useContext(FestivalContext);
+  const [left, setLeft] = useState<number | null>(null);
+  useEffect(() => {
+    if (end === null) return;
+    const tick = () => setLeft(end - Date.now());
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [end]);
+  // The offer is over: nothing left to count, whatever the theme is doing.
+  return { end: left !== null && left <= 0 ? null : end, left };
 }
 
 /**

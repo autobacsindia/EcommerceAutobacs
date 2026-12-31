@@ -160,7 +160,7 @@ export default function AdminFestivalThemePage() {
           <div>
             <label className={label} htmlFor="fx-end">Ends (IST)</label>
             <DateTimeField id="fx-end" className={input} value={endsAt} onChange={(v) => setEndsAt(v)} />
-            <p className={hint}>The countdown counts to this time. Leave empty for no end (no countdown).</p>
+            <p className={hint}>When the festive design comes off. The countdown follows the offer&apos;s end date below. ₹0 delivery also needs a sale theme on, so keep one running until the offer ends.</p>
           </div>
         </div>
 

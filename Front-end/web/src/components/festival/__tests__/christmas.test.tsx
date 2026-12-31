@@ -61,10 +61,10 @@ const baseData: StoreHomeData = {
   newArrivals: [prod('n1', 14850)],
   featured: [], premiumPicks: [], dearest: [], categoryRows: [], brands: [], reviews: [],
 };
-const wrap = (t: PublicFestivalTheme | null, ui: React.ReactNode) => (
+const wrap = (t: PublicFestivalTheme | null, ui: React.ReactNode, offerEndsAt = new Date(Date.now() + 50 * HOUR).toISOString()) => (
   <QueryClientProvider client={new QueryClient()}>
     <CurrencyProvider>
-      <FestivalThemeProvider theme={t} initialLive={!!t}>{ui}</FestivalThemeProvider>
+      <FestivalThemeProvider theme={t} initialLive={!!t} countdownOffer={{ endsAt: offerEndsAt, needsSaleTheme: true }}>{ui}</FestivalThemeProvider>
     </CurrencyProvider>
   </QueryClientProvider>
 );
