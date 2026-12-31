@@ -1,39 +1,45 @@
+import type { MouseEvent } from 'react';
 import { formatDueTime } from '@/components/tasks/types';
 import { allDayOn, itemTime, lookOf, spoken, type FeedItem } from './types';
 
-type Props = { item: FeedItem; onOpen: (i: FeedItem) => void };
-const isDone = (i: FeedItem) => i.kind !== 'company' && i.kind !== 'hr' && i.done;
+export type OpenItem = (i: FeedItem, at: DOMRect) => void;
+type Props = { item: FeedItem; onOpen: OpenItem };
+export const placeOf = (e: MouseEvent<HTMLElement>) => e.currentTarget.getBoundingClientRect();
+export const isDone = (i: FeedItem) => i.kind !== 'company' && i.kind !== 'hr' && i.done;
 const isLate = (i: FeedItem) => i.kind !== 'company' && i.kind !== 'hr' && i.late && !i.done;
+const hint = (i: FeedItem) => [`${lookOf(i).one}: ${i.title}`, itemTime(i)].filter(Boolean).join(' · ');
 
-/** One line in a month cell or the all-day row. Colour, and an icon so colour is never the only sign. */
-export function Chip({ item, onOpen }: Props) {
+/** One line in the month or the all-day row. A whole day is a filled bar; a time is a dot, the time and the title. */
+export function Chip({ item, onOpen, before = false, after = false }: Props & { before?: boolean; after?: boolean }) {
   const look = lookOf(item);
   const solid = allDayOn(item);
   return (
-    <button type="button" onClick={() => onOpen(item)} title={[`${look.one}: ${item.title}`, itemTime(item)].filter(Boolean).join(' · ')} aria-label={spoken(item)}
-      style={solid ? { background: look.main, color: '#ffffff' } : { background: look.soft, color: look.ink }}
-      className={`flex w-full min-w-0 items-center gap-1 rounded px-1.5 py-0.5 text-left text-xs font-medium hover:brightness-95 ${isDone(item) ? 'line-through opacity-60' : ''}`}>
-      <look.icon aria-hidden className="h-3 w-3 shrink-0" />
-      <span className="truncate">{isLate(item) && <b className="mr-1">!</b>}{!solid && <b className="mr-1">{formatDueTime(item.time)}</b>}{item.title}</span>
+    <button type="button" data-item={item.key} onClick={(e) => onOpen(item, placeOf(e))} title={hint(item)} aria-label={spoken(item)}
+      style={solid ? { background: look.main, color: '#ffffff' } : undefined}
+      className={`flex h-5 w-full min-w-0 items-center gap-1 rounded px-1 text-left text-xs leading-5 sm:px-1.5 ${solid ? 'font-medium hover:brightness-95' : 'text-gray-900 hover:bg-gray-200'} ${before ? 'rounded-l-none' : ''} ${after ? 'rounded-r-none' : ''} ${isDone(item) ? 'line-through opacity-60' : ''}`}>
+      {solid ? <look.icon aria-hidden className="hidden h-3 w-3 shrink-0 sm:block" /> : <span aria-hidden className="h-2 w-2 shrink-0 rounded-full ring-1 ring-[rgb(255_255_255/0.5)]" style={{ background: look.main }} />}
+      <span className="truncate">{isLate(item) && <b className="mr-1">!</b>}{item.time && !before && <span className="mr-1 hidden sm:inline">{formatDueTime(item.time)}</span>}{item.title}</span>
     </button>
   );
 }
 
-/** A day as a list: phones, the "+N more" pop-up, and the week on a phone. */
-export function ItemList({ items, onOpen, empty = 'Nothing on this day.' }: { items: FeedItem[]; onOpen: (i: FeedItem) => void; empty?: string }) {
-  if (!items.length) return <p className="rounded-xl border border-dashed border-gray-300 px-4 py-5 text-center text-sm text-gray-600">{empty}</p>;
+/** A day as a list: the schedule and the "+N more" window. */
+export function ItemList({ items, onOpen, empty = 'Nothing on this day.' }: { items: FeedItem[]; onOpen: OpenItem; empty?: string }) {
+  if (!items.length) return <p className="px-2 py-1.5 text-sm text-gray-600">{empty}</p>;
   return (
-    <ul className="space-y-2">
+    <ul>
       {items.map((i) => {
         const look = lookOf(i);
+        const when = <>{isLate(i) && <b className="text-red-700">Late · </b>}{itemTime(i) || 'All day'}</>;
         return (
           <li key={i.key}>
-            <button type="button" onClick={() => onOpen(i)} aria-label={spoken(i)} style={{ borderLeftColor: look.main }}
-              className="flex w-full items-start gap-3 rounded-xl border border-l-4 border-gray-200 bg-white px-3 py-2.5 text-left hover:bg-gray-50">
-              <span aria-hidden className="mt-0.5 rounded-lg p-1.5" style={{ background: look.soft, color: look.ink }}><look.icon className="h-4 w-4" /></span>
+            <button type="button" onClick={(e) => onOpen(i, placeOf(e))} aria-label={spoken(i)} className="flex min-h-10 w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left hover:bg-gray-100">
+              <span aria-hidden className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-[#ffffff]" style={{ background: look.main }}><look.icon className="h-3.5 w-3.5" /></span>
+              <span className="hidden w-36 shrink-0 text-sm text-gray-600 sm:block">{when}</span>
               <span className="min-w-0">
-                <span className={`block break-words text-sm font-semibold text-gray-900 ${isDone(i) ? 'line-through opacity-60' : ''}`}>{i.title}</span>
-                <span className="block text-xs text-gray-600">{isLate(i) && <b className="text-red-700">Late · </b>}{[itemTime(i), look.one, i.kind === 'company' ? i.audience.label : ''].filter(Boolean).join(' · ')}</span>
+                <span className={`block break-words text-sm font-medium text-gray-900 ${isDone(i) ? 'line-through opacity-60' : ''}`}>{i.title}</span>
+                <span className="block text-xs text-gray-600 sm:hidden">{when}</span>
+                {i.kind === 'company' && i.location && <span className="block truncate text-xs text-gray-600">{i.location}</span>}
               </span>
             </button>
           </li>

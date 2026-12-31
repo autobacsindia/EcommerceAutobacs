@@ -37,6 +37,12 @@ export const useCalendarHistory = () => useInfiniteQuery({
   getNextPageParam: (last) => last.next ?? undefined,
   staleTime: 0,
 });
+/** For the year view. Holidays change a few times a year. */
+export const useYearHolidays = (year: string) => useQuery({
+  queryKey: staffKeys.companyHolidays(year),
+  queryFn: () => apiClient.get<{ holidays: { day: string; name: string; optional: boolean }[] }>(`${BASE}/holidays?year=${year}`).then((r) => r.holidays),
+  staleTime: 5 * 60_000,
+});
 export const usePickList = () => useQuery({
   queryKey: staffKeys.companyPeople(),
   queryFn: () => apiClient.get<PickList>(`${BASE}/people`),

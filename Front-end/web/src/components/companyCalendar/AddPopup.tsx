@@ -2,14 +2,15 @@
 
 import { useState } from 'react';
 import CompanyEventForm from './CompanyEventForm';
+import type { Draft } from './QuickAdd';
 import { HolidayPanel, HomeDayTab } from './HrForms';
 import type { CompanyEvent, CompanyFeed, EventWrite } from './types';
 
 const TABS = [['event', 'Meeting or event'], ['holiday', 'Holiday'], ['home', 'Work from home']] as const;
 
 /** Create: an event for everyone who may add one; HR and admin also add holidays and home days here. */
-export default function AddPopup({ day, time, copyOf, you, onSaved, onHrSaved, onDirty, onClose }: {
-  day: string; time?: string; copyOf?: CompanyEvent; you: CompanyFeed['you'];
+export default function AddPopup({ day, time, draft, copyOf, you, onSaved, onHrSaved, onDirty, onClose }: {
+  day: string; time?: string; draft?: Draft; copyOf?: CompanyEvent; you: CompanyFeed['you'];
   onSaved: (res: EventWrite) => void; onHrSaved: (text: string) => void; onDirty: () => void; onClose: () => void;
 }) {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('event');
@@ -23,7 +24,7 @@ export default function AddPopup({ day, time, copyOf, you, onSaved, onHrSaved, o
           ))}
         </div>
       )}
-      {tab === 'event' ? <CompanyEventForm day={day} time={time} copyOf={copyOf} you={you} onSaved={onSaved} onDirty={onDirty} onCancel={onClose} />
+      {tab === 'event' ? <CompanyEventForm day={day} time={time} draft={draft} copyOf={copyOf} you={you} onSaved={onSaved} onDirty={onDirty} onCancel={onClose} />
         : tab === 'holiday' ? <HolidayPanel day={day} onSaved={onHrSaved} onDirty={onDirty} onClose={onClose} />
           : <HomeDayTab day={day} onSaved={onHrSaved} onDirty={onDirty} onClose={onClose} />}
     </div>

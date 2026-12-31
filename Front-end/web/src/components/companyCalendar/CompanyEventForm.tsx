@@ -11,6 +11,7 @@ import { newClientId } from '@/components/tasks/types';
 import { addDays, dayLabel, longDayLabel } from '@/lib/monthGrid';
 import { conflictOf, createCompanyEvent, updateCompanyEvent, useClashes, usePickList } from './api';
 import { repeatBody, repeatForDay, repeatForm, repeatProblem } from './recurrence';
+import type { Draft } from './QuickAdd';
 import RepeatFields from './RepeatFields';
 import { addMinutes, minutesBetween } from './timeLayout';
 import {
@@ -24,13 +25,17 @@ const TIME = 'rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm';
 /** Which dates of a repeating event a change is for. */
 export type Scope = 'one' | 'following' | 'all';
 const NEW_EVENT_MIN = 60;
+export const USUAL_REMINDER_MIN = 30;
+/** Who a new event is for until something else is picked. */
+export const usualAudience = (you: CompanyFeed['you'], kind: CompanyKind) => (you.role === 'admin' || kind === 'hr_event'
+  ? { mode: 'all' as AudienceMode, teams: [] as string[], people: [] as string[] } : { mode: 'teams' as AudienceMode, teams: [you.team], people: [] as string[] });
 
 /**
  * Add or change a company event. `on` with `scope` = that date of a repeating one, or that date
  * and all later ones. `copyOf` fills in a new event. Nothing is shown as saved until the server says so.
  */
-export default function CompanyEventForm({ day, time, you, existing, copyOf, on, scope = 'all', onSaved, onDirty, onCancel }: {
-  day: string; time?: string; you: CompanyFeed['you']; existing?: CompanyEvent; copyOf?: CompanyEvent; on?: CompanyOccurrence; scope?: Scope;
+export default function CompanyEventForm({ day, time, draft, you, existing, copyOf, on, scope = 'all', onSaved, onDirty, onCancel }: {
+  day: string; time?: string; /** Typed in the quick box before. */ draft?: Draft; you: CompanyFeed['you']; existing?: CompanyEvent; copyOf?: CompanyEvent; on?: CompanyOccurrence; scope?: Scope;
   onSaved: (res: EventWrite) => void; onDirty: () => void; onCancel: () => void;
 }) {
   // One id per form: a double tap, or a retry after a lost answer, makes one event.
@@ -46,23 +51,23 @@ export default function CompanyEventForm({ day, time, you, existing, copyOf, on,
     const startDay = copyOf ? day : scope === 'following' && on ? on.onDay : (only ?? base)?.day ?? day;
     const from = only ?? base;
     const own = only && existing?.exceptions.find((x) => x.day === only.onDay);
-    const kind = base && (existing || you.canAdd.includes(base.category)) ? base.category : you.canAdd[0];
+    const kind = base && (existing || you.canAdd.includes(base.category)) ? base.category : draft?.kind ?? you.canAdd[0];
     const startTime = from?.time ?? time ?? firstTime(startDay);
     const span = from && from.day !== from.endDay ? Math.round((Date.parse(from.endDay) - Date.parse(from.day)) / 86_400_000) : 0;
     return {
       kind,
-      title: only?.title ?? base?.title ?? '',
+      title: only?.title ?? base?.title ?? draft?.title ?? '',
       day: startDay,
       endDay: addDays(startDay, span),
       several: span > 0,
-      allDay: from ? !from.time : false,
+      allDay: from ? !from.time : !!draft && !draft.time,
       startTime,
-      endTime: from ? from.endTime ?? '' : addMinutes(startTime, NEW_EVENT_MIN),
+      endTime: from ? from.endTime ?? '' : draft?.endTime ?? addMinutes(startTime, NEW_EVENT_MIN),
       repeat: repeatForm(startDay, base),
-      mode: base?.audience.mode ?? ((you.role === 'admin' || kind === 'hr_event' ? 'all' : 'teams') as AudienceMode),
+      mode: base?.audience.mode ?? usualAudience(you, kind).mode,
       teams: base?.audience.teams ?? (you.role === 'admin' ? [] : [you.team]),
       people: base?.audience.people.map((p) => p.id) ?? ([] as string[]),
-      reminders: base ? remindersOf(base) : [30],
+      reminders: base ? remindersOf(base) : [USUAL_REMINDER_MIN],
       location: only?.location ?? base?.location ?? '',
       colour: base?.colour ?? ('' as ColourName | ''),
       free: base?.free ?? false,
@@ -268,7 +273,7 @@ export default function CompanyEventForm({ day, time, you, existing, copyOf, on,
         </div>
       )}
       <Problem>{(tried && problem) || (save.isError && !conflictOf(save.error) && errorMessage(save.error, 'Could not save. Check your internet and press Save again.'))}</Problem>
-      <div className="flex flex-wrap gap-2">
+      <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-wrap gap-2 border-t border-gray-200 bg-white px-4 py-3 sm:-mx-5 sm:-mb-5 sm:px-5">
         <button type="submit" disabled={save.isPending || !!theirs} className={PRIMARY}>{save.isPending && <Loader2 className="h-4 w-4 animate-spin" />} Save</button>
         <button type="button" onClick={onCancel} className={PLAIN}>Back</button>
       </div>

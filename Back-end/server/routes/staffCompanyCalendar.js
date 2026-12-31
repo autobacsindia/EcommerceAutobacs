@@ -5,6 +5,7 @@
  *
  *   GET   /?from=&to=               everything this person may see, at most six weeks
  *   GET   /history?cursor=         every change to what this person may change, newest first
+ *   GET   /holidays?year=          this person's holidays in one year, for the year view
  *   GET   /people                   who they may invite
  *   GET   /events/:id               one event, in full
  *   GET   /events/:id/history       every change, for those who can edit it
@@ -28,6 +29,7 @@ import { setSalaryDate } from '../services/hr/salaryDate.js';
 import { isFeatureOn } from '../services/featureFlagService.js';
 import { companyFeed } from '../services/companyCalendar/feed.js';
 import { clashesFor } from '../services/companyCalendar/clashes.js';
+import { holidaysOf } from '../services/companyCalendar/hrFacts.js';
 import { pickList } from '../services/companyCalendar/people.js';
 import { cancelEvent, createEvent, eventHistory, getEvent, restoreEvent, updateEvent } from '../services/companyCalendar/events.js';
 import { calendarHistory } from '../services/companyCalendar/history.js';
@@ -57,6 +59,9 @@ router.get('/', asyncHandler(async (req, res) => {
 }));
 router.get('/history', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await calendarHistory(req.user, { cursor: str(req.query.cursor) })) });
+}));
+router.get('/holidays', asyncHandler(async (req, res) => {
+  res.json({ success: true, holidays: await holidaysOf(req.user, str(req.query.year)) });
 }));
 router.get('/people', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await pickList(req.user)) });
