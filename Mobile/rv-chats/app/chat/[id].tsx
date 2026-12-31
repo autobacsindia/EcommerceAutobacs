@@ -221,7 +221,7 @@ export default function ChatScreen() {
           ),
         }}
       />
-      <PinnedStrip key={id} channelId={id} onJump={jumpToPin} />
+      <PinnedStrip key={`pins-${id}`} channelId={id} onJump={jumpToPin} />
       <View style={{ flex: 1 }}>
         {timeline.isPending ? (
           <MessagesSkeleton />
