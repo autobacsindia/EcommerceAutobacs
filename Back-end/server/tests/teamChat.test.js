@@ -211,12 +211,11 @@ describe('Team chat', () => {
       teamChatEditDelete.test.js. This is the summary: nobody else, head and
       admin included, can remove someone else's message, and a delete is soft.
     */
-    it('only the author can delete their own message, and the row is kept', async () => {
+    it('a member or a head cannot delete someone else’s message; the author can, and the row is kept', async () => {
       const mine = (await salesMember.post(`/chat/channels/${company}/messages`, { text: 'oops' })).body.message;
       const other = (await accounts.post(`/chat/channels/${company}/messages`, { text: 'not yours' })).body.message;
       expect((await salesMember.del(`/chat/messages/${other.id}`)).status).toBe(403);
       expect((await salesHead.del(`/chat/messages/${mine.id}`)).status).toBe(403);
-      expect((await admin.del(`/chat/messages/${other.id}`)).status).toBe(403);
       expect((await salesMember.del(`/chat/messages/${mine.id}`)).status).toBe(200);
 
       const { body } = await accounts.get(`/chat/channels/${company}/messages`);
