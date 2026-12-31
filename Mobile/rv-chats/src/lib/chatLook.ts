@@ -86,7 +86,7 @@ export function isBetweenTeams(c: Pick<Channel, 'kind' | 'audience' | 'key'>): b
   return c.kind === 'space' && (c.audience === 'teams' || (c.key ?? '').startsWith('pair:'));
 }
 
-export function chatLook(c: Pick<Channel, 'kind' | 'group' | 'key' | 'audience' | 'name' | 'team' | 'id'>): ChatLook | null {
+export function chatLook(c: Pick<Channel, 'kind' | 'group' | 'key' | 'audience' | 'name' | 'team' | 'id' | 'whoJoins'>): ChatLook | null {
   if (c.kind === 'dm' && !c.group) return null;
   const [kind, a, b] = (c.key ?? '').split(':');
   if (c.key === 'company' || c.audience === 'all') return look('megaphone', 'blue');
@@ -98,7 +98,7 @@ export function chatLook(c: Pick<Channel, 'kind' | 'group' | 'key' | 'audience' 
   }
   if (kind === 'team' && TEAMS[a]) return look(TEAMS[a].icon, TEAMS[a].hue);
   if (c.team && TEAMS[c.team] && c.kind === 'space' && c.audience === 'team') return look(TEAMS[c.team].icon, TEAMS[c.team].hue);
-  if (c.kind === 'space' && c.audience === 'members') return look('lock-closed', hueOf(c.name));
+  if (c.kind === 'space' && c.audience === 'members') return look(c.whoJoins && c.whoJoins !== 'invite' ? 'people' : 'lock-closed', hueOf(c.name));
   // Groups of a few people and topic spaces. Seeded by id too, so two groups
   // with similar names still differ.
   return look(topicIcon(c.name, `${c.name}:${c.id}`), hueOf(`${c.name}:${c.id}`));
