@@ -10,7 +10,7 @@ import type { StoreBrand } from './storeData';
  * on desktop, swipe on phones — so the whole range is one gesture away without a
  * separate "see all" page.
  */
-export default function BrandStrip({ brands }: { brands: StoreBrand[] }) {
+export default function BrandStrip({ brands, moreHref, title = 'Shop by brand' }: { brands: StoreBrand[]; title?: string; /** Adds a "View all brands" link beside the title. */ moreHref?: string }) {
   const track = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ start: true, end: false });
 
@@ -31,7 +31,8 @@ export default function BrandStrip({ brands }: { brands: StoreBrand[] }) {
   return (
     <section className="st-card" aria-labelledby="sh-brands">
       <div className="st-row-head">
-        <h2 id="sh-brands" className="st-h2">Shop by brand</h2>
+        <h2 id="sh-brands" className="st-h2">{title}</h2>
+        {moreHref && <Link href={moreHref} className="st-link">View All Brands</Link>}
       </div>
       <div className="st-row-wrap">
         <div className="sh-brands" ref={track} onScroll={update}>

@@ -37,7 +37,7 @@ beforeAll(() => {
   window.matchMedia = jest.fn().mockImplementation((media: string) => ({ matches: false, media, addEventListener: jest.fn(), removeEventListener: jest.fn() }));
 });
 
-describe.each([[null], ['christmas'], ['blackfriday'], ['diwali']])('banner: %s', (themeKey) => {
+describe.each([[null], ['newyear'], ['christmas'], ['blackfriday'], ['diwali']])('banner: %s', (themeKey) => {
   it('has the button beside its own ones while the offer is open', () => {
     home(themeKey, offer());
     // The sale banners carry two: one for phones, one for wide screens (CSS shows one).

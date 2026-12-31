@@ -13,6 +13,8 @@ import { DealsShelf, FestiveHero, FestiveOffers, FestiveScope, FestiveSwitch, Fe
 import { buildGiftTiers, type GiftTier } from './giftTiers';
 import { claimShelves } from './uniqueShelves';
 import { buildPremiumPicks } from './shelfOrder';
+import { NewYearBanners, NewYearCategories, NewYearCountBar, NewYearDeals, NewYearGate, type NewYearBanner } from './NewYearHome';
+import ShopByVehicleCard from './ShopByVehicleCard';
 import './store.css';
 
 /**
@@ -226,6 +228,26 @@ export function buildShelves(data: StoreHomeData, festive = false, heroHrefs: st
   return { topDeals, deals, premiumPicks, giftTiers, bestSellers, categoryRows, newArrivals };
 }
 
+/** The six New Year banners: each points at a shelf and shows a product from it; an empty shelf has none. */
+export function buildNewYearBanners(shelves: Pick<ReturnType<typeof buildShelves>, 'premiumPicks' | 'bestSellers' | 'newArrivals' | 'categoryRows'>): { large: NewYearBanner[]; small: NewYearBanner[] } {
+  const banner = (title: string, href: string, products: StoreProduct[], text?: string): NewYearBanner[] => {
+    const image = products.find((p) => p.image)?.image;
+    return image ? [{ title, text, href, image }] : [];
+  };
+  return {
+    large: [
+      ...banner('Premium Picks', '/products?sort=price_desc', shelves.premiumPicks, 'Handpicked upgrades for performance, style and comfort.'),
+      ...banner('Best Sellers', '/products?sort=sales_desc', shelves.bestSellers, 'Customer favourites, trusted across India.'),
+      ...banner('New Arrivals', '/products', shelves.newArrivals, 'The latest car upgrades now in store.'),
+    ],
+    // The category's own studio picture: a product photo can be a collage or an advert.
+    small: shelves.categoryRows.flatMap((row) => {
+      const title = `Top in ${row.category.name}`;
+      return row.category.image ? [{ title, href: row.category.href, image: row.category.image }] : banner(title, row.category.href, row.products);
+    }),
+  };
+}
+
 /**
  * The light, Amazon-style store home page: dark header (for the white logo), green
  * category bar, offers carousel with overlapping category cards, then product
@@ -268,12 +290,26 @@ export default function StoreHome({
         {/* While the admin festival theme is live the banner carousel gives way to
             the festive hero; everything else stays where customers expect it. */}
         <FestiveSwitch
-          festive={<FestiveHero {...festiveHero} freeDelivery={freeDelivery} rating={heroRating} couponOffer={couponOffer} />}
+          festive={<FestiveHero {...festiveHero} freeDelivery={freeDelivery} rating={heroRating} couponOffer={couponOffer} slides={slides} />}
           normal={<HeroBanners slides={slides} rating={heroRating} couponOffer={couponOffer} />}
         />
         <div className="sh-content">
-          <CategoryCards categories={data.categories} deals={shelves.topDeals} />
-          <FestiveOffers maxOff={festiveHero.maxOff} dealsTotal={festiveHero.dealsTotal} freeDelivery={freeDelivery} />
+          {/* New Year: the owner's green design, top to bottom, ahead of the usual shelves. */}
+          <NewYearGate>
+            <div className="ny-top">
+              <NewYearCountBar maxOff={festiveHero.maxOff} dealsTotal={festiveHero.dealsTotal} />
+              <NewYearCategories categories={data.categories} />
+              <NewYearDeals photos={festiveHero.photos} />
+              <NewYearBanners {...buildNewYearBanners(shelves)} />
+              <BrandStrip brands={data.brands} title="Shop by Brand" moreHref="/brands" />
+              <ShopByVehicleCard title="Find Parts for Your Vehicle" text="Get the right parts that fit your car." cta="Find Parts" />
+              <TrustStrip />
+            </div>
+          </NewYearGate>
+          <NewYearGate off>
+            <CategoryCards categories={data.categories} deals={shelves.topDeals} />
+            <FestiveOffers maxOff={festiveHero.maxOff} dealsTotal={festiveHero.dealsTotal} freeDelivery={freeDelivery} />
+          </NewYearGate>
           <DealsShelf products={shelves.deals} />
           <ProductRow
             id="sh-premium"
@@ -291,7 +327,7 @@ export default function StoreHome({
             products={shelves.bestSellers}
             rankBadges={3}
           />
-          <TrustStrip />
+          <NewYearGate off><TrustStrip /></NewYearGate>
           {/* Customer reviews sit with the trust strip, mid-page, instead of after
               the brand logos at the very bottom where most visitors never got. */}
           <ReviewStrip
@@ -317,7 +353,7 @@ export default function StoreHome({
             href="/products"
             products={shelves.newArrivals}
           />
-          <BrandStrip brands={data.brands} />
+          <NewYearGate off><BrandStrip brands={data.brands} /></NewYearGate>
           <FestiveWish />
         </div>
       </main>

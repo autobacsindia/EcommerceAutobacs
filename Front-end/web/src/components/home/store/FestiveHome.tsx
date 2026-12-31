@@ -10,6 +10,8 @@ import { festivalVars } from '@/components/festival/festivalStyle';
 import { isSaleEventTheme } from '@/lib/festival/themes';
 import { GIFT_BAND_LIMITS, type GiftTier } from './giftTiers';
 import BlackFridayHero from './BlackFridayHero';
+import { NewYearHero } from './NewYearHome';
+import type { BannerSlide } from './HeroBanners';
 import type { StoreProduct, StoreReviewSummary } from './storeData';
 import GenerateCouponButton from '@/components/gift/GenerateCouponButton';
 import type { HomeCouponOffer } from '@/lib/homeCoupon';
@@ -76,6 +78,7 @@ export function FestiveHero({
   freeDelivery = false,
   rating = null,
   couponOffer = null,
+  slides = [],
 }: {
   photos: FestiveHeroPhoto[];
   maxOff: number;
@@ -89,11 +92,16 @@ export function FestiveHero({
   rating?: StoreReviewSummary | null;
   /** The open coupon offer (server); the banner's "Generate coupon" button shows only with one. */
   couponOffer?: HomeCouponOffer | null;
+  /** The usual banners; the New Year hero is a carousel and shows them after its own. */
+  slides?: BannerSlide[];
 }) {
   const festival = useFestival();
   const { formatPrice } = useCurrency();
   if (!festival) return null;
   const { tokens } = festival;
+  if (tokens.style === 'newyear') {
+    return <NewYearHero tokens={tokens} slides={slides} maxOff={maxOff} showPerks={freeDelivery} rating={rating} couponOffer={couponOffer} />;
+  }
   if (isSaleEventTheme(tokens)) {
     return (
       <BlackFridayHero
@@ -194,12 +202,11 @@ export function FestiveOffers({
   const { tokens } = festival;
   const seal = freeDelivery ? tokens.freeDeliverySeal : undefined;
   const xmas = tokens.style === 'christmas';
-  const icons = xmas || tokens.style === 'newyear';
   return (
     <section className="bfo" data-fx-style={tokens.style} style={festivalVars(tokens)} aria-label={`${tokens.name} offers`} data-testid="festive-offers">
       {maxOff > 0 && (
         <Link href="/offers" className="bfo-card bfo-card-red" data-festive-tap>
-          {icons && <GiftIcon className="bfo-ico" />}
+          {xmas && <GiftIcon className="bfo-ico" />}
           <span className="bfo-kicker">{tokens.name} deals</span>
           <span className="bfo-big">Up to {maxOff}% off</span>
           <span className="bfo-text">
@@ -210,7 +217,7 @@ export function FestiveOffers({
       )}
       {seal && (
         <Link href="/offers" className="bfo-card bfo-card-gold">
-          {icons && <TruckIcon className="bfo-ico" />}
+          {xmas && <TruckIcon className="bfo-ico" />}
           <span className="bfo-kicker">{seal.top}</span>
           <span className="bfo-big">{seal.middle}</span>
           <span className="bfo-text">{seal.bottom} on {tokens.name} orders</span>
@@ -218,8 +225,8 @@ export function FestiveOffers({
         </Link>
       )}
       <Link href="/vehicles" className="bfo-card bfo-card-dark">
-        {icons && <CarIcon className="bfo-ico" />}
-        <span className="bfo-kicker">{xmas ? 'Make it Christmas-ready' : tokens.style === 'newyear' ? 'Start 2027 right' : 'Made for your car'}</span>
+        {xmas && <CarIcon className="bfo-ico" />}
+        <span className="bfo-kicker">{xmas ? 'Make it Christmas-ready' : 'Made for your car'}</span>
         <span className="bfo-big">Shop by vehicle</span>
         <span className="bfo-text">Pick your car — see only parts that fit →</span>
         {xmas && <span className="bfo-flake" aria-hidden="true">❄</span>}
