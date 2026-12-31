@@ -177,7 +177,12 @@ export function navFor(team: string, isHead: boolean, canSell: boolean, installe
   }
   // GTM head only: customers' ratings of the salespeople (read only). The API refuses other heads.
   // GTM: everyone (the head included) sees their OWN Roav Points; the API scopes it to them.
-  if (team === 'sales') nav.push({ href: '/team/roav-points', label: 'My Roav Points', icon: Trophy });
+  if (team === 'sales') {
+    nav.push(
+      { href: '/team/roav-points', label: 'My Roav Points', icon: Trophy },
+      { href: '/team/roav-points/calculator', label: 'Points calculator', icon: Calculator },
+    );
+  }
   // Accounts: everyone's Roav Points, view only (the API allows admin + accounts).
   if (team === 'accounts') nav.push({ href: '/team/roav-points/all', label: 'Roav Points', icon: Trophy });
   // Sales sends Google review screenshots; the marketing head checks them (the API decides who may).
