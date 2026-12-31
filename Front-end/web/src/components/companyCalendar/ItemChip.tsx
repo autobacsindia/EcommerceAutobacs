@@ -1,8 +1,9 @@
-import type { MouseEvent } from 'react';
+import type { MouseEvent, PointerEvent } from 'react';
 import { formatDueTime } from '@/components/tasks/types';
 import { allDayOn, itemTime, lookOf, spoken, type FeedItem } from './types';
 
 export type OpenItem = (i: FeedItem, at: DOMRect) => void;
+export type GrabItem = (e: PointerEvent, i: FeedItem) => void;
 type Props = { item: FeedItem; onOpen: OpenItem };
 export const placeOf = (e: MouseEvent<HTMLElement>) => e.currentTarget.getBoundingClientRect();
 export const isDone = (i: FeedItem) => i.kind !== 'company' && i.kind !== 'hr' && i.done;
@@ -10,13 +11,13 @@ const isLate = (i: FeedItem) => i.kind !== 'company' && i.kind !== 'hr' && i.lat
 const hint = (i: FeedItem) => [`${lookOf(i).one}: ${i.title}`, itemTime(i)].filter(Boolean).join(' · ');
 
 /** One line in the month or the all-day row. A whole day is a filled bar; a time is a dot, the time and the title. */
-export function Chip({ item, onOpen, before = false, after = false }: Props & { before?: boolean; after?: boolean }) {
+export function Chip({ item, onOpen, onGrab, before = false, after = false, ghost = false }: Props & { onGrab?: GrabItem; before?: boolean; after?: boolean; /** Being dragged: its old place. */ ghost?: boolean }) {
   const look = lookOf(item);
   const solid = allDayOn(item);
   return (
-    <button type="button" data-item={item.key} onClick={(e) => onOpen(item, placeOf(e))} title={hint(item)} aria-label={spoken(item)}
+    <button type="button" data-item={item.key} onClick={(e) => onOpen(item, placeOf(e))} onPointerDown={onGrab && ((e) => onGrab(e, item))} title={hint(item)} aria-label={spoken(item)}
       style={solid ? { background: look.main, color: '#ffffff' } : undefined}
-      className={`flex h-5 w-full min-w-0 items-center gap-1 rounded px-1 text-left text-xs leading-5 sm:px-1.5 ${solid ? 'font-medium hover:brightness-95' : 'text-gray-900 hover:bg-gray-200'} ${before ? 'rounded-l-none' : ''} ${after ? 'rounded-r-none' : ''} ${isDone(item) ? 'line-through opacity-60' : ''}`}>
+      className={`flex h-5 w-full min-w-0 items-center gap-1 rounded px-1 text-left text-xs leading-5 sm:px-1.5 ${solid ? 'font-medium hover:brightness-95' : 'text-gray-900 hover:bg-gray-200'} ${before ? 'rounded-l-none' : ''} ${after ? 'rounded-r-none' : ''} ${ghost ? 'opacity-40' : ''} ${isDone(item) ? 'line-through opacity-60' : ''}`}>
       {solid ? <look.icon aria-hidden className="hidden h-3 w-3 shrink-0 sm:block" /> : <span aria-hidden className="h-2 w-2 shrink-0 rounded-full ring-1 ring-[rgb(255_255_255/0.5)]" style={{ background: look.main }} />}
       <span className="truncate">{isLate(item) && <b className="mr-1">!</b>}{item.time && !before && <span className="mr-1 hidden sm:inline">{formatDueTime(item.time)}</span>}{item.title}</span>
     </button>

@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { ChevronLeft, ChevronRight, History, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, History, Keyboard, Plus, Search } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { ShortcutsDialog, useHotkeys, type ShortcutGroup } from '@/components/panel/shortcuts';
+import { staffKeys } from '@/hooks/queries/keys';
 import { useRefreshCalendar } from '@/components/staff/calendar/api';
 import { showActionMessage } from '@/components/ui/ActionMessage';
 import ItemPopup from '@/components/staff/calendar/ItemPopup';
@@ -11,7 +14,7 @@ import { MonthPicker } from '@/components/staff/calendar/SalesCalendar';
 import { errorMessage } from '@/components/staff/sales/types';
 import { todayIST } from '@/components/tasks/types';
 import { addDays, addMonths, longDayLabel, monthGrid, monthLabel, monthStart } from '@/lib/monthGrid';
-import { useCompanyFeed } from './api';
+import { conflictOf, updateCompanyEvent, useCompanyFeed } from './api';
 import AddPopup from './AddPopup';
 import CompanyEventPopup, { type Undo } from './CompanyEventPopup';
 import HistoryPanel from './HistoryPanel';
@@ -19,12 +22,15 @@ import HrItemPopup from './HrItemPopup';
 import { ItemList } from './ItemChip';
 import MiniMonth from './MiniMonth';
 import MonthView from './MonthView';
+import MoveBox from './MoveBox';
+import { moveBody, sameWhen, undoBody, whenWords, type MoveScope, type When } from './move';
+import SearchPanel from './SearchPanel';
 import QuickAdd, { type Draft } from './QuickAdd';
 import ScheduleView from './ScheduleView';
 import Snack, { type SnackMessage } from './Snack';
 import TimeView from './TimeView';
 import YearView from './YearView';
-import { LAYERS, LAYER_KEYS, groupByDay, layerOf, sourcesText, type CompanyEvent, type CompanyOccurrence, type EventWrite, type FeedItem, type HrItem, type Layer, type SalesItem } from './types';
+import { LAYERS, LAYER_KEYS, groupByDay, layerOf, sourcesText, type CompanyEvent, type CompanyFeed, type CompanyOccurrence, type EventWrite, type FeedItem, type HrItem, type Layer, type SalesItem } from './types';
 
 /**
  * The company calendar, for every team, in the staff, admin and HR panels. The server decides
@@ -45,13 +51,24 @@ const ICON_SMALL = 'rounded-lg p-1 text-gray-700 hover:bg-gray-200';
 const NO_DAYS: string[] = [];
 
 type Open =
-  | { kind: 'quick'; day: string; time?: string }
+  | { kind: 'quick'; day: string; time?: string; endTime?: string }
+  | { kind: 'move'; item: CompanyOccurrence; to: When }
+  | { kind: 'search' }
+  | { kind: 'keys' }
   | { kind: 'create'; day: string; time?: string; draft?: Draft; copyOf?: CompanyEvent }
   | { kind: 'day'; day: string }
   | { kind: 'history' }
   | { kind: 'company'; id: string; on?: CompanyOccurrence }
   | { kind: 'hr'; item: HrItem }
   | { kind: 'sales'; item: SalesItem };
+
+/** The same letters as in Google Calendar. */
+const VIEW_KEYS: Record<string, View> = { d: 'day', w: 'week', m: 'month', x: 'days4', y: 'year', a: 'schedule' };
+const SHORTCUTS: ShortcutGroup[] = [
+  { title: 'Go to', items: [{ keys: ['T'], label: 'Today' }, { keys: ['J'], label: 'Next' }, { keys: ['K'], label: 'Previous' }, { keys: ['S'], label: 'Search' }] },
+  { title: 'Show', items: Object.entries(VIEW_KEYS).map(([k, v]) => ({ keys: [k.toUpperCase()], label: VIEWS.find((x) => x.key === v)!.label })) },
+  { title: 'Do', items: [{ keys: ['C'], label: 'Create' }, { keys: ['Esc'], label: 'Close a window, or let go of what you drag' }, { keys: ['?'], label: 'This list' }] },
+];
 
 const remember = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* not remembered, still applied */ } };
 const recall = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -83,6 +100,8 @@ export default function CompanyCalendar() {
   const [hidden, setHidden] = useState<Set<Layer>>(new Set());
   const [mini, setMini] = useState(() => monthStart(todayIST()));
   useEffect(() => setMini(monthStart(picked)), [picked]);
+  /** Kept, so going back to the search shows the same list. */
+  const [sought, setSought] = useState('');
   const dirty = useRef(false);
   useEffect(() => {
     setHidden(readHidden());
@@ -145,12 +164,38 @@ export default function CompanyCalendar() {
     // A retry can meet the first save: show what was really stored.
     setOpen(res.outcome === 'duplicate' ? { kind: 'company', id: res.event.id } : null);
   };
-  const openItem = (i: FeedItem, at: DOMRect) => show(i.kind === 'company' ? { kind: 'company', id: i.id, on: i } : i.kind === 'hr' ? { kind: 'hr', item: i } : { kind: 'sales', item: i }, at);
+  const openItem = (i: FeedItem, at: DOMRect | null) => show(i.kind === 'company' ? { kind: 'company', id: i.id, on: i } : i.kind === 'hr' ? { kind: 'hr', item: i } : { kind: 'sales', item: i }, at);
+  const qc = useQueryClient();
+  /** Shown in its new place at once; the server decides, and a refusal puts it back. */
+  const save = async (item: CompanyOccurrence, to: When, scope: MoveScope, e: CompanyEvent | null) => {
+    setOpen(null);
+    setMessage({ text: 'Saving…' });
+    await qc.cancelQueries({ queryKey: staffKeys.companyDays() });
+    qc.setQueriesData<CompanyFeed>({ queryKey: staffKeys.companyDays() }, (feed) => feed && { ...feed, items: feed.items.map((i) => (i.key === item.key ? { ...item, ...to } : i)) });
+    try {
+      const { outcome, event } = await updateCompanyEvent(item.id, { rev: e?.rev ?? item.rev, ...moveBody(e, item, to, scope) });
+      const back = outcome === 'saved' ? undoBody(e, item, scope) : null;
+      changed(`“${item.title}” is now ${whenWords(to)}${scope === 'one' || !e ? '' : scope === 'all' ? ', on all dates' : ', and the later dates too'}.`, back ? () => updateCompanyEvent(event.id, { rev: event.rev, ...back }) : undefined);
+    } catch (err) {
+      changed(conflictOf(err) ? 'Someone changed this event just now, so it was not moved. Look at it again.' : errorMessage(err, 'Could not move it. Check your internet and try again.'));
+    }
+  };
+  const move = (item: CompanyOccurrence, to: When) => {
+    if (sameWhen(item, to)) return;
+    if (item.repeat) show({ kind: 'move', item, to }); else void save(item, to, 'all', null);
+  };
   const openDay = (day: string) => { setPicked(day); setView('day'); };
 
   const what = VIEWS.find((v) => v.key === view)!.what;
   const nothing = view !== 'schedule' && view !== 'year' && !!q.data && !q.isPlaceholderData && ![...byDay.entries()].some(([d, l]) => l.length && (view !== 'month' || d.startsWith(picked.slice(0, 7))));
   const create = () => show({ kind: 'create', day: picked < today ? today : picked });
+  useHotkeys([
+    ...Object.entries(VIEW_KEYS).map(([key, v]) => ({ key, run: () => setView(v) })),
+    { key: 't', run: () => setPicked(today) }, { key: 'j', run: () => step(1) }, { key: 'n', run: () => step(1) }, { key: 'k', run: () => step(-1) }, { key: 'p', run: () => step(-1) },
+    { key: 'c', run: (e) => { e.preventDefault(); if (canAdd) create(); } },
+    { key: 's', run: (e) => { e.preventDefault(); show({ kind: 'search' }); } },
+    { key: '?', run: () => show({ kind: 'keys' }) },
+  ], !open);
   const filters = (
     <fieldset>
       <legend className="mb-1 text-sm font-semibold text-gray-900">Calendars</legend>
@@ -176,6 +221,7 @@ export default function CompanyCalendar() {
           : <MonthPicker first={monthStart(view === 'week' ? days[3] : picked)} onPick={(f) => setPicked(today.startsWith(f.slice(0, 7)) ? today : f)} />}
         <div className="ml-auto flex items-center gap-2 max-sm:w-full">
           <details className="relative lg:hidden"><summary className={`${PLAIN} cursor-pointer`}>Calendars</summary><div className="absolute left-0 z-30 mt-1 w-72 rounded-xl border border-gray-200 bg-white p-3 shadow-xl sm:left-auto sm:right-0">{filters}</div></details>
+          <button type="button" onClick={() => show({ kind: 'search' })} aria-label="Search" title="Search (S)" className={ICON_BTN}><Search aria-hidden className="h-5 w-5" /></button>
           {runs && <button type="button" onClick={() => show({ kind: 'history' })} aria-label="History" title="History of changes" className={ICON_BTN}><History aria-hidden className="h-5 w-5" /></button>}
           <select aria-label="View" value={view} onChange={(e) => setView(e.target.value as View)} className="min-h-10 rounded-lg border border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800 max-sm:ml-auto">{VIEWS.map((v) => <option key={v.key} value={v.key}>{v.label}</option>)}</select>
         </div>
@@ -200,14 +246,15 @@ export default function CompanyCalendar() {
                 <button type="button" aria-label="Small calendar: next month" onClick={() => setMini(addMonths(mini, 1))} className={ICON_SMALL}><ChevronRight aria-hidden className="h-4 w-4" /></button></span></div>
           )} />
           {filters}
+          <button type="button" onClick={() => show({ kind: 'keys' })} className="inline-flex items-center gap-2 rounded-lg px-1 py-1 text-xs font-medium text-gray-700 hover:bg-gray-100"><Keyboard aria-hidden className="h-4 w-4" /> Keyboard shortcuts</button>
         </aside>
         <div aria-busy={q.isLoading || q.isPlaceholderData} className={q.isPlaceholderData ? 'opacity-60' : ''}>
           {view === 'month' ? (
             <MonthView {...{ days, today, items, byDay, closed, picked, setPicked, canAdd }} month={picked.slice(0, 7)} onItem={openItem} onDay={openDay}
-              onMore={(day, at) => show({ kind: 'day', day }, at)} onEmpty={(day, at) => show({ kind: 'quick', day }, at)} />
+              onMore={(day, at) => show({ kind: 'day', day }, at)} onEmpty={(day, at) => show({ kind: 'quick', day }, at)} onMove={move} />
           ) : view === 'year' ? <YearView year={picked.slice(0, 4)} today={today} onDay={openDay} onMonth={(first) => { setPicked(first); setView('month'); }} />
             : view === 'schedule' ? <ScheduleView {...{ days, today, byDay }} onItem={openItem} onDay={openDay} />
-              : <TimeView {...{ days, today, items, byDay, closed, canAdd }} onItem={openItem} onDay={openDay} onSlot={(day, time, at) => show({ kind: 'quick', day, time }, at)} />}
+              : <TimeView {...{ days, today, items, byDay, closed, canAdd }} onItem={openItem} onDay={openDay} onSlot={(day, time, at, endTime) => show({ kind: 'quick', day, time, endTime }, at)} onMove={move} />}
           {q.isLoading && <p className="mt-3 text-sm text-gray-600">Loading…</p>}
           {nothing && <p className="mt-3 text-sm text-gray-600">Nothing {view === 'month' ? `in ${monthLabel(monthStart(picked))}` : view === 'week' ? 'this week' : view === 'days4' ? 'on these days' : 'on this day'}{hidden.size ? ' with these ticks' : ''}.{canAdd && ' Press Create to add something.'}</p>}
         </div>
@@ -218,7 +265,7 @@ export default function CompanyCalendar() {
 
       {open?.kind === 'quick' && you && (
         <Popup title="New on the calendar" anchor={anchor} onClose={close}>
-          <QuickAdd day={open.day} time={open.time} you={you} onSaved={created} onDirty={setDirty} onMore={(draft) => { show({ kind: 'create', day: draft.day, time: draft.time, draft }); dirty.current = !!draft.title; }} />
+          <QuickAdd day={open.day} time={open.time} endTime={open.endTime} you={you} onSaved={created} onDirty={setDirty} onMore={(draft) => { show({ kind: 'create', day: draft.day, time: draft.time, draft }); dirty.current = !!draft.title; }} />
         </Popup>
       )}
       {open?.kind === 'create' && you && (
@@ -230,6 +277,13 @@ export default function CompanyCalendar() {
           {canAdd && open.day >= today && <button type="button" data-autofocus onClick={() => show({ kind: 'create', day: open.day })} className={`${PRIMARY} mt-4`}><Plus className="h-4 w-4" /> Add to this day</button>}
         </Popup>
       )}
+      {open?.kind === 'move' && (
+        <Popup title="Move a repeating event" onClose={close}><MoveBox item={open.item} to={open.to} today={today} onPick={(scope, e) => void save(open.item, open.to, scope, e)} onClose={close} /></Popup>
+      )}
+      {open?.kind === 'search' && (
+        <Popup title="Search" onClose={close}><SearchPanel text={sought} onText={setSought} onOpen={(i) => { setPicked(i.day); openItem(i, null); }} /></Popup>
+      )}
+      {open?.kind === 'keys' && <ShortcutsDialog groups={SHORTCUTS} onClose={close} />}
       {open?.kind === 'history' && (
         <Popup title="History of changes" onClose={close}><HistoryPanel onOpen={(id) => show({ kind: 'company', id })} /></Popup>
       )}

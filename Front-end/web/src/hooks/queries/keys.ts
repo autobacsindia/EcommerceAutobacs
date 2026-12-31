@@ -324,6 +324,8 @@ export const staffKeys = {
   calendarItem: (key: string) => [...staffKeys.calendar(), 'item', key] as const,
   calendarLeadSearch: (q: string) => [...staffKeys.calendar(), 'lead-search', q] as const,
   /** The company calendar sits under `calendar()`: a sales change made from it refreshes both. */
+  companyDays: () => [...staffKeys.calendar(), 'company', 'days'] as const,
+  companySearch: (q: string) => [...staffKeys.calendar(), 'company', 'search', q] as const,
   companyCalendar: (from: string, to: string) => [...staffKeys.calendar(), 'company', 'days', from, to] as const,
   companyEvent: (id: string) => [...staffKeys.calendar(), 'company', 'event', id] as const,
   companyEventHistory: (id: string) => [...staffKeys.calendar(), 'company', 'history', id] as const,
