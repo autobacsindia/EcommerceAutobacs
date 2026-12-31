@@ -209,6 +209,7 @@ export const listFilters = {
         { value: 'partner_application', label: 'Partner application' },
         { value: 'instagram_comment', label: 'Instagram comment' },
         { value: 'instagram_dm', label: 'Instagram message' },
+        { value: 'phone_call', label: 'Phone call' },
         { value: 'qr_coupon', label: 'QR coupon' },
         { value: 'gift_coupon', label: 'Gift coupon' },
         { value: 'dormant_user', label: 'Never purchased' },

@@ -83,6 +83,8 @@ const KINDS = Object.freeze({
   sales_none: { group: 'leads', title: (r) => clip(r.title, 100) || 'No sale closed lately', body: (r) => clip(r.text, 300) },
   sales_month: { group: 'leads', title: (r) => clip(r.title, 100) || 'The month is ending', body: (r) => clip(r.text, 300) },
   call_missed: { group: 'leads', title: (r) => clip(r.title, 100) || 'Missed call', body: (r) => clip(r.text, 300) },
+  call_answered: { group: 'leads', title: (r) => clip(r.title, 100) || 'Your customer called', body: (r) => clip(r.text, 300) },
+  call_overdue: { group: 'leads', title: (r) => clip(r.title, 100) || 'A call back is late', body: (r) => clip(r.text, 300) },
   calendar_reminder: { group: 'calendar', title: (r) => clip(r.title, 100) || 'Calendar reminder', body: (r) => clip(r.text, 200) },
   calendar_assigned: { group: 'calendar', title: (r) => clip(r.title, 100) || 'New on your calendar', body: (r) => clip(r.text, 200) },
   calendar_moved: { group: 'calendar', title: (r) => clip(r.title, 100) || 'A calendar event moved', body: (r) => clip(r.text, 200) },
@@ -91,7 +93,7 @@ const KINDS = Object.freeze({
 export const KNOWN_KINDS = Object.freeze(Object.keys(KINDS));
 
 const QUOTATION_KINDS = new Set(['discount_requested', 'discount_decided', 'carkart_request']);
-const SALES_KINDS = new Set(['lead_assigned', 'lead_missed', 'chat_waiting', 'dm_waiting', 'call_missed', 'sales_none', 'sales_month']);
+const SALES_KINDS = new Set(['lead_assigned', 'lead_missed', 'chat_waiting', 'dm_waiting', 'call_missed', 'call_answered', 'call_overdue', 'sales_none', 'sales_month']);
 const SALES_PATH_RE = /^\/(?:(?:leads|meta-leads)(?:\/[a-f\d]{24})?|calls|whatsapp-chats|sales-inbox|roav-points|instagram-chat\/\d{3,32})$/i;
 
 /** The app screen a line opens. Unknown or unsafe → home. */

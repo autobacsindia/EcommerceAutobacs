@@ -78,6 +78,7 @@ const LEAD_SOURCE_LABELS = Object.freeze({
   backorder_waitlist: 'On the waiting list',
   dormant_user: 'Signed up, no order yet',
   whatsapp_chat: 'WhatsApp hand-over',
+  phone_call: 'Rang us',
   partner_application: 'Partner application',
   instagram_comment: 'Commented on Instagram',
   instagram_dm: 'Wrote on Instagram',

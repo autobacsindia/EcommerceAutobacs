@@ -17,7 +17,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { errorMessage, gtmApi, type CallRow } from '../src/api';
 import { RecordingPlayer } from '../src/calls/RecordingPlayer';
 import {
-  callbackDoneLine, callbackOwnerLine, STATUS_TEXT, STATUS_TONE, talkTime, whoLine, type CallStatusFilter, type CallView,
+  callbackDoneLine, callbackOwnerLine, STATUS_TEXT, STATUS_TONE, talkTime, urgencyLine, whoLine, type CallStatusFilter, type CallView,
 } from '../src/lib/calls';
 import { formatWhen } from '../src/lib/dates';
 import { dialable } from '../src/lib/format';
@@ -64,6 +64,8 @@ function CallCard({ c, showUsual }: { c: CallRow; showUsual: boolean }) {
       {who ? <T kind="small">{who}</T> : null}
       {showUsual && c.usualAgent ? <T kind="caption">Usual salesperson: {c.usualAgent.name}</T> : null}
       {owner ? <T kind="small" style={{ color: colors.bad }}>{owner}</T> : null}
+      {urgencyLine(c) ? <T kind="small" style={{ color: colors.bad }}>{urgencyLine(c)}</T> : null}
+      {c.customerOwner ? <T kind="caption">Followed up by {c.customerOwner.name}</T> : null}
       {closed ? <T kind="caption">{closed}</T> : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
         {tel ? <Button label="Call" icon="call-outline" onPress={call} style={{ flexGrow: 1 }} /> : null}

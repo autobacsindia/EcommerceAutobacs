@@ -28,6 +28,7 @@ const SIGNAL_ICONS: Record<LeadSourceType, LucideIcon> = {
   partner_application: Handshake,
   instagram_comment: MessageCircle,
   instagram_dm: MessageCircle,
+  phone_call: Phone,
   qr_coupon: QrCode,
   gift_coupon: Gift,
   dormant_user: Moon,
