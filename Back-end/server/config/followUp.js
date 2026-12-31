@@ -2,7 +2,7 @@
  * Order follow-up engine — every number in one place (services/followUp/*).
  *
  * Owner-approved defaults, 2026-11-23 (shared design contract "followup-design.md"):
- *   office time    Mon–Sat 10:00–18:00 IST (owner, 2026-12-03; was 09:30–18:30),
+ *   office time    Mon–Sat, the company's hours of that day (config/officeHours.js),
  *                  minus STAFF_HOLIDAYS (or SUPPORT_HOLIDAYS)
  *   SLA per stage  in OFFICE minutes (the clock stops at night, on Sundays and holidays)
  *   ladder         remind at 75% of the SLA (panel only) → due at the deadline
@@ -16,24 +16,23 @@
  */
 import { STAGE } from '../utils/teamWorkflow.js';
 import { staffHolidays } from './projectTemplates.js';
+import { officeHoursAt } from './officeHours.js';
 
 export const FOLLOWUP_MODES = Object.freeze(['off', 'shadow', 'live']);
 export const DEFAULT_FOLLOWUP_MODE = 'shadow';
 
 /**
- * Default office hours, IST: 10:00–18:00, Monday–Saturday (owner, 2026-12-03).
- * The single source for every office clock — follow-up ladder, hot soup, task
- * alerts, customer progress notes and My delays. FOLLOWUP_OFFICE_START/END/DAYS
- * override it at runtime.
+ * The default office clock: Monday–Saturday, with no hours of its own, so it follows
+ * the company's hours day by day (config/officeHours.js). Used by the follow-up ladder,
+ * hot soup, task alerts, customer progress notes and My delays.
+ * FOLLOWUP_OFFICE_START/END/DAYS override it at runtime, for every date.
  */
 export const DEFAULT_OFFICE = Object.freeze({
-  startMinute: 10 * 60,
-  endMinute: 18 * 60,
   days: Object.freeze([1, 2, 3, 4, 5, 6]),
 });
 
-/** One default office day in minutes (10:00–18:00 = 480). SLAs say "1 office day" in these. */
-export const OFFICE_DAY_MIN = DEFAULT_OFFICE.endMinute - DEFAULT_OFFICE.startMinute;
+/** One office day in minutes (8 hours, under the old and the new hours). SLAs say "1 office day" in these. */
+export const OFFICE_DAY_MIN = 480;
 
 /** Default SLA per workflow stage, in office minutes. `shipped` is date based (below). */
 export const DEFAULT_SLA_MIN = Object.freeze({
@@ -161,12 +160,15 @@ export function loadFollowUpConfig(env = process.env, log = console.warn) {
     else problems.push(`FOLLOWUP_MODE="${modeRaw}" is not off|shadow|live — using "${DEFAULTS.mode}"`);
   }
 
-  let startMinute = pick('FOLLOWUP_OFFICE_START', readClock, DEFAULTS.office.startMinute);
-  let endMinute = pick('FOLLOWUP_OFFICE_END', readClock, DEFAULTS.office.endMinute);
-  if (endMinute - startMinute < 60) {
-    problems.push('FOLLOWUP_OFFICE_START/END leave under an hour of office time — using 10:00–18:00');
-    startMinute = DEFAULTS.office.startMinute;
-    endMinute = DEFAULTS.office.endMinute;
+  // Neither set (the normal case): no fixed hours, so each day uses the company's own.
+  const setStart = pick('FOLLOWUP_OFFICE_START', readClock, null);
+  const setEnd = pick('FOLLOWUP_OFFICE_END', readClock, null);
+  let hours = {};
+  if (setStart != null || setEnd != null) {
+    const startMinute = setStart ?? officeHoursAt().startMinute;
+    const endMinute = setEnd ?? officeHoursAt().endMinute;
+    if (endMinute - startMinute < 60) problems.push('FOLLOWUP_OFFICE_START/END leave under an hour of office time — using the company hours');
+    else hours = { startMinute, endMinute };
   }
   const days = pick('FOLLOWUP_OFFICE_DAYS', readDays, DEFAULTS.office.days);
 
@@ -187,7 +189,7 @@ export function loadFollowUpConfig(env = process.env, log = console.warn) {
   problems.forEach((p) => warnOnce(p, log));
   return Object.freeze({
     mode,
-    office: Object.freeze({ startMinute, endMinute, days: Object.freeze(days), holidays: staffHolidays(env) }),
+    office: Object.freeze({ ...hours, days: Object.freeze(days), holidays: staffHolidays(env) }),
     sla: Object.freeze(sla),
     parcelGraceDays: pick('FOLLOWUP_PARCEL_GRACE_DAYS', intIn(0, 14), DEFAULTS.parcelGraceDays),
     remindFraction: remindPct / 100,

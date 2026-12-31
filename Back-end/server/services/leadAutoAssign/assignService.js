@@ -8,7 +8,7 @@
  *                    sheet; website leads still 'new' with a signal other than a dormant
  *                    sign-up or a WhatsApp-only chat
  *   when             office hours only. A lead from the night or a Sunday waits for
- *                    10 am, and then has the longer window to be touched
+ *                    opening time, and then has the longer window to be touched
  *   to whom          services/leadAutoAssign/rotation.js — a website lead whose customer
  *                    already has a WhatsApp chat owner in GTM goes to that person
  *   how              the same compare-and-set as "Take lead", and only on a lead with no

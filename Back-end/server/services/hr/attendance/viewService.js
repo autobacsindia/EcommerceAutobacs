@@ -22,7 +22,7 @@ import { shapeDay, shiftFor } from './dayService.js';
 import { calendarFacts } from './calendar.js';
 import { shapePunch, workdayFor } from './punchService.js';
 import { listDevices } from './devices.js';
-import { istDate, monthDates, addDays, weekday } from './time.js';
+import { istDate, monthDates, addDays, weekday, shiftOn } from './time.js';
 import { myReasons } from './reasonService.js';
 import { summariseAttendanceMonth, shiftLengthMinutes } from './monthRules.js';
 import { getHrSettings } from '../settings.js';
@@ -116,7 +116,7 @@ export async function monthView(employee, month, now = new Date()) {
     days,
     leaveByDate: facts.leaveByDate,
     employment: { joinDate: employee.joinDate, exitDate: employee.exitDate },
-    shiftMinutes: shiftLengthMinutes(shift),
+    shiftMinutes: shiftLengthMinutes(shift, month),
     marksPerHalfDayLop: settings.marksPerHalfDayLop ?? 3,
   });
   return {
@@ -237,7 +237,7 @@ export function quietDays(from, days, shift, { holidays = new Set(), leaveByDate
 
 /** The alarm block of the status: what the phone needs to ring at the right times, offline. */
 export function alarmPlan({
-  settings, shift, punches, reasons, quiet, exempt = false,
+  settings, shift, punches, reasons, quiet, exempt = false, startByDate = {},
 }) {
   const breaks = punches.filter((p) => p.type === 'break_start');
   const last = punches[punches.length - 1];
@@ -260,6 +260,8 @@ export function alarmPlan({
       startedAt: last?.type === 'break_start' ? last.at : null,
     },
     quietDays: quiet,
+    // Shift start on each planned day: hours can change between today and then.
+    startByDate,
     answers: reasons,
   };
 }
@@ -277,7 +279,7 @@ export async function myStatus(employee, now = new Date()) {
   ]);
   const date = workdayFor('out', now, { [today]: todayPunches, [yesterday]: yesterdayPunches });
   const punches = date === today ? todayPunches : yesterdayPunches;
-  const [face, shift, sites, day, devices, settings, calendar, reasons] = await Promise.all([
+  const [face, baseShift, sites, day, devices, settings, calendar, reasons] = await Promise.all([
     faceStatus(employee._id),
     shiftFor(employee),
     sitesFor(employee),
@@ -289,6 +291,11 @@ export async function myStatus(employee, now = new Date()) {
   ]);
   const adminLogin = isAdminEmployee(employee, await adminUserIds());
   const state = stateAfter(punches);
+  const quiet = quietDays(date, ALARM_PLAN_DAYS, baseShift, calendar);
+  // Once clocked out, the shift shown is the next working day's. The phone plans the coming
+  // days' alarms from this one shift, so on the eve of a change of hours it must be the new one.
+  const nextWorkday = Array.from({ length: ALARM_PLAN_DAYS - 1 }, (_, i) => addDays(date, i + 1)).find((d) => !quiet[d]);
+  const shift = shiftOn(state === 'out' && nextWorkday ? nextWorkday : date, baseShift);
   return {
     date,
     // The live clocks in the app run on this, not on a phone clock that may be wrong.
@@ -320,7 +327,8 @@ export async function myStatus(employee, now = new Date()) {
     },
     devices: devices.filter((d) => d.active || d.pendingApproval),
     alarms: alarmPlan({
-      settings, shift, punches, reasons, quiet: quietDays(date, ALARM_PLAN_DAYS, shift, calendar), exempt: adminLogin,
+      settings, shift, punches, reasons, quiet, exempt: adminLogin,
+      startByDate: Object.fromEntries(Array.from({ length: ALARM_PLAN_DAYS }, (_, i) => addDays(date, i)).map((d) => [d, shiftOn(d, baseShift).start])),
     }),
   };
 }

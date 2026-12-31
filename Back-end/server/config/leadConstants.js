@@ -181,11 +181,10 @@ export const CONSULTATION_TO_LEAD = {
 /*
   Meta leads: next follow-up deadlines (services/metaLeadDeadlineService.js).
   Deadlines and reminders live inside office hours, India time: a follow-up set
-  for 9 pm moves to 10 am the next working day, and nobody is pinged at night.
+  for 9 pm moves to opening time the next working day, and nobody is pinged at night.
 */
 export const META_LEAD_OFFICE = Object.freeze({
-  startHour: 10,
-  endHour: 18, // office hours 10:00–18:00 (owner, 2026-12-03; was 19)
+  // No hours of its own: each day uses the company's (config/officeHours.js).
   // 0 = Sunday … 6 = Saturday
   days: Object.freeze([1, 2, 3, 4, 5, 6]),
 });
@@ -224,7 +223,7 @@ export const FOLLOW_UP_CLOSING = Object.freeze(['converted', 'not_interested']);
   Automatic lead hand-out (services/leadAutoAssign/, owner 2026-12-19). Every new
   Website lead and Meta lead goes to the next salesperson in turn; untouched after
   the time below (office minutes), it moves on once; missed again, the GTM head hears.
-  A lead that arrived outside office hours waits for 10 am and gets the longer window:
+  A lead that arrived outside office hours waits for opening time and gets the longer window:
   ~20 overnight leads land at once and nobody can call six in 15 minutes.
 */
 export const LEAD_AUTO_ASSIGN = Object.freeze({

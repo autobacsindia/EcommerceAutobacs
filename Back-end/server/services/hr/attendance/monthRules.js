@@ -12,7 +12,7 @@ import { monthDates, shiftWindow, MINUTE_MS } from './time.js';
  * @typedef {object} AttendanceMonthSummary
  * @property {string} month              'YYYY-MM' asked for
  * @property {number} daysInMonth        calendar days in the month (28–31)
- * @property {number} shiftMinutes       the employee's shift length (start→end, e.g. 480 for 10:00–18:00).
+ * @property {number} shiftMinutes       the employee's shift length (start→end, e.g. 480 for 09:00–17:00).
  *                                       Hourly rate = monthly gross ÷ daysInMonth ÷ (shiftMinutes / 60).
  * @property {number} employedDays       days counted: inside joinDate..exitDate AND up to today (IST).
  *                                       After the month ends, = daysInMonth for someone employed all month.
@@ -32,9 +32,9 @@ import { monthDates, shiftWindow, MINUTE_MS } from './time.js';
  *                                       (onDutyDays is a subset of presentDays/halfDays, not an extra bucket)
  */
 
-/** Minutes from shift start to shift end (overnight shifts wrap). */
-export function shiftLengthMinutes(shift) {
-  const { start, end } = shiftWindow('2026-01-05', shift);
+/** Minutes from shift start to shift end in `month` (overnight shifts wrap). */
+export function shiftLengthMinutes(shift, month) {
+  const { start, end } = shiftWindow(`${month}-01`, shift);
   return Math.round((end - start) / MINUTE_MS);
 }
 
