@@ -19,6 +19,7 @@ import { Bell, MeButton, SettingsButton } from '../../src/ui/Hero';
 import { MenuButton } from '../../src/ui/MenuDrawer';
 import { haptic } from '../../src/ui/haptics';
 import { useFeatureFlags } from '../../src/featureFlags';
+import { UpdateBanner } from '../../src/updates/UpdateBanner';
 import { Pressable, Text } from '../../src/ui/selectable';
 
 type BottomTabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
@@ -104,7 +105,12 @@ export default function TabsLayout() {
   };
   return (
     <Tabs
-      tabBar={(props) => <PillTabBar {...props} shown={shown} />}
+      tabBar={(props) => (
+        <View style={{ backgroundColor: colors.bg }}>
+          <UpdateBanner />
+          <PillTabBar {...props} shown={shown} />
+        </View>
+      )}
       screenOptions={{
         header: () => <Header />,
         sceneStyle: { backgroundColor: colors.bg },

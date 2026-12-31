@@ -24,6 +24,7 @@ const REASON_TEXT: Record<string, string> = {
   face: 'Face did not match',
   offline_late: 'Sent late from offline',
   impossible_jump: 'Location jumped too far',
+  other_face: 'Looks like a different staff member',
 };
 
 /** Why a clock-in was held, in plain words. Unknown codes are shown as "Needs a look". */

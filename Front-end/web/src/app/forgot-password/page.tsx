@@ -5,8 +5,10 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import apiClient from '@/lib/api';
 import { Loader2, ArrowLeft, Mail } from 'lucide-react';
+import useIsMounted from '@/lib/hooks/useIsMounted';
 
 export default function ForgotPasswordPage() {
+  const ready = useIsMounted(); // see the note in useIsMounted: no press before the page's code is running
   const [email, setEmail] = useState('');
   const [status, setStatus] = useState<'idle' | 'loading' | 'success' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState('');
@@ -67,7 +69,7 @@ export default function ForgotPasswordPage() {
             </div>
           </div>
         ) : (
-          <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
+          <form method="post" className="mt-8 space-y-6" onSubmit={handleSubmit}>
             {status === 'error' && (
               <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-4">
                 <p className="text-sm text-red-600 font-display">{errorMessage}</p>
@@ -93,7 +95,7 @@ export default function ForgotPasswordPage() {
 
             <button
               type="submit"
-              disabled={status === 'loading'}
+              disabled={!ready || status === 'loading'}
               className="w-full flex justify-center items-center py-3 px-4 bg-gold hover:opacity-90 text-white font-display font-bold rounded-full disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               {status === 'loading' ? (

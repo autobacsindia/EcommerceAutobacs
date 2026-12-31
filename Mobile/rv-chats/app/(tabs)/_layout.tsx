@@ -15,6 +15,7 @@ import { colors, font } from '../../src/theme';
 import { Logo, type IconName } from '../../src/ui';
 import { TabPage, TabPager } from '../../src/ui/TabPager';
 import { useFeatureFlags } from '../../src/featureFlags';
+import { UpdateBanner } from '../../src/updates/UpdateBanner';
 import { Pressable, Text } from '../../src/ui/selectable';
 
 const TABS: { name: string; title: string; icon: IconName }[] = [
@@ -107,6 +108,7 @@ export default function TabsLayout() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
     {/* One header above the pages: it stays still while they slide. */}
     <Header />
+    <UpdateBanner />
     <TabPager names={names} index={Math.max(0, names.indexOf(open))} onSwipe={openTab}>
     <Tabs
       detachInactiveScreens={false}

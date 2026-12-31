@@ -31,13 +31,12 @@ import { LiveContext } from '../src/live/LiveContext';
 import { useUnsentSender } from '../src/chat/deliver';
 import { useShareIn } from '../src/share/useShareIn';
 import { registerForPush, setForegroundHandler, usePushTaps, usePushTokenRefresh } from '../src/push/push';
-import { useOtaUpdate } from '../src/updates/useOtaUpdate';
+import { useOtaUpdateCheck } from '../src/updates/useOtaUpdate';
 import { useSaveDraftsInBackground } from '../src/lib/drafts';
 import { reportMissingNativeModules } from '../src/lib/nativeModule';
 import { installCrashReports } from '../src/lib/crashReports';
 import { colors, font, scheme, spacing } from '../src/theme';
 import { Button, Card, Logo, Screen, T } from '../src/ui';
-import { Text } from '../src/ui/selectable';
 
 export { CrashScreen as ErrorBoundary } from '../src/ui/CrashScreen';
 
@@ -56,6 +55,7 @@ const queryClient = new QueryClient({
 });
 
 export default function RootLayout() {
+  useOtaUpdateCheck();
   useSaveDraftsInBackground();
   // The icon font is loaded here, once, before any screen draws. Left to load on
   // first use, every icon on the first screen starts its own download of the same
@@ -76,7 +76,6 @@ export default function RootLayout() {
               <Gate />
               <ActionMenuHost />
               <PhotoViewerHost />
-              <UpdateBanner />
             </SessionProvider>
           </QueryClientProvider>
         </KeyboardProvider>
@@ -170,24 +169,4 @@ function AppLockHost({ enabled }: { enabled: boolean }) {
   const calls = useCalls();
   const callOnTop = hasNativeCalls && !!calls?.busy && !calls.state.minimised;
   return <AppLock enabled={enabled} inCall={!!calls?.busy} callOnTop={callOnTop} />;
-}
-
-/** A new version was downloaded over the air: one tap to use it now. */
-function UpdateBanner() {
-  const { ready, restart } = useOtaUpdate();
-  const overLock = useOverLock();
-  if (!ready || overLock) return null;
-  return (
-    <View
-      style={{
-        position: 'absolute', left: 12, right: 12, bottom: 96, backgroundColor: colors.cam, borderRadius: 14,
-        padding: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-      }}
-    >
-      <Text style={{ fontFamily: font.medium, fontSize: 14, color: colors.white, flex: 1 }}>A new version of the app is ready.</Text>
-      <Text onPress={restart} accessibilityRole="button" style={{ fontFamily: font.bold, fontSize: 14, color: colors.greenOnDark }}>
-        Restart now
-      </Text>
-    </View>
-  );
 }

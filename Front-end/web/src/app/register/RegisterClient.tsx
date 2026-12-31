@@ -21,6 +21,7 @@ import {
   EMPTY_BUSINESS_FORM, businessFormErrors, toAccountTypePayload,
   type AccountChoice, type BusinessForm,
 } from '@/lib/accountType';
+import useIsMounted from '@/lib/hooks/useIsMounted';
 
 /**
  * The form itself. It takes the URL's parameters as PROPS from the server page
@@ -50,6 +51,7 @@ export default function RegisterClient({ redirect, offer }: AuthPageParams = {})
     return query ? `/login?${query}` : '/login';
   })();
   const { register, error, clearError } = useAuth();
+  const ready = useIsMounted(); // see the note in useIsMounted: no press before the page's code is running
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -75,8 +77,8 @@ export default function RegisterClient({ redirect, offer }: AuthPageParams = {})
     }
     if (!formData.password) {
       errors.password = 'Enter your password';
-    } else if (formData.password.length < 6) {
-      errors.password = 'Password must be at least 6 characters';
+    } else if (formData.password.length < 8) {
+      errors.password = 'Password must be at least 8 characters';
     }
     if (formData.password !== formData.confirmPassword) {
       errors.confirmPassword = 'Passwords do not match';
@@ -157,7 +159,7 @@ export default function RegisterClient({ redirect, offer }: AuthPageParams = {})
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form method="post" onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="name" className="block text-sm font-display font-bold text-ink/70 uppercase tracking-[0.12em] mb-1">
                 Your name
@@ -205,7 +207,7 @@ export default function RegisterClient({ redirect, offer }: AuthPageParams = {})
                 id="password"
                 name="password"
                 autoComplete="new-password"
-                placeholder="At least 6 characters"
+                placeholder="At least 8 characters"
                 value={formData.password}
                 onChange={handleChange}
                 className={inputClass('password')}
@@ -215,7 +217,7 @@ export default function RegisterClient({ redirect, offer }: AuthPageParams = {})
                   <AlertCircle className="w-3 h-3" /> {validationErrors.password}
                 </p>
               ) : (
-                <p className="mt-1 text-xs text-ink-muted font-display">Passwords must be at least 6 characters.</p>
+                <p className="mt-1 text-xs text-ink-muted font-display">Passwords must be at least 8 characters.</p>
               )}
             </div>
 
@@ -255,7 +257,7 @@ export default function RegisterClient({ redirect, offer }: AuthPageParams = {})
 
             <button
               type="submit"
-              disabled={isLoading || (timeUntilRetry !== null && timeUntilRetry > 0)}
+              disabled={!ready || isLoading || (timeUntilRetry !== null && timeUntilRetry > 0)}
               className="w-full bg-gold hover:opacity-90 text-white font-display font-bold py-2.5 px-4 rounded-full transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
             >
               {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Continue'}
