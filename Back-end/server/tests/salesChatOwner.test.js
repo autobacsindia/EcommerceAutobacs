@@ -268,6 +268,18 @@ describe('one owner on both sides', () => {
     expect((await chatOwner(phone)).userId).toBe(String(b.user._id));
   });
 
+  it('a chat closed in Waplify is stamped closed; a late retry never moves it back', async () => {
+    waplifyOn();
+    const phone = '+919811111177';
+    await WhatsAppConversation.create({ _id: phone, contactName: 'Closed', expiresAt: new Date(Date.now() + 1e9) });
+    const t1 = '2026-12-31T05:07:00.000Z';
+    const t2 = '2026-12-31T06:07:00.000Z';
+    for (const t of [t2, t1]) expect((await assignEvent(phone, null, null, t, 'conversation.resolved')).status).toBe(200);
+    expect((await WhatsAppConversation.findById(phone).lean()).closedAt.toISOString()).toBe(t2);
+    await assignEvent(phone, null, null, new Date().toISOString(), 'conversation.reopened');
+    expect((await WhatsAppConversation.findById(phone).lean()).closedAt.toISOString()).toBe(t2);
+  });
+
   it('a Waplify agent with no panel login: shown as Waplify-only, members cannot take it, the head can reply', async () => {
     waplifyOn('shadow');
     waplify.agents.push({ user_id: 'wa-99', full_name: 'Akash Raj', email: 'akash@elsewhere.test', status: 'active' });
