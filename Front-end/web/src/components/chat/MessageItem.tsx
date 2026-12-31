@@ -483,21 +483,49 @@ export function startsNewDay(m: ChatMessage, previous?: ChatMessage): boolean {
 }
 
 /**
+ * The timeline split into days, in order. Each day is drawn as its own block, so
+ * a pinned pill stays inside its day: the next day pushes it away instead of
+ * sliding over it. The key is the day itself, so loading older messages into a
+ * day doesn't redraw the ones already on screen.
+ */
+export function groupByDay(messages: ChatMessage[]): Array<{ key: string; from: number; items: ChatMessage[] }> {
+  const days: Array<{ key: string; from: number; items: ChatMessage[] }> = [];
+  const seen = new Map<string, number>();
+  messages.forEach((m, i) => {
+    if (startsNewDay(m, messages[i - 1])) {
+      const day = new Date(activityAt(m)).toDateString();
+      const repeat = seen.get(day) ?? 0;
+      seen.set(day, repeat + 1);
+      days.push({ key: repeat ? `${day}#${repeat}` : day, from: i, items: [] });
+    }
+    days[days.length - 1].items.push(m);
+  });
+  return days;
+}
+
+/**
  * The day line: "Today", "Yesterday" or "Wed, 4 Nov" in a pill on a thin rule.
- * `sticky` pins it to the top of the conversation while that day scrolls past
- * (each next day's pill slides over the one before).
+ * `sticky` pins the pill, and only the pill, to the top of the conversation while
+ * that day scrolls past. The rule stays where the day starts, so it never cuts
+ * across a photo. A sticky line must sit in a `relative` block holding its day.
  */
 export function DaySeparator({ m, sticky = false }: { m: ChatMessage; sticky?: boolean }) {
   const label = dayLabel(activityAt(m));
+  const pill = <span className="gc-day-pill pointer-events-auto min-w-[7.5rem] rounded-full px-3 py-1 text-center text-xs font-medium text-gray-700">{label}</span>;
+  if (sticky) {
+    return (
+      <>
+        <div className="relative mt-3" aria-hidden="true"><span className="gc-day-rule absolute inset-x-0 top-[13px] h-px" /></div>
+        <div role="separator" aria-label={label} data-day-separator className="gc-day pointer-events-none sticky top-0 z-[5] mb-3 flex justify-center">
+          {pill}
+        </div>
+      </>
+    );
+  }
   return (
-    <div
-      role="separator"
-      aria-label={label}
-      data-day-separator
-      className={`gc-day pointer-events-none my-3 flex items-center gap-3 ${sticky ? 'sticky top-0 z-[5]' : ''}`}
-    >
+    <div role="separator" aria-label={label} data-day-separator className="gc-day pointer-events-none my-3 flex items-center gap-3">
       <span className="gc-day-rule h-px flex-1" aria-hidden="true" />
-      <span className="gc-day-pill pointer-events-auto min-w-[7.5rem] rounded-full px-3 py-1 text-center text-xs font-medium text-gray-700">{label}</span>
+      {pill}
       <span className="gc-day-rule h-px flex-1" aria-hidden="true" />
     </div>
   );
