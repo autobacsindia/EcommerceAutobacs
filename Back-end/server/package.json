@@ -146,7 +146,8 @@
     "audit-vehicle-candidates": "node scripts/audit-vehicle-candidates.js",
     "backtest-incentives": "node scripts/backtest-incentives.js",
     "create-hr-indexes": "node scripts/create-hr-indexes.js",
-    "create-supplier-bill-indexes": "node scripts/create-supplier-bill-indexes.js"
+    "create-supplier-bill-indexes": "node scripts/create-supplier-bill-indexes.js",
+    "create-supplier-feedback-indexes": "node scripts/create-supplier-feedback-indexes.js"
   },
   "engines": {
     "node": ">=20.19.0"
