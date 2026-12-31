@@ -31,7 +31,7 @@ export const SOURCES: Record<string, string> = {
 const PLACE: Record<string, string> = { login: 'Login', checkout: 'Checkout', payment: 'Payment' };
 const CODES: Record<string, string> = {
   wrong_details: 'Wrong email or password', too_many_tries: 'Too many tries, asked to wait', network: 'No connection to our server',
-  payment_failed: 'Payment declined', payment_timeout: 'Payment timed out', payment_cancelled: 'Payment cancelled',
+  payment_failed: 'Declined', payment_timeout: 'Timed out', payment_cancelled: 'Cancelled',
   'place-order': 'Placing the order failed', 'page-crash': 'The page crashed', open: 'The payment window did not open',
   'gateway-load': 'Razorpay did not load', verify: 'Payment made but not confirmed at once', unknown: 'No reason given',
 };

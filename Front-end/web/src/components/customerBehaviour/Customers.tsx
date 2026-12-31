@@ -30,14 +30,14 @@ export default function Customers() {
   });
   return (
     <Card title="Customers who may need a follow-up"
-      hint="Last 30 days. Only customers who agreed to be remembered and logged in, had something in the cart, and have not paid since. Nobody is assigned: GTM picks its own leads.">
+      hint="Last 30 days. Only customers who agreed to be remembered and logged in, had something in the cart, and have not paid since. Phone numbers are in Leads. Nobody is assigned: GTM picks its own leads.">
       <ListSelect label="Where they stopped" value={type} onChange={setType} options={KINDS} allLabel="Wherever they stopped" />
       <div className="mt-3">
         {isLoading && <p role="status" className="text-sm text-gray-500">Loading…</p>}
         {error && <p role="alert" className="text-sm text-red-700">Could not load the customers.</p>}
         {data && <Table rows={data} rowKey={(c) => c.id} empty="No customers to follow up." columns={[
           { head: 'Customer', cell: (c) => <><span className="font-medium text-gray-900">{c.name || 'No name'}</span><span className="block text-[13px] text-gray-600">{num(c.visits)} {c.visits === 1 ? 'visit' : 'visits'}, last {formatDateTimeIST(c.last)}</span></> },
-          { head: 'Stopped at', cell: (c) => <>{TYPES[c.type].name}{c.problems.map((p) => <span key={p.kind + p.code} className="block text-[13px] text-gray-600">{problemName(p.kind, p.code)}</span>)}</> },
+          { head: 'Stopped at', cell: (c) => <>{TYPES[c.type].name}{[...new Set(c.problems.map((p) => problemName(p.kind, p.code)))].map((text) => <span key={text} className="block text-[13px] text-gray-600">{text}</span>)}</> },
           { head: 'Left in the cart', cell: (c) => c.products.join(', ') || '–' },
           { head: 'Follow-up', cell: leadText },
         ]} />}
