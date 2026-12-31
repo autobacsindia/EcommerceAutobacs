@@ -99,6 +99,7 @@ describe('past orders', () => {
     expect(post).toHaveBeenCalledWith('/supplier-feedback/orders/o1/suppliers/s1', { scores: { quality: 2, delivery: null }, problems: ['damaged'], comment: 'Box was crushed' });
     expect(said).toHaveBeenCalledWith(expect.objectContaining({ title: 'Feedback saved for Test Parts' }));
     expect(screen.getByText('Box was crushed')).toBeInTheDocument();
+    expect(screen.getByText('rated 2.0 by Buyer')).toBeInTheDocument();
     expect(screen.getByRole('form', { name: 'Feedback for Second Traders' })).toBeInTheDocument();
   });
 
