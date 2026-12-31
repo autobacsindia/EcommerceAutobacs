@@ -106,7 +106,7 @@ export default function CampaignBanner({
         <button
           onClick={() => setDismissed(true)}
           aria-label="Dismiss reward banner"
-          className="shrink-0 rounded p-1 text-ink/40 transition hover:text-ink/80"
+          className="shrink-0 rounded p-1 text-ink-muted transition hover:text-ink/80"
         >
           <X size={14} />
         </button>

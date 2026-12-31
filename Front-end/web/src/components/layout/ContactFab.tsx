@@ -2,10 +2,11 @@
 
 import { isGiftPath } from '@/lib/giftOffer';
 import { isSurveyPath } from '@/components/survey/surveyPath';
+import { useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import { MessageCircle, Phone } from 'lucide-react';
 import { trackContact } from '@/lib/contactTracking';
-import { useFloatingClearance } from '@/lib/floatingClearance';
+import { ASIDE, useFloatingClearance, useStepAside } from '@/lib/floatingClearance';
 import { isHelpBotSuppressed, OPEN_HELP_BOT_EVENT } from '@/components/help/helpBotVisibility';
 import { SITE_URL } from '@/lib/siteUrl';
 import { SUPPORT_PHONE_DISPLAY, SUPPORT_PHONE_TEL, whatsappLink } from '@/lib/contactInfo';
@@ -65,6 +66,8 @@ function WhatsAppIcon({ className }: { className?: string }) {
  *     lifted with a transform, which is not a layout shift (CLS);
  *   - fades out and leaves the tab order while the in-page Add to cart /
  *     Buy now / wishlist block is on screen.
+ * At every width it also steps aside while it would sit on a form field, a submit
+ * button or the "Parts that fit your car" box (useStepAside).
  * Phone stack: 3 × 44 + 2 × 8 = 148px tall → top at 164px (+ iOS inset).
  * HelpBot's phone panel opens above it (176px). Each tap is tracked once.
  */
@@ -72,6 +75,8 @@ export default function ContactFab() {
   const pathname = usePathname();
   const rexaLook = useRexaLook();
   const { buyBarHeight, buyButtonsInView } = useFloatingClearance();
+  const stack = useRef<HTMLDivElement>(null);
+  const onForm = useStepAside(stack, `${pathname}|${buyBarHeight}`);
   // Rexa on → the phone Chat button wears her face and opens her (same event).
   const rexaOn = useRexaAvailability() === 'on';
 
@@ -98,10 +103,11 @@ export default function ContactFab() {
         this. Static height, so it never shifts the page. */}
     <div aria-hidden="true" data-testid="fab-clearance" className="h-[calc(172px_+_env(safe-area-inset-bottom))] md:hidden" />
     <div
+      ref={stack}
       data-testid="contact-fab"
       // The bar is md:hidden, so the lift is always 0 on desktop.
       style={{ transform: `translateY(-${buyBarHeight}px)` }}
-      className={`fixed right-3 md:right-4 z-40 flex flex-col items-end gap-2 md:gap-3 bottom-[calc(16px_+_env(safe-area-inset-bottom))] md:bottom-28 transition-[opacity,transform,translate,visibility] duration-200 motion-reduce:transition-none ${away}`}
+      className={`fixed right-3 md:right-4 z-40 flex flex-col items-end gap-2 md:gap-3 bottom-[calc(16px_+_env(safe-area-inset-bottom))] md:bottom-28 transition-[opacity,transform,translate,visibility] duration-200 motion-reduce:transition-none ${away} ${onForm ? ASIDE : ''}`}
     >
       <a
         href={whatsappLink(message)}
@@ -110,7 +116,7 @@ export default function ContactFab() {
         aria-label="Chat with us on WhatsApp"
         title="Chat on WhatsApp"
         onClick={() => trackContact('whatsapp', pathname)}
-        className={`${round} bg-[#25D366] text-[#fff] ${ring}`}
+        className={`${round} bg-[#1da851] text-[#fff] ${ring}`}
       >
         <WhatsAppIcon className="h-6 w-6 md:h-7 md:w-7" />
       </a>

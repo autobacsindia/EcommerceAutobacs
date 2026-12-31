@@ -174,7 +174,7 @@ export default function HeaderVehicleSelector() {
             <button
               onClick={handleBrowseParts}
               disabled={!selectedMake || !selectedModel}
-              className="w-full bg-green-600 text-white py-2 px-4 rounded-md text-sm font-medium hover:bg-green-700 transition-colors disabled:bg-obsidian-deep disabled:text-ink-muted disabled:cursor-not-allowed"
+              className="w-full bg-green-700 text-white py-2 px-4 rounded-md text-sm font-medium hover:bg-green-800 transition-colors disabled:bg-obsidian-deep disabled:text-ink-muted disabled:cursor-not-allowed"
             >
               Browse {selectedModel || 'Parts'}
             </button>
@@ -182,7 +182,7 @@ export default function HeaderVehicleSelector() {
             {/* View All Vehicles Link */}
             <button
               onClick={handleViewAllVehicles}
-              className="w-full text-center text-sm text-green-600 hover:text-green-700 font-medium py-1"
+              className="w-full text-center text-sm text-green-700 hover:text-green-700 font-medium py-1"
             >
               View All Vehicles →
             </button>

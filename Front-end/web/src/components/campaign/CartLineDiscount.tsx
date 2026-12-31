@@ -45,12 +45,12 @@ export default function CartLineDiscount({
   if (!line || line.discountPaise <= 0) return null;
 
   return (
-    <p className="text-[11px] font-display mt-1 text-gold/80">
+    <p className="text-[11px] font-display mt-1 text-gold">
       {formatPrice(line.discountPaise / 100, { exact: true })} off with {quote?.appliedCoupon?.code}
       {line.onSaleCapped && (
         /* Already discounted, so the coupon adds a reduced rate rather than its full
            one. Said here, next to the item, not only in the popup they may dismiss. */
-        <span className="text-amber-500/90">
+        <span className="text-amber-700">
           {' '}— already on offer, so this is the added rate
         </span>
       )}

@@ -46,7 +46,7 @@ export default function FestivalOfferTag({
         <span className="font-normal text-ink-muted">
           {label.before} <s>{formatMoney(offer.basePrice)}</s>
           {' · '}
-          <span className="font-semibold text-emerald-600">You save {formatMoney(totalSavingFromMrp(offer, mrp))}</span>
+          <span className="font-semibold text-emerald-700">You save {formatMoney(totalSavingFromMrp(offer, mrp))}</span>
         </span>
       )}
     </span>

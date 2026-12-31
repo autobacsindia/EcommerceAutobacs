@@ -97,7 +97,7 @@ export default function HiluxOwnersPage() {
                 <Link
                   key={l.href}
                   href={l.href}
-                  className="inline-flex items-center justify-center gap-2 rounded bg-gold px-4 py-3 text-center font-display text-sm font-bold text-white hover:brightness-110"
+                  className="inline-flex items-center justify-center gap-2 rounded bg-gold px-4 py-3 text-center font-display text-sm font-bold text-white hover:opacity-90"
                 >
                   {l.label} <ArrowRight size={14} aria-hidden="true" />
                 </Link>
@@ -110,7 +110,7 @@ export default function HiluxOwnersPage() {
             <div className="mt-5 flex flex-col justify-center gap-3 sm:flex-row">
               <Link
                 href={authHref('login')}
-                className="rounded bg-gold px-6 py-3 font-display text-sm font-bold text-white hover:brightness-110"
+                className="rounded bg-gold px-6 py-3 font-display text-sm font-bold text-white hover:opacity-90"
               >
                 Sign in
               </Link>

@@ -1050,7 +1050,7 @@ function CheckoutPageContent() {
             const clickable = isCompleted && canGoBack;
             const circle = (
               <>
-                <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-colors ${isActive ? 'bg-gold text-white' : isCompleted ? 'bg-green-500/20 border border-green-500/50 text-green-700' : 'bg-obsidian-raised border border-hairline text-ink-muted'}${clickable ? ' group-hover:border-gold group-hover:text-gold' : ''}`}>
+                <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-colors ${isActive ? 'bg-gold text-white' : isCompleted ? 'bg-green-700/20 border border-green-500/50 text-green-700' : 'bg-obsidian-raised border border-hairline text-ink-muted'}${clickable ? ' group-hover:border-gold group-hover:text-gold' : ''}`}>
                   <Icon className="h-5 w-5" />
                 </div>
                 <span className={`text-[10px] sm:text-xs mt-2 font-display font-bold uppercase tracking-wider sm:tracking-widest ${isActive ? 'text-gold' : isCompleted ? 'text-green-700' : 'text-ink-muted'}${clickable ? ' underline-offset-2 group-hover:underline' : ''}`}>{step.label}</span>
@@ -1168,8 +1168,8 @@ function CheckoutPageContent() {
                 </div>
                 {reviewQuote && (reviewQuote.savings?.festival ?? 0) > 0 && (
                   <div className="flex justify-between text-sm">
-                    <span className="text-[#b4231a] dark:text-[#ff8a7a] font-display">{offerLabel.icon} {offerLabel.name} saving (already in prices)</span>
-                    <span className="text-[#b4231a] dark:text-[#ff8a7a] font-display">{formatRupees(reviewQuote.savings.festival!, { exact: true })}</span>
+                    <span className="text-danger font-display">{offerLabel.icon} {offerLabel.name} saving (already in prices)</span>
+                    <span className="text-danger font-display">{formatRupees(reviewQuote.savings.festival!, { exact: true })}</span>
                   </div>
                 )}
                 {reviewQuote && reviewQuote.couponDiscount > 0 && (
@@ -1624,7 +1624,7 @@ function CheckoutPageContent() {
                       <button
                         onClick={() => placeOrderWithValidation(serverValidation)}
                         disabled={loading || isRazorpayProcessing || !acceptedTerms || !hasValidPin || Boolean(updatesChannelError)}
-                        className="flex-1 bg-green-600 hover:bg-green-700 text-white font-display font-bold uppercase tracking-[0.12em] py-2.5 rounded-lg disabled:bg-obsidian-deep disabled:text-ink-muted disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-colors text-sm"
+                        className="flex-1 bg-green-700 hover:bg-green-800 text-white font-display font-bold uppercase tracking-[0.12em] py-2.5 rounded-lg disabled:bg-obsidian-deep disabled:text-ink-muted disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-colors text-sm"
                       >
                         {loading || isRazorpayProcessing ? (
                           <><Loader2 className="h-4 w-4 animate-spin" /><span>Processing...</span></>
@@ -1780,7 +1780,7 @@ function CheckoutPageContent() {
                     required to arbitrate.
                   </>
                 )}{' '}
-                <span className="text-ink-muted/70">(terms version {CURRENT_TERMS_VERSION})</span>
+                <span className="text-ink-muted">(terms version {CURRENT_TERMS_VERSION})</span>
               </p>
               {/* A return condition, shown before the buyer pays. */}
               <p className="text-xs text-ink-muted font-display mt-2 pl-7">
@@ -1827,7 +1827,7 @@ function CheckoutPageContent() {
               <button
                 onClick={handlePlaceOrder}
                 disabled={loading || isRazorpayProcessing || !acceptedTerms || !hasValidPin || Boolean(updatesChannelError)}
-                className="w-full bg-green-600 hover:bg-green-700 text-white font-display font-bold uppercase tracking-[0.12em] py-3 rounded-lg disabled:bg-obsidian-deep disabled:text-ink-muted disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-colors"
+                className="w-full bg-green-700 hover:bg-green-800 text-white font-display font-bold uppercase tracking-[0.12em] py-3 rounded-lg disabled:bg-obsidian-deep disabled:text-ink-muted disabled:cursor-not-allowed flex items-center justify-center gap-2 transition-colors"
               >
                 {loading || isRazorpayProcessing ? (
                   <><Loader2 className="h-5 w-5 animate-spin" /><span>Processing...</span></>

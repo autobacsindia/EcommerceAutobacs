@@ -177,7 +177,7 @@ export default function OrdersPage() {
     return (
       <div className="min-h-screen bg-obsidian-deep flex items-center justify-center">
         <div className="text-center max-w-md mx-auto py-16 px-4">
-          <Package className="mx-auto h-20 w-20 text-ink-muted/50 mb-6" />
+          <Package className="mx-auto h-20 w-20 text-ink-muted mb-6" />
           <h2 className="text-3xl font-display font-bold text-ink tracking-[-0.01em] mb-3">No Orders Yet</h2>
           <p className="text-ink/70 font-display mb-8">Start shopping to place your first order and track it here</p>
           <button
@@ -308,7 +308,7 @@ export default function OrdersPage() {
                     */}
                     <ParcelProgressBadge
                       order={order}
-                      className="px-2 py-0.5 rounded-full text-[15px] font-display font-bold border border-gold/30 text-gold/90"
+                      className="px-2 py-0.5 rounded-full text-[15px] font-display font-bold border border-gold/30 text-gold"
                     />
                     {/*
                       Partly cancelled orders keep a live fulfilment status (`processing`
@@ -330,7 +330,7 @@ export default function OrdersPage() {
                     {order.buyer?.type === 'enterprise' && (
                       <span
                         title={order.buyer.gstin ? `GSTIN ${order.buyer.gstin}` : undefined}
-                        className="px-2 py-0.5 rounded-full text-[15px] font-display font-bold border border-gold/30 text-gold/90"
+                        className="px-2 py-0.5 rounded-full text-[15px] font-display font-bold border border-gold/30 text-gold"
                       >
                         Business
                       </span>

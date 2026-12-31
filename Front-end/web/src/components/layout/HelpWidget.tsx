@@ -5,6 +5,7 @@ import { safeLocal } from '@/lib/safeStorage';
 import { usePathname, useRouter } from 'next/navigation';
 import { LifeBuoy } from 'lucide-react';
 import { trackContact } from '@/lib/contactTracking';
+import { ASIDE, useStepAside } from '@/lib/floatingClearance';
 
 /**
  * Floating "Need help?" tab pinned to the right edge, linking to /contact.
@@ -104,6 +105,8 @@ export default function HelpWidget() {
   const [mounted, setMounted] = useState(false);
   const [top, setTop] = useState(0);
   const [dragging, setDragging] = useState(false);
+  // Dropped at a new height → measured again; not on every pixel of a drag.
+  const onForm = useStepAside(ref, `${pathname}|${mounted}|${dragging ? 'drag' : top}`);
 
   // Drag bookkeeping kept in a ref so listeners see fresh values without re-binding.
   // `lastTop` mirrors the latest committed top so endDrag can persist it without
@@ -226,10 +229,10 @@ export default function HelpWidget() {
       className={`group fixed right-0 z-[60] hidden md:flex select-none flex-col items-center gap-1.5
         rounded-l-2xl border border-r-0 border-[#4fd283]/40 bg-[#121414] px-2 py-3.5 sm:px-2.5 sm:py-4
         text-[#fff] shadow-[0_10px_28px_rgba(0,0,0,0.35)]
-        transition-[background-color,box-shadow,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]
+        transition-[background-color,box-shadow,transform,opacity,visibility] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)]
         hover:-translate-x-0.5 hover:bg-[#1d2121] hover:shadow-[0_12px_32px_rgba(0,0,0,0.45)]
         focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6fdc9c]
-        ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+        ${dragging ? 'cursor-grabbing' : 'cursor-grab'} ${onForm && !dragging ? ASIDE : ''}`}
     >
       <span className="grid h-7 w-7 place-items-center rounded-full bg-[#4fd283] text-[#0b1a10]">
         <LifeBuoy

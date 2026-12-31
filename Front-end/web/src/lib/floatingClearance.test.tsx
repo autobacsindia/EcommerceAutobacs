@@ -3,14 +3,16 @@
  * sit. These cover the reporting side: the in-page buy block (IntersectionObserver)
  * and the sticky buy bar (its own height), including unmount and hide.
  */
-import React from 'react';
+import React, { useRef } from 'react';
 import { act, render } from '@testing-library/react';
 import {
+  KEEP_CLEAR,
   resetFloatingClearance,
   setBuyButtonsInView,
   useFloatingClearance,
   useKeepFloatingButtonsClear,
   useReportBuyBarHeight,
+  useStepAside,
   type FloatingClearance,
 } from './floatingClearance';
 
@@ -104,5 +106,42 @@ describe('sticky buy bar height', () => {
     expect(seen.buyBarHeight).toBe(88);
     rerender(<Reader />);
     expect(seen.buyBarHeight).toBe(0);
+  });
+});
+
+describe('useStepAside', () => {
+  let fire: (entries: { target: Element; isIntersecting: boolean }[]) => void;
+  let margin: string | undefined;
+  const realIO = global.IntersectionObserver;
+  beforeEach(() => {
+    global.IntersectionObserver = class {
+      constructor(cb: (e: unknown[]) => void, o?: { rootMargin?: string }) { fire = cb as typeof fire; margin = o?.rootMargin; }
+      observe() {} disconnect() {} unobserve() {}
+    } as unknown as typeof IntersectionObserver;
+    jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      { top: 600, bottom: 700, left: 300, right: 360, width: 60, height: 100 } as DOMRect);
+  });
+  afterEach(() => { global.IntersectionObserver = realIO; jest.restoreAllMocks(); });
+
+  function Floating() {
+    const ref = useRef<HTMLDivElement>(null);
+    return <div ref={ref} data-testid="float">{useStepAside(ref, 'x') ? 'aside' : 'shown'}</div>;
+  }
+
+  it('fades while any field is under it and comes back when none is', () => {
+    const { getByTestId } = render(<><main><form><input name="a" /><button type="submit">Go</button></form></main><Floating /></>);
+    const [a, go] = [document.querySelector('input')!, document.querySelector('button')!];
+    expect(getByTestId('float').textContent).toBe('shown');
+    expect(margin).toMatch(/^-600px /);
+    act(() => fire([{ target: a, isIntersecting: true }, { target: go, isIntersecting: true }]));
+    act(() => fire([{ target: a, isIntersecting: false }]));
+    expect(getByTestId('float').textContent).toBe('aside');
+    act(() => fire([{ target: go, isIntersecting: false }]));
+    expect(getByTestId('float').textContent).toBe('shown');
+  });
+
+  it('watches the car picker, and ignores the header search', () => {
+    document.body.innerHTML = '<header><form><input id="search"></form></header><main><div data-keep-clear id="car"></div></main>';
+    expect([...document.querySelectorAll(KEEP_CLEAR)].map((e) => e.id)).toEqual(['car']);
   });
 });

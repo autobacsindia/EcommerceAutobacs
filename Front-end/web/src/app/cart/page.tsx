@@ -344,7 +344,7 @@ function CartPageContent() {
     return (
       <div className="min-h-screen bg-obsidian-deep flex items-center justify-center">
         <div className="text-center py-12 px-6" data-fx-empty="">
-          <ShoppingBag className="mx-auto h-16 w-16 text-ink-muted/50 mb-8" strokeWidth={1} />
+          <ShoppingBag className="mx-auto h-16 w-16 text-ink-muted mb-8" strokeWidth={1} />
           <Eyebrow className="mb-4">Your bag</Eyebrow>
           <h1 className="text-[clamp(24px,3vw,36px)] font-bold leading-tight text-ink mb-4">Your cart is empty</h1>
           <p className="text-ink-muted font-display mb-8">Nothing here yet — let&apos;s find something.</p>
@@ -601,7 +601,7 @@ function CartPageContent() {
                 {quote && (quote.savings?.festival ?? 0) > 0 && (
                   // Already inside the line prices (and so inside the subtotal above) —
                   // shown so the shopper can see what Diwali took off. Server figure.
-                  <div className="flex justify-between text-[#b4231a] dark:text-[#ff8a7a] font-display text-sm">
+                  <div className="flex justify-between text-danger font-display text-sm">
                     <span>{offerLabel.icon} {offerLabel.name} saving (already in prices)</span>
                     <span>{formatPrice(quote.savings.festival!, { exact: true })}</span>
                   </div>
@@ -609,7 +609,7 @@ function CartPageContent() {
                 {quote && quote.savings?.total > 0 && (
                   // The honest headline: what the catalogue already took off PLUS what
                   // the code added. Server-resolved; nothing here is summed in the browser.
-                  <div className="flex justify-between text-emerald-500 font-display text-sm">
+                  <div className="flex justify-between text-emerald-700 font-display text-sm">
                     <span>You save</span>
                     <span>{formatPrice(quote.savings.total, { exact: true })}</span>
                   </div>
@@ -732,7 +732,7 @@ function CartPageContent() {
                     <button
                       onClick={handleApplyCoupon}
                       disabled={!couponInput.trim() || couponBusy}
-                      className="bg-obsidian-raised hover:bg-gold text-ink/70 hover:text-obsidian px-4 py-2 rounded-lg text-sm font-display font-bold uppercase tracking-[0.12em] transition-colors disabled:opacity-50 disabled:hover:bg-obsidian-raised disabled:hover:text-ink/70"
+                      className="bg-obsidian-raised hover:bg-gold text-ink/70 hover:text-white px-4 py-2 rounded-lg text-sm font-display font-bold uppercase tracking-[0.12em] transition-colors disabled:opacity-50 disabled:hover:bg-obsidian-raised disabled:hover:text-ink/70"
                     >
                       {couponBusy ? '…' : 'Apply'}
                     </button>

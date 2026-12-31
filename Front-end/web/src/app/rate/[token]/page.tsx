@@ -84,7 +84,7 @@ function RateByLink() {
         <div className="mt-6 rounded-xl border border-hairline bg-white p-5 text-center">
           <div className="flex justify-center gap-1" aria-label={`${current.stars} out of 5 stars`}>
             {[1, 2, 3, 4, 5].map((n) => (
-              <Star key={n} className={`h-7 w-7 ${current.stars >= n ? 'fill-gold text-gold' : 'text-hairline'}`} aria-hidden />
+              <Star key={n} className={`h-7 w-7 ${current.stars >= n ? 'fill-gold text-gold' : 'text-[var(--field-line)]'}`} aria-hidden />
             ))}
           </div>
           <p className="mt-3 text-[15px] text-ink-muted">{ratingEditNote(current)}</p>

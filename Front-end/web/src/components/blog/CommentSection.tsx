@@ -202,7 +202,7 @@ export default function CommentSection({ articleSlug }: { articleSlug: string })
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="comment-name" className="block text-xs font-medium text-ink/80 mb-1">
-                Name <span className="text-red-500">*</span>
+                Name <span className="text-red-600">*</span>
               </label>
               <input
                 id="comment-name"
@@ -217,7 +217,7 @@ export default function CommentSection({ articleSlug }: { articleSlug: string })
             </div>
             <div>
               <label htmlFor="comment-email" className="block text-xs font-medium text-ink/80 mb-1">
-                Email <span className="text-red-500">*</span>
+                Email <span className="text-red-600">*</span>
               </label>
               <input
                 id="comment-email"
@@ -234,7 +234,7 @@ export default function CommentSection({ articleSlug }: { articleSlug: string })
 
           <div>
             <label htmlFor="comment-text" className="block text-xs font-medium text-ink/80 mb-1">
-              Comment <span className="text-red-500">*</span>
+              Comment <span className="text-red-600">*</span>
             </label>
             <textarea
               id="comment-text"
@@ -250,7 +250,7 @@ export default function CommentSection({ articleSlug }: { articleSlug: string })
 
           {submitError && <p className="text-red-600 text-sm">{submitError}</p>}
           {submitted && (
-            <p className="text-green-600 text-sm font-medium">
+            <p className="text-green-700 text-sm font-medium">
               ✓ Your comment has been posted!
             </p>
           )}

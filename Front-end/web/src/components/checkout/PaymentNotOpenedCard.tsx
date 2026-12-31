@@ -36,7 +36,7 @@ export default function PaymentNotOpenedCard({ message, retryable, retrying, onR
                 type="button"
                 onClick={onRetry}
                 disabled={retrying}
-                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-green-600 py-3 font-display font-bold uppercase tracking-[0.12em] text-white transition-colors hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-obsidian-deep disabled:text-ink-muted"
+                className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-green-700 py-3 font-display font-bold uppercase tracking-[0.12em] text-white transition-colors hover:bg-green-800 disabled:cursor-not-allowed disabled:bg-obsidian-deep disabled:text-ink-muted"
               >
                 {retrying ? (
                   <><Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /><span>Opening payment…</span></>
