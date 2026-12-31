@@ -16,10 +16,10 @@
 import employeeRepository from '../../../repositories/hr/employeeRepository.js';
 import userRepository from '../../../repositories/userRepository.js';
 import { STAFF_TEAMS } from '../../../config/staff.js';
-import { dayRange, notifyEmployee } from './index.js';
+import { clock12, dayRange, notifyEmployee } from './index.js';
 
 const ASKED_FOR = { leave: 'leave', on_duty: 'on-duty', work_from_home: 'work from home' };
-const TITLE = { leave: 'Leave', on_duty: 'On-duty', work_from_home: 'Work from home' };
+const TITLE = { leave: 'Leave', on_duty: 'On-duty', work_from_home: 'Work from home', early_leave: 'Leave early' };
 
 async function whoDecides(request, skip) {
   const others = (ids) => ids.map(String).filter((id) => !skip.has(id));
@@ -35,7 +35,7 @@ async function whoDecides(request, skip) {
  * @param request  the saved leave or on-duty row, at its new step
  * @param employee the profile of the person who asked
  * @param actor    who submitted it or passed it on
- * @param kind     'leave' | 'on_duty' | 'work_from_home'
+ * @param kind     'leave' | 'on_duty' | 'work_from_home' | 'early_leave'
  */
 export async function notifyApprovers({ request, employee, actor, kind = 'leave' }) {
   try {
@@ -43,12 +43,15 @@ export async function notifyApprovers({ request, employee, actor, kind = 'leave'
     const { step, users } = await whoDecides(request, skip);
     if (!users.length) return { queued: 0 };
     const profiles = (await employeeRepository.findByUsers(users)).filter((p) => p.status !== 'exited');
+    const asked = kind === 'early_leave'
+      ? `to leave at ${clock12(request.leaveAt)}: ${dayRange(request.date, request.date)}`
+      : `for ${ASKED_FOR[kind] || ASKED_FOR.leave}: ${dayRange(request.from, request.to)}`;
     const results = await Promise.all(profiles.map((p) => notifyEmployee({
       employeeId: p._id,
       type: 'approval_waiting',
-      key: `approval:${kind === 'leave' ? 'leave' : 'on_duty'}:${request._id}:${step}:${p._id}`,
+      key: `approval:${['leave', 'early_leave'].includes(kind) ? kind : 'on_duty'}:${request._id}:${step}:${p._id}`,
       title: `${TITLE[kind] || TITLE.leave} waiting for your answer`,
-      body: `${employee?.name || 'A team member'} asked for ${ASKED_FOR[kind] || ASKED_FOR.leave}: ${dayRange(request.from, request.to)}.${step === 'management' ? ' A teammate is also off then.' : ''}`,
+      body: `${employee?.name || 'A team member'} asked ${asked}.${step === 'management' ? ' A teammate is also off then.' : ''}`,
       path: '/approvals',
     })));
     return { queued: results.filter((r) => r.status === 'queued').length };

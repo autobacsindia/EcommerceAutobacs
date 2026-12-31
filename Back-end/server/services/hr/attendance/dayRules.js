@@ -5,7 +5,7 @@
  * and so monthSummary can compute days nobody punched on without writing rows.
  */
 import {
-  shiftWindow, minutesBetween, weekday, MINUTE_MS,
+  shiftOn, shiftWindow, minutesBetween, weekday, MINUTE_MS,
 } from './time.js';
 
 /**
@@ -124,12 +124,14 @@ const clockEarly = (lastOut, end) => Math.max(0, floorMinute(end) - floorMinute(
  *                               present without punches; a half day credits half a shift, so
  *                               the other half must still be worked (no punches → half day).
  *                               The covered half never carries a late/early mark.
+ * @param {string} [a.earlyOut]  approved "leave early" time, IST 'HH:mm'. Leaving at that minute or
+ *                               later carries no early mark; it changes nothing else.
  * @param {boolean}[a.holiday]
  * @param {string} a.today       IST date "now", to tell past days from today
  * @returns the AttendanceDay fields (without employee/locks)
  */
 export function computeDay({
-  date, shift = FALLBACK_SHIFT, punches = [], leave = null, holiday = false, today, onDuty = null,
+  date, shift = FALLBACK_SHIFT, punches = [], leave = null, holiday = false, today, onDuty = null, earlyOut = null,
 }) {
   const w = walkPunches(punches);
   const pending = punches.some((p) => p.status === 'pending_review');
@@ -172,7 +174,9 @@ export function computeDay({
   const isEarly = earlyMinutes > (shift.earlyGraceMinutes ?? FALLBACK_SHIFT.earlyGraceMinutes);
   // A mark only on a full 'present' day: a short day already costs pay.
   const lateMark = isLate && status === 'present';
-  const earlyMark = isEarly && status === 'present';
+  const outAt = earlyOut ? shiftWindow(date, { ...shiftOn(date, shift), end: earlyOut }).end : null;
+  const earlyAllowed = isEarly && !!outAt && clockEarly(w.lastOut, outAt) === 0;
+  const earlyMark = isEarly && status === 'present' && !earlyAllowed;
 
   return {
     shift: shift._id || null,
@@ -188,6 +192,7 @@ export function computeDay({
     isEarly,
     lateMark,
     earlyMark,
+    earlyAllowed,
     autoClosed: w.autoClosed,
     needsReview: pending || (w.open && isPast),
   };
