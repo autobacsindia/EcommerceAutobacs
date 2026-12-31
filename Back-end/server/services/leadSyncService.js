@@ -370,6 +370,19 @@ class LeadSyncService {
   }
 
   /**
+   * A salesperson answered a call from someone who has no lead → a lead for that number,
+   * so the customer has somebody following up (services/calls/callOwnership.js). One
+   * `phone_call` source per person (singleton). A call does not reopen a closed lead.
+   */
+  async upsertFromPhoneCall({ phone, name = '' }) {
+    return this._upsertSource(
+      { name, phone },
+      { type: 'phone_call', singleton: true, snapshot: { summary: 'Rang us' } },
+      { noReopen: true },
+    );
+  }
+
+  /**
    * Commented a keyword under our Instagram reel/post (services/instagram/autoDmService.js).
    *
    * Instagram gives no phone or email, so the person is keyed by their Instagram user

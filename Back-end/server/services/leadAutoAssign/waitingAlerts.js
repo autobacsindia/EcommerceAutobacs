@@ -33,6 +33,20 @@ export async function claimWaitingChats(now) {
   return out;
 }
 
+/** Call backs past their time that this sweep claimed (and so must tell the head). Never throws. */
+export async function claimLateCallbacks(now) {
+  const out = [];
+  try {
+    for (const c of await phoneCalls.findCallbacksToEscalate(lookback(now), now, LEAD_AUTO_ASSIGN.batch)) {
+      if (await phoneCalls.claimEscalation(c._id, now)) out.push(c);
+    }
+  } catch (err) {
+    console.error('[LeadAutoAssign] late call backs not checked:', err.message);
+    Sentry.captureException(err, { tags: { component: 'lead-auto-assign', step: 'late-callbacks' } });
+  }
+  return out;
+}
+
 /** The missed calls this sweep claimed (and so must tell). Never throws. */
 export async function claimMissedCalls(now) {
   const out = [];

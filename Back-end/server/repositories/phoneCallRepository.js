@@ -15,7 +15,7 @@ export const RINGING_STALE_MS = 10 * 60 * 1000;
 
 const LIST_FIELDS = {
   callerPhone: 1, customerName: 1, internal: 1, lead: 1, status: 1, durationSec: 1, startedAt: 1, finalAt: 1,
-  agent: 1, agentName: 1, agentPhone: 1, rungCount: 1, usualAgent: 1, usualAgentName: 1, callback: 1,
+  agent: 1, agentName: 1, agentPhone: 1, rungCount: 1, usualAgent: 1, usualAgentName: 1, callback: 1, ownership: 1,
   // Only whether there is one — the link itself never leaves the server.
   recordingUrl: 1,
 };
@@ -80,11 +80,83 @@ class PhoneCallRepository {
   }
 
   /** Mark a missed call "to call back" — unless someone already did, or it was answered. */
-  async openCallback(id, { owner, ownerName }) {
+  async openCallback(id, { owner, ownerName, dueAt = null }) {
     await PhoneCall.updateOne(
       { _id: id, 'callback.doneAt': null, status: { $ne: CALL_STATUSES.ANSWERED } },
-      { $set: { 'callback.needed': true, 'callback.owner': owner, 'callback.ownerName': ownerName } },
+      { $set: { 'callback.needed': true, 'callback.owner': owner, 'callback.ownerName': ownerName, 'callback.dueAt': dueAt } },
     );
+  }
+
+  /**
+   * One open call back per customer: of their open missed calls only the newest stays
+   * open, with how many times they have tried. Computed from the rows, not counted up,
+   * so replays and calls recorded in any order end in the same place.
+   */
+  async mergeCallbacks(callerPhone, at) {
+    if (!callerPhone) return;
+    const open = { callerPhone, status: CALL_STATUSES.MISSED, 'callback.needed': true };
+    const newest = await PhoneCall.findOne(open).sort({ startedAt: -1, _id: -1 }).select({ startedAt: 1 }).lean();
+    if (!newest) return;
+    await PhoneCall.updateMany(
+      { ...open, _id: { $ne: newest._id }, startedAt: { $lte: newest.startedAt } },
+      { $set: { 'callback.needed': false, 'callback.doneAt': at, 'callback.how': 'called_again' } },
+    );
+    const spoke = await PhoneCall.findOne({
+      callerPhone, startedAt: { $lt: newest.startedAt },
+      $or: [{ status: CALL_STATUSES.ANSWERED }, { 'callback.how': { $in: ['button', 'answered_later'] } }],
+    }).sort({ startedAt: -1 }).select({ startedAt: 1 }).lean();
+    const attempts = await PhoneCall.countDocuments({
+      callerPhone, status: CALL_STATUSES.MISSED,
+      startedAt: { $lte: newest.startedAt, ...(spoke ? { $gt: spoke.startedAt } : {}) },
+    }, { limit: 99 });
+    await PhoneCall.updateOne({ _id: newest._id, 'callback.needed': true }, { $set: { 'callback.attempts': Math.max(1, attempts) } });
+  }
+
+  /** Call backs past their time that the head was not told about. Rides phone_call_status. */
+  async findCallbacksToEscalate(since, now, limit) {
+    return PhoneCall.find({
+      status: CALL_STATUSES.MISSED, startedAt: { $gte: since },
+      'callback.needed': true, 'callback.dueAt': { $lte: now }, 'callback.escalatedAt': null,
+    }).sort({ startedAt: -1 }).limit(limit).select({ _id: 1, 'callback.ownerName': 1 }).lean();
+  }
+
+  /** true once: a second sweep or replica gets false. */
+  async claimEscalation(id, at) {
+    const res = await PhoneCall.updateOne(
+      { _id: id, 'callback.needed': true, 'callback.escalatedAt': null }, { $set: { 'callback.escalatedAt': at } },
+    );
+    return res.modifiedCount === 1;
+  }
+
+  /**
+   * Take an answered call whose customer's owner is not settled yet. Compare-and-set: one
+   * worker gets the row, everyone else null. A claim older than `holdMs` was abandoned.
+   */
+  async claimOwnership(id, now, holdMs) {
+    return PhoneCall.findOneAndUpdate(
+      {
+        _id: id, status: CALL_STATUSES.ANSWERED, 'ownership.outcome': null,
+        $or: [{ 'ownership.claimedAt': null }, { 'ownership.claimedAt': { $lt: new Date(now.getTime() - holdMs) } }],
+      },
+      { $set: { 'ownership.claimedAt': now } },
+      { returnDocument: 'after' },
+    ).lean();
+  }
+
+  async settleOwnership(id, { outcome, lead, owner, ownerName, at }) {
+    await PhoneCall.updateOne({ _id: id, 'ownership.outcome': null }, {
+      $set: {
+        'ownership.outcome': outcome, 'ownership.lead': lead, 'ownership.owner': owner,
+        'ownership.ownerName': ownerName, 'ownership.at': at, ...(lead ? { lead } : {}),
+      },
+    });
+  }
+
+  /** Answered calls left unsettled. Rides phone_call_status. */
+  async findOwnershipToSettle(since, finalBefore, limit) {
+    return PhoneCall.find({
+      status: CALL_STATUSES.ANSWERED, startedAt: { $gte: since }, finalAt: { $lt: finalBefore }, 'ownership.outcome': null,
+    }).sort({ startedAt: -1 }).limit(limit).select({ _id: 1 }).lean();
   }
 
   /** An answered call needs no call back. */
