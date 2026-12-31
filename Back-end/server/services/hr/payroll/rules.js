@@ -14,7 +14,7 @@ export const PAYROLL_DEFAULTS = Object.freeze({
   punctualityBonusPaise: 50000, // ₹500
   punctualityBonusFullMaxMarks: 2, // 0–2 marks → full
   punctualityBonusHalfMaxMarks: 4, // 3–4 marks → half; 5+ → none
-  defaultShiftMinutes: 480, // 10:00–18:00 when the summary gives no shift length
+  defaultShiftMinutes: 480, // 8 hours, when the summary gives no shift length
 });
 
 const num = (v, fallback, { min = 0, max = Infinity } = {}) => {

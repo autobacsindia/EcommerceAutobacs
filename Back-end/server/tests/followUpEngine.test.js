@@ -149,10 +149,11 @@ describe('office clock', () => {
 // ── Config ─────────────────────────────────────────────────────────────────
 
 describe('config', () => {
-  it('defaults: shadow, 10:00–18:00 Mon–Sat, the agreed SLAs', () => {
+  it('defaults: shadow, company hours Mon–Sat, the agreed SLAs', () => {
     const cfg = loadFollowUpConfig({});
     expect(cfg.mode).toBe('shadow');
-    expect(cfg.office).toMatchObject({ startMinute: 600, endMinute: 1080, days: [1, 2, 3, 4, 5, 6] });
+    expect(cfg.office.days).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(cfg.office.startMinute).toBeUndefined(); // looked up per day: config/officeHours.js
     // "1 office day" SLAs are one 8-hour day (480), "3 office days" are 1440.
     expect(cfg.sla).toMatchObject({ stock_check: 120, own_stock: 480, to_ship: 240, with_supplier: 1440, shipped: 1440 });
     expect(cfg.adminAfterMin).toBe(480);
@@ -164,7 +165,7 @@ describe('config', () => {
     const env = { FOLLOWUP_MODE: 'loud', FOLLOWUP_OFFICE_START: '25:00', FOLLOWUP_SLA_TO_SHIP_MIN: '-3', FOLLOWUP_OFFICE_DAYS: '6-1' };
     const cfg = loadFollowUpConfig(env, log);
     expect(cfg.mode).toBe('shadow');
-    expect(cfg.office.startMinute).toBe(600);
+    expect(cfg.office.startMinute).toBeUndefined(); // the company's hours
     expect(cfg.office.days).toEqual([1, 2, 3, 4, 5, 6]);
     expect(cfg.sla.to_ship).toBe(240);
     expect(log).toHaveBeenCalledTimes(4);

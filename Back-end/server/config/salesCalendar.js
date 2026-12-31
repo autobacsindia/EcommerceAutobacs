@@ -8,10 +8,9 @@
 export const EVENT_CATEGORIES = Object.freeze(['follow_up', 'lead', 'due', 'meeting', 'other']);
 /** Colour names, not hexes: the panel and the app each draw them in their own theme. '' = the category's own. */
 export const EVENT_COLOURS = Object.freeze(['green', 'orange', 'blue', 'purple', 'teal', 'grey']);
-/** "Remind me": minutes before the start (an all-day event counts from ALL_DAY_REMIND_HOUR). */
+/** "Remind me": minutes before the start (an all-day event counts from that day's office opening). */
 export const REMINDER_MINUTES = Object.freeze([0, 10, 30, 60, 1440]);
 export const DEFAULT_REMINDER_MIN = 10;
-export const ALL_DAY_REMIND_TIME = '10:00';
 
 export const TITLE_MAX = 120;
 export const DESCRIPTION_MAX = 2000;
