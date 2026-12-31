@@ -9,6 +9,7 @@ import { hrKeys } from '@/lib/hr/keys';
 import { hoursText, useOfficeHours } from '@/hooks/queries/useOfficeHours';
 import { describeHrError } from '@/lib/hr/errors';
 import type { HrSettings, HrSettingsInput, Shift, WorkSite } from '@/lib/hr/types';
+import OfficeHoursPlan from './OfficeHoursPlan';
 import StatusChip from './StatusChip';
 import { SiteLocationPicker, SitesOverviewMap, latLngFromText, parseLatLng, round6 } from './SiteMap';
 import { useHrList } from './useHrList';
@@ -202,7 +203,7 @@ function savedSettings(input: HrSettingsInput): string[] {
 
 function SettingsForm({ settings }: { settings: HrSettings }) {
   const qc = useQueryClient();
-  const [initial] = useState<Required<HrSettingsInput>>(() => ({
+  const [initial] = useState<Required<Omit<HrSettingsInput, 'officeHours'>>>(() => ({
     maxFaceAttempts: settings.maxFaceAttempts, offlineMaxHours: settings.offlineMaxHours, gpsMaxAccuracyM: settings.gpsMaxAccuracyM,
     payday: settings.payday, leaveHeadStep: settings.leaveHeadStep, includeIncentives: settings.includeIncentives,
     punchMovementCheck: settings.punchMovementCheck === true,
@@ -313,11 +314,18 @@ function Settings() {
   );
 }
 
+function OfficeHours() {
+  const q = useQuery({ queryKey: hrKeys.settings(), queryFn: () => hrApi.getSettings(), retry: false });
+  // Loading and errors are shown once, by the settings form below (the same request).
+  return q.data ? <OfficeHoursPlan settings={q.data.settings} /> : null;
+}
+
 export default function SitesAndSettings() {
   return (
     <div className="max-w-5xl">
       <HrPageHeader title="Work sites & settings" />
       <Sites />
+      <OfficeHours />
       <Shifts />
       <Settings />
     </div>

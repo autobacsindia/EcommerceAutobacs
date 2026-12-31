@@ -106,3 +106,19 @@ describe('store.css rules that once hid something', () => {
     expect(css).toMatch(/@media \(min-width: 769px\) and \(max-width: 1023px\) \{[^@]*\.sh-account \.sh-big \{ display: none; \}/);
   });
 });
+
+it('the "₹0 Delivery" photo ribbon carries white along the whole band', () => {
+  const css = fs.readFileSync(path.join(process.cwd(), 'src/app/globals.css'), 'utf8');
+  const band = css.match(/\.zd-ribbon \{[^}]*linear-gradient\(90deg, ([^)]*)\)/)?.[1].split(', ') ?? [];
+  expect(band.length).toBeGreaterThan(1);
+  expect(failures({}, band.map((stop): Pair => ['#ffffff', stop, TEXT]))).toEqual([]);
+});
+
+it('blog articles and their comment form take the theme colours, never fixed ones', () => {
+  const css = fs.readFileSync(path.join(process.cwd(), 'src/app/globals.css'), 'utf8');
+  // Code blocks are a dark panel in both themes, so they keep their own pair.
+  const rules = (css.match(/^\.article-body[^{]*\{[^}]*\}/gm) ?? []).filter((r) => !r.startsWith('.article-body pre'));
+  expect(rules.length).toBeGreaterThan(20);
+  expect(rules.filter((r) => /#[0-9a-f]{3,8}\b/i.test(r))).toEqual([]);
+  expect(css).not.toContain('.light-inputs');
+});

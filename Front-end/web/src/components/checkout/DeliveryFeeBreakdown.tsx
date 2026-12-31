@@ -304,7 +304,7 @@ function FeeOfferCelebration({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="fee-offer-title"
-      style={{ '--cel': accent, '--cel-bg': ny ? '#0a1030' : '#0b0b0b', '--cel-on': ny ? '#141a3a' : '#fff' } as React.CSSProperties}>
+      style={{ '--cel': accent, '--cel-bg': ny ? '#0a1030' : '#0b0b0b', '--cel-name': ny ? accent : '#ff6b7e', '--cel-on': ny ? '#141a3a' : '#fff' } as React.CSSProperties}>
       <style>{`
         @keyframes abFeePop { from { opacity: 0; transform: translateY(12px) scale(0.95); } to { opacity: 1; transform: none; } }
         @keyframes abFeeConfetti { 0% { transform: translateY(-10vh) rotate(0); opacity: 1; } 100% { transform: translateY(70vh) rotate(540deg); opacity: 0; } }
@@ -333,7 +333,7 @@ function FeeOfferCelebration({
           <X size={18} />
         </button>
         <PartyPopper size={34} className={`mx-auto mb-3 text-[var(--cel)] ${reduced ? '' : 'animate-bounce'}`} />
-        <p className="text-xs font-display font-bold uppercase tracking-[0.2em] text-[var(--cel)]">{eventName}</p>
+        <p className="text-xs font-display font-bold uppercase tracking-[0.2em] text-[var(--cel-name)]">{eventName}</p>
         <h2 id="fee-offer-title" className="mt-1 text-xl font-display font-extrabold">Congratulations!</h2>
         <dl className="mt-3 space-y-1 text-left text-sm font-display">
           {frozenRows.map((r) => (
