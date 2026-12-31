@@ -227,13 +227,16 @@ describe('Team chat — mute for a while, delete for me, last seen, running a gr
       // Saving the same name again is not a clash with itself.
       expect((await head.s.patch(`/chat/channels/${group}`, { name: 'dispatch-team', description: '' })).status).toBe(200);
     });
-    it('refuses a taken, built-in, empty or missing name, and a team space', async () => {
+    it('refuses a taken, built-in, empty or missing name; a team space is the admin\'s alone to rename', async () => {
       await head.s.post('/chat/channels', { name: 'other' });
       for (const [body, status] of [[{ name: 'Other' }, 409], [{ name: 'Sales' }, 409], [{ name: ' # ' }, 400], [{}, 400]]) {
         expect((await head.s.patch(`/chat/channels/${group}`, body)).status).toBe(status);
       }
       const team = (await channelsOf(admin.s)).find((c) => c.key === 'team:sales').id;
-      expect((await admin.s.patch(`/chat/channels/${team}`, { name: 'zzz' })).status).toBe(400);
+      expect((await admin.s.patch(`/chat/channels/${team}`, { name: 'zzz' })).status).toBe(200);
+      expect((await channelsOf(admin.s)).find((c) => c.id === team)).toMatchObject({ key: 'team:sales', name: 'zzz' });
+      const own = (await channelsOf(head.s)).find((c) => c.key?.startsWith('team:'));
+      expect((await head.s.patch(`/chat/channels/${own.id}`, { name: 'mine' })).status).toBe(403);
     });
     it('a photo: members can load it, outsiders cannot; a new one replaces the old file; it can be removed', async () => {
       const png = { buffer: PNG, name: 'g.png', type: 'image/png' };

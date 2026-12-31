@@ -60,13 +60,17 @@ export interface ChatChannel {
   group?: boolean;
   /** Group conversation: who is in it. */
   memberIds?: string[];
-  /** Custom group: may I change its name, details and people? (admin, its creator, or a head in it) */
+  /** May I add and remove people? (admin; in a group people made also its group admins and a head in it) */
   canManageMembers?: boolean;
-  /** Custom group (these four are absent from an older server): may I change its name, photo and description? */
+  /** These four are absent from an older server. May I change its name, photo and description? */
   canEditDetails?: boolean;
   /** May I write here? False only where just the group admins may. */
   canPost?: boolean;
   canLeave?: boolean;
+  /** Who may find and join it. Absent from an older server = private. */
+  whoJoins?: JoinRule | null;
+  /** People waiting to be let in, if I can let them in. */
+  joinRequests?: number;
   /** The group's own photo. */
   photoUrl?: string | null;
   lastMessageSeq: number;
@@ -1024,17 +1028,20 @@ export function useSetMeet() {
 export function useCreateSpace() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { name: string; description?: string; memberIds?: string[] }) =>
+    mutationFn: (body: { name: string; description?: string; memberIds?: string[]; whoJoins?: JoinRule }) =>
       apiClient.post<{ channel: { id: string } }>('/chat/channels', body),
     onSuccess: () => qc.invalidateQueries({ queryKey: chatKeys.channels() }),
   });
 }
 
 /** Rename or describe a custom group. */
+/** Who may find a group and get in: only people added, anyone who asks and is let in, or anyone. */
+export type JoinRule = 'invite' | 'ask' | 'open';
+
 export function useUpdateGroup() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ channelId, ...fields }: { channelId: string; name?: string; description?: string; whoPosts?: GroupRule; whoEdits?: GroupRule }) =>
+    mutationFn: ({ channelId, ...fields }: { channelId: string; name?: string; description?: string; whoPosts?: GroupRule; whoEdits?: GroupRule; whoJoins?: JoinRule }) =>
       apiClient.patch<{ channel: { id: string; name: string; description: string } }>(`/chat/channels/${channelId}`, fields),
     // The server tidies the name ("Team Leads" → "team-leads"), so show what it saved.
     onSuccess: ({ channel }) => {
@@ -1082,13 +1089,18 @@ interface SearchPage {
  * createdAt — chat history only grows, and `skip` over it both slows down and
  * duplicates rows when someone posts mid-scroll.
  */
-export function useChatSearch(term: string, channelId?: string | null) {
+/** Narrow a search: one person's messages, a span of days (yyyy-mm-dd, both included), only those with a file. */
+export interface SearchFilters { from?: string; since?: string; until?: string; files?: boolean }
+
+export function useChatSearch(term: string, channelId?: string | null, filters: SearchFilters = {}) {
   const q = term.trim();
+  const narrow = Object.entries(filters).filter(([, v]) => v).map(([k, v]) => [k, String(v)] as [string, string]);
   return useInfiniteQuery({
-    queryKey: chatKeys.search(q, channelId),
+    queryKey: [...chatKeys.search(q, channelId), Object.fromEntries(narrow)],
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams({ q, limit: '25' });
       if (channelId) params.set('channelId', channelId);
+      narrow.forEach(([k, v]) => params.set(k, v));
       if (pageParam) params.set('before', String(pageParam));
       const res = await apiClient.get<SearchPage>(`/chat/search?${params}`);
       return { messages: res.messages ?? [], nextBefore: res.nextBefore ?? null };
