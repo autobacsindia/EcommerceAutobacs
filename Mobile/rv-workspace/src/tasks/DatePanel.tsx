@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useMutation } from '@tanstack/react-query';
 import { tasksApi, type Task } from '../api';
+import { useHoursOn } from '../hooks/useOfficeHours';
 import { istDate } from '../lib/dates';
 import { ASK_TEXT, LATE_REASONS, NOTE_MIN, askKind, dueKeyText, dueText, isAhead } from '../lib/taskDates';
 import { colors, spacing } from '../theme';
@@ -19,11 +20,12 @@ import { ChipRow, FilterChip } from '../ui/premium';
 type Props = { t: Task; onSaved: (next: Task, said: string) => void; onFail: (e: unknown) => void };
 
 function WhenFields({ on, time, setOn, setTime }: { on: string; time: string | null; setOn: (v: string) => void; setTime: (v: string | null) => void }) {
+  const closing = useHoursOn(on || istDate())?.end ?? '17:00';
   return (
     <>
       <DateField label="New date" value={on} min={istDate()} onChange={setOn} />
       {time ? <DateField label="Time" mode="time" value={time} onChange={setTime} /> : null}
-      <Button label={time ? 'No fixed time' : 'Add a time'} variant="ghost" onPress={() => setTime(time ? null : '18:00')} />
+      <Button label={time ? 'No fixed time' : 'Add a time'} variant="ghost" onPress={() => setTime(time ? null : closing)} />
       {on && !isAhead(on, time) ? <T kind="small" style={{ color: colors.bad }}>Pick a date and time that is still ahead.</T> : null}
     </>
   );

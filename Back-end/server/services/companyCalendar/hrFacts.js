@@ -18,7 +18,7 @@ import { isManaged, teamScope } from '../hr/team/scope.js';
 import { MAX_SCOPE } from '../hr/team/calendar.js';
 import { salaryDatesIn } from '../hr/salaryDate.js';
 import { addDays } from '../salesCalendar/when.js';
-import { idOf } from './access.js';
+import { assertStaff, fail, idOf } from './access.js';
 
 const base = (category, over) => ({ kind: 'hr', category, time: null, endTime: null, half: false, mine: false, can: { edit: false }, ...over });
 
@@ -30,6 +30,13 @@ export async function holidayItems(actor, { from, to }) {
     key: `holiday:${idOf(h._id)}`, id: idOf(h._id), title: h.name, day: h.date, endDay: h.date, optional: !!h.optional, can: { edit: all }, ...(h.kind === 'work_from_home' ? { everyone: true } : {}),
     ...(all ? { sites: (h.sites || []).map(String), updatedAt: h.updatedAt } : {}),
   }));
+}
+
+/** GET /holidays?year=: the same holidays, for a whole year at once. */
+export async function holidaysOf(actor, year) {
+  assertStaff(actor);
+  if (!/^20\d\d$/.test(year ?? '')) throw fail('Pick a year.');
+  return (await holidayItems(actor, { from: `${year}-01-01`, to: `${year}-12-31` })).filter((h) => h.category === 'holiday').map(({ day, title, optional }) => ({ day, name: title, optional }));
 }
 
 export async function salaryItems(actor, { from, to }) {

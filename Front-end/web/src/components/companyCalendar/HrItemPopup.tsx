@@ -35,7 +35,7 @@ export default function HrItemPopup({ item, onSaved, onDirty, onClose }: { item:
       {item.everyone && <p className="text-sm text-gray-700">A normal working day for everyone, from home. Clock in from home as usual.</p>}
       {listed && !!item.sites?.length && <p className="text-sm text-gray-700">Only for some work sites.</p>}
       {(item.category === 'leave' || (item.category === 'home' && !item.everyone)) && (item.employeeId
-        ? <p className="text-sm"><Link href={`/hr/employees/${item.employeeId}`} className="font-semibold text-[#0a6b3b] underline">Open {item.mine ? 'my' : `${item.person}’s`} HR page</Link> to see or cancel it.</p>
+        ? <p className="text-sm"><Link href={`/hr/employees/${item.employeeId}`} className="font-semibold text-green-800 underline">Open {item.mine ? 'my' : `${item.person}’s`} HR page</Link> to see or cancel it.</p>
         : item.mine && <p className="text-sm text-gray-700">To cancel it, use the RV Team app or ask HR.</p>)}
       {item.category === 'salary' && item.can.edit && (item.chosen
         ? <p className="text-sm text-gray-700">Set by HR for this month. The usual date is {longDayLabel(item.usual ?? item.day)}.</p>

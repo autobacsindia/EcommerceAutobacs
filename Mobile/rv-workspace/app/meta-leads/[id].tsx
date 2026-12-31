@@ -9,7 +9,8 @@ import { View } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage, leadsApi, type FollowUpInput } from '../../src/api';
-import { formatWhen } from '../../src/lib/dates';
+import { useHoursOn } from '../../src/hooks/useOfficeHours';
+import { formatWhen, istDate } from '../../src/lib/dates';
 import { cameIn, deadlineLine, MOVE_REASON_MAX, moveReasonOk, nextChoices } from '../../src/lib/leads';
 import { FollowUpForm } from '../../src/leads/FollowUpForm';
 import { EditMetaLead, LetGo, MoveLead } from '../../src/leads/ManageLead';
@@ -39,7 +40,8 @@ function MetaLeadScreenContent() {
   const [recording, setRecording] = useState(false);
   const [moving, setMoving] = useState(false);
   const [why, setWhy] = useState('');
-  const choices = useMemo(() => nextChoices(), []);
+  const closing = useHoursOn(istDate())?.end;
+  const choices = useMemo(() => nextChoices(new Date(), closing), [closing]);
   const take = useLeadWrite(key, LIST, () => leadsApi.metaTake(id));
   const release = useLeadWrite(key, LIST, () => leadsApi.metaRelease(id));
   const record = useLeadWrite(key, LIST, async (input: FollowUpInput) => {
