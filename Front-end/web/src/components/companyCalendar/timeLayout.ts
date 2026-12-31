@@ -1,7 +1,12 @@
 /** Where timed items sit in the week and day views. Pure. */
 export const HOUR_PX = 48;
 const DEFAULT_MIN = 30;
-const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+export const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+export const toTime = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+/** 0 when one of them is empty. */
+export const minutesBetween = (from: string, to: string) => (from && to ? minutes(to) - minutes(from) : 0);
+/** Later the same day: never past 11:59 pm. */
+export const addMinutes = (time: string, n: number) => toTime(Math.min(minutes(time) + n, 23 * 60 + 59));
 
 type Timed = { time: string | null; endTime: string | null };
 const span = (i: Timed) => {

@@ -13,13 +13,14 @@ import { todayIST } from '@/components/tasks/types';
 import { addDays, addMonths, dayLabel, longDayLabel, monthGrid, monthLabel, monthStart } from '@/lib/monthGrid';
 import { useCompanyFeed } from './api';
 import AddPopup from './AddPopup';
-import CompanyEventPopup from './CompanyEventPopup';
+import CompanyEventPopup, { type Undo } from './CompanyEventPopup';
 import HistoryPanel from './HistoryPanel';
 import HrItemPopup from './HrItemPopup';
 import { ItemList } from './ItemChip';
 import MonthView from './MonthView';
+import Snack, { type SnackMessage } from './Snack';
 import TimeView from './TimeView';
-import { LAYERS, LAYER_KEYS, groupByDay, layerOf, sourcesText, type CompanyOccurrence, type EventWrite, type FeedItem, type HrItem, type Layer, type SalesItem } from './types';
+import { LAYERS, LAYER_KEYS, groupByDay, layerOf, sourcesText, type CompanyEvent, type CompanyOccurrence, type EventWrite, type FeedItem, type HrItem, type Layer, type SalesItem } from './types';
 
 /**
  * The company calendar, for every team, in the staff, admin and HR panels. The server decides
@@ -32,7 +33,7 @@ const VIEW_KEY = 'company-calendar-view';
 const ICON_BTN = 'rounded-lg p-2 text-gray-700 hover:bg-gray-100';
 
 type Open =
-  | { kind: 'create'; day: string; time?: string }
+  | { kind: 'create'; day: string; time?: string; copyOf?: CompanyEvent }
   | { kind: 'day'; day: string }
   | { kind: 'history' }
   | { kind: 'company'; id: string; on?: CompanyOccurrence }
@@ -57,7 +58,7 @@ export default function CompanyCalendar() {
   const [view, setViewState] = useState<View>('month');
   const [picked, setPicked] = useState(todayIST);
   const [open, setOpen] = useState<Open | null>(null);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState<SnackMessage | null>(null);
   const [hidden, setHidden] = useState<Set<Layer>>(new Set());
   const dirty = useRef(false);
   useEffect(() => {
@@ -72,6 +73,8 @@ export default function CompanyCalendar() {
   const today = q.data?.today ?? todayIST();
   const you = q.data?.you;
   const canAdd = !!you?.canAdd.length;
+  // Someone with only their own events has nothing in the shared history.
+  const runs = !!you?.canAdd.some((k) => k !== 'personal');
 
   // A notification's link opens its event once, then leaves a clean address.
   useEffect(() => {
@@ -97,13 +100,13 @@ export default function CompanyCalendar() {
   };
 
   const setDirty = useCallback((d: boolean) => { dirty.current = d; }, []);
-  const show = (next: Open) => { dirty.current = false; setMessage(''); setOpen(next); };
+  const show = (next: Open) => { dirty.current = false; setMessage(null); setOpen(next); };
   const close = useCallback(() => {
     if (dirty.current && !window.confirm('Close without saving?')) return;
     dirty.current = false;
     setOpen(null);
   }, []);
-  const changed = (text: string, leads = false) => { refresh(leads); if (text) setMessage(text); };
+  const changed = (text: string, undo?: Undo) => { refresh(false); if (text) setMessage({ text, undo }); };
   const created = (res: EventWrite) => {
     dirty.current = false;
     changed(res.outcome === 'duplicate' ? 'This was already saved.' : `“${res.event.title}” saved for ${longDayLabel(res.event.day)}.`);
@@ -141,12 +144,12 @@ export default function CompanyCalendar() {
         <div role="group" aria-label="View" className="ml-auto flex rounded-lg border border-gray-300 bg-white p-0.5">
           {VIEWS.map((v) => <button key={v.key} type="button" aria-pressed={view === v.key} onClick={() => setView(v.key)} className="min-h-9 rounded-md px-3 text-sm font-medium text-gray-700 hover:bg-gray-100 aria-pressed:bg-[#0a6b3b] aria-pressed:text-[#ffffff]">{v.label}</button>)}
         </div>
-        {canAdd && <button type="button" onClick={() => show({ kind: 'history' })} className={PLAIN}><History aria-hidden className="h-4 w-4" /> History</button>}
+        {runs && <button type="button" onClick={() => show({ kind: 'history' })} className={PLAIN}><History aria-hidden className="h-4 w-4" /> History</button>}
         {/* Phones have the round + button instead. The wrapper hides it: PRIMARY sets its own display. */}
         {canAdd && <div className="hidden sm:block"><button type="button" onClick={() => show({ kind: 'create', day: picked < today ? today : picked })} className={PRIMARY}><Plus className="h-4 w-4" /> Create</button></div>}
       </header>
 
-      <p role="status" className={message ? 'mb-3 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-900' : 'sr-only'}>{message}</p>
+      <Snack message={message} onDone={(text) => { refresh(false); setMessage(text ? { text } : null); }} />
       {q.isError && (
         <div role="alert" className="mb-3 flex flex-wrap items-center gap-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
           {errorMessage(q.error, 'Could not load the calendar.')}{q.data && ' You are seeing the last version.'}
@@ -179,7 +182,7 @@ export default function CompanyCalendar() {
         className="fixed bottom-6 right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-[#0a6b3b] text-[#ffffff] shadow-lg sm:hidden"><Plus className="h-7 w-7" /></button>}
 
       {open?.kind === 'create' && you && (
-        <Popup title="New on the calendar" onClose={close}><AddPopup day={open.day} time={open.time} you={you} onSaved={created} onHrSaved={(text) => { dirty.current = false; changed(text); setOpen(null); }} onDirty={() => setDirty(true)} onClose={close} /></Popup>
+        <Popup title="New on the calendar" onClose={close}><AddPopup day={open.day} time={open.time} copyOf={open.copyOf} you={you} onSaved={created} onHrSaved={(text) => { dirty.current = false; changed(text); setOpen(null); }} onDirty={() => setDirty(true)} onClose={close} /></Popup>
       )}
       {open?.kind === 'day' && (
         <Popup title={longDayLabel(open.day)} onClose={close}>
@@ -191,7 +194,7 @@ export default function CompanyCalendar() {
         <Popup title="History of changes" onClose={close}><HistoryPanel onOpen={(id) => show({ kind: 'company', id })} /></Popup>
       )}
       {open?.kind === 'company' && you && (
-        <Popup title="Company calendar" onClose={close}><CompanyEventPopup id={open.id} on={open.on} you={you} onChanged={changed} onDirty={setDirty} onClose={close} /></Popup>
+        <Popup title="Company calendar" onClose={close}><CompanyEventPopup id={open.id} on={open.on} you={you} onChanged={changed} onDuplicate={(e) => { const day = open.on?.day ?? e.day; show({ kind: 'create', day: day < today ? today : day, copyOf: e }); }} onDirty={setDirty} onClose={close} /></Popup>
       )}
       {open?.kind === 'hr' && (
         <Popup title="Company calendar" onClose={close}><HrItemPopup item={open.item} onSaved={(text) => { dirty.current = false; changed(text); setOpen(null); }} onDirty={() => setDirty(true)} onClose={close} /></Popup>
