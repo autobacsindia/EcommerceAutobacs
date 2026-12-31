@@ -99,7 +99,7 @@ export const ADMIN_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Approve the type', icon: 'shield', link: LATER, do: ['Open **Pay later · B2B / B2C** and approve it as B2B or B2C.'] },
       { title: 'Allow it', icon: 'decide', link: LATER, do: ['Press **Ship before payment…** and write the reason.'], notes: [{ kind: 'tip', text: 'The system has no limit on the amount. The limit is your decision.' }] },
-      { title: 'It ships, then they pay', icon: 'clock', by: 'The system', do: ['After shipping, the customer gets a link and reminders.'], notes: [{ kind: 'time', text: 'They have 3 days. With an overdue order they cannot get this again.' }] },
+      { title: 'It ships, then they pay', icon: 'clock', do: ['After shipping, GTM or Accounts asks the customer for the money. No link or reminder is sent by itself.'], notes: [{ kind: 'time', text: 'They have 3 days. With an overdue order they cannot get this again.' }] },
       { title: 'Watch the unpaid ones', icon: 'eye', link: LATER, do: ['Look at the list each week, and ask GTM to call.'] },
     ],
   },
