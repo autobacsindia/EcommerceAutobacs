@@ -131,10 +131,10 @@ export default function CommentSection({ articleSlug }: { articleSlug: string })
   const replyTarget = comments.find(c => c._id === replyTo);
 
   const inputClass =
-    'w-full px-3 py-2 text-sm border border-hairline rounded-lg text-ink bg-obsidian placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent';
+    'w-full px-3 py-2 text-sm border border-[var(--field-line)] rounded-lg text-ink bg-obsidian placeholder:text-ink-muted focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent';
 
   return (
-    <section className="mt-6 bg-obsidian rounded-xl border border-hairline p-6 light-inputs">
+    <section className="mt-6 bg-obsidian rounded-xl border border-hairline p-6">
       <h2 className="text-xl font-bold text-ink mb-6 flex items-center gap-2">
         <MessageSquare className="h-5 w-5" />
         Comments{!loading && ` (${comments.length})`}

@@ -313,7 +313,7 @@ export default function BuyBox({
         {needsSelection ? 'Select a model to see its price · ' : ''}Inclusive of all taxes · {shippingStatement(chargeAtCheckout, preOrder).toLowerCase()}
         {/* Not on a sold-out item: an offer you cannot use reads as a broken promise. */}
         {deliveryOfferLive && !outOfStock && !preOrder && (
-          <span className="ml-1 font-semibold text-[#E3132C]">· {saleEventName(deliveryOfferCode)}: apply the offer at checkout for ₹0 delivery fees</span>
+          <span className="ml-1 font-semibold text-danger">· {saleEventName(deliveryOfferCode)}: apply the offer at checkout for ₹0 delivery fees</span>
         )}
       </p>
       {/* Sold out: no estimate to show, so no reserved blank line either. The
