@@ -14,7 +14,7 @@ import type {
   AwayInput,
   EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision, ExitAsset, ExitCase, ExitInput, EmployeeDocument, EmployeeDocumentKind, PayslipRow, Holiday, HolidayInput, HolidaySaved, HomeDaysResult, Announcement, AnnouncementInput, AnnouncementSeenReport,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
-  AttendanceReason, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, OnDutyRequest, Page, Payslip, PayrollRun, PolicySettingsInput, YearEndPreview, YearEndResult, PayrollAdjustment, PayrollAdjustmentInput, LeaveAdjustInput, LeaveApplyInput,
+  AttendanceReason, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, EarlyLeaveRequest, OnDutyRequest, Page, Payslip, PayrollRun, PolicySettingsInput, YearEndPreview, YearEndResult, PayrollAdjustment, PayrollAdjustmentInput, LeaveAdjustInput, LeaveApplyInput,
   SalaryInput, SalaryStructure, Shift, StaffLogin, TeamTodayGroup, TeamTodayPerson, TeamTodaySummary, TodayBoard, WorkSite,
 } from './types';
 
@@ -216,6 +216,15 @@ export const hrApi = {
     apiClient.post<{ request: LeaveRequest }>(`/hr/leave/${seg(requestId)}/cancel`, { reason }, WRITE),
   adjustLeaveBalance: (id: string, input: LeaveAdjustInput) =>
     apiClient.post<unknown>(`/hr/employees/${seg(id)}/leave/adjust`, input, WRITE),
+  // ── Leave early (one answer: the team head or HR) ──
+  earlyLeaveInbox: (cursor?: string | null) =>
+    apiClient.get<Page<EarlyLeaveRequest>>(`/hr/early-leave/inbox${qs({ cursor, limit: HR_PAGE_SIZE })}`),
+  decideEarlyLeave: (id: string, decision: LeaveDecision, rev: number, note = '') =>
+    apiClient.post<{ request: EarlyLeaveRequest; replay?: boolean }>(`/hr/early-leave/${seg(id)}/decide`, { decision, note, rev }, WRITE),
+  employeeEarlyLeave: (id: string, cursor?: string | null) =>
+    apiClient.get<Page<EarlyLeaveRequest>>(`/hr/employees/${seg(id)}/early-leave${qs({ cursor, limit: 20 })}`),
+  cancelEarlyLeaveAsHr: (requestId: string, reason: string) =>
+    apiClient.post<{ request: EarlyLeaveRequest }>(`/hr/early-leave/${seg(requestId)}/cancel`, { reason }, WRITE),
   // ── On-duty (same approvers as leave) ──
   onDutyInbox: (cursor?: string | null) =>
     apiClient.get<Page<OnDutyRequest>>(`/hr/on-duty/inbox${qs({ cursor, limit: HR_PAGE_SIZE })}`),

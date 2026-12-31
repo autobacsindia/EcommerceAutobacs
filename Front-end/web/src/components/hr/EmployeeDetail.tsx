@@ -14,6 +14,7 @@ import EmployeeForm, { CLOCK_LABEL, EMPLOYMENT_LABEL, GENDER_LABEL, MARITAL_LABE
 import SalaryPanel from './SalaryPanel';
 import EmployeeLeave from './EmployeeLeave';
 import EmployeeAway from './EmployeeAway';
+import { EmployeeEarlyLeave } from './EarlyLeave';
 import { EmployeeDocuments, EmployeePayslips } from './EmployeeFiles';
 import LoginLink from './LoginLink';
 import DevicesPanel from './DevicesPanel';
@@ -230,6 +231,7 @@ export default function EmployeeDetail({ id }: { id: string }) {
           <div className="lg:col-span-2"><EmployeeAttendance employeeId={e.id} readOnly={e.status === 'exited'} manual={e.manualAttendance} /></div>
           <div className="lg:col-span-2"><EmployeeLeave employeeId={e.id} readOnly={e.status === 'exited'} /></div>
           <div className="lg:col-span-2"><EmployeeAway employeeId={e.id} readOnly={e.status === 'exited'} /></div>
+          <div className="lg:col-span-2"><EmployeeEarlyLeave employeeId={e.id} readOnly={e.status === 'exited'} /></div>
           <div className="lg:col-span-2"><SalaryPanel employeeId={e.id} readOnly={e.status === 'exited'} /></div>
           <EmployeeDocuments employeeId={e.id} readOnly={e.status === 'exited'} />
           <EmployeePayslips employeeId={e.id} />
