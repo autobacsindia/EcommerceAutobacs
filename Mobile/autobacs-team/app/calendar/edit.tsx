@@ -51,10 +51,15 @@ function Form({ you, calendars, day, today, existing, only, later }: { you: You;
   const [rev, setRev] = useState(existing?.rev ?? 0);
   const [theirs, setTheirs] = useState<CompanyEvent | null>(null);
   const hours = useOfficeHours();
-  const [f, setF] = useState<EventForm>(() => {
-    const open = hoursOn(hours, (later ?? only ?? existing)?.day ?? day)?.start;
-    return existing ? formOf(existing, later ?? only, !!later, open) : newForm(you, day, firstTime(day, today, new Date(Date.now() + 330 * 60_000).getUTCHours(), open));
-  });
+  const [hourNow] = useState(() => new Date(Date.now() + 330 * 60_000).getUTCHours());
+  const usual = firstTime(day, today, hourNow, hoursOn(hours, day)?.start);
+  const [f, setF] = useState<EventForm>(() => (existing ? formOf(existing, later ?? only, !!later, hoursOn(hours, (later ?? only ?? existing).day)?.start) : newForm(you, day, usual)));
+  // The office hours can arrive after the form: a time nobody has touched follows them.
+  const [offered, setOffered] = useState(usual);
+  if (offered !== usual) {
+    setOffered(usual);
+    if (!existing && f.startTime === offered) setF({ ...f, startTime: usual });
+  }
   const opens = hoursOn(hours, f.day)?.start;
   const [tried, setTried] = useState(false);
   const [find, setFind] = useState('');
