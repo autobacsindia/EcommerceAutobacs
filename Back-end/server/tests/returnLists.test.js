@@ -15,6 +15,7 @@
  */
 import { withoutMinimumMargin } from './helpers/marginRule.js';
 import mongoose from 'mongoose';
+import { letterOid } from './helpers/letterIds.js';
 import { jest } from '@jest/globals';
 
 const mockQueue = { add: () => Promise.resolve({}) };
@@ -30,7 +31,7 @@ const { default: Order } = await import('../models/Order.js');
 const { default: Product } = await import('../models/Product.js');
 const svc = await import('../services/returnService.js');
 
-const oid = () => new mongoose.Types.ObjectId();
+const oid = letterOid; // searched by number: digits typed in a test must not match an id
 const staff = (team, extra = {}) => ({ _id: oid(), role: 'staff', staff: { active: true, team, ...extra } });
 const ops = staff('operations');
 const procurement = staff('procurement');

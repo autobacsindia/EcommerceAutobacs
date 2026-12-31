@@ -23,6 +23,7 @@ export const hrKeys = {
   /** One employee's leave history (useInfiniteQuery). Under employees(), so balance changes refresh it too. */
   employeeLeave: (id: string) => [...hrKeys.employees(), 'leave', id] as const,
   /** One employee's work-from-home and on-duty requests (useInfiniteQuery). */
+  employeeEarlyLeave: (id: string) => [...hrKeys.employees(), 'earlyLeave', id] as const,
   employeeAway: (id: string) => [...hrKeys.employees(), 'away', id] as const,
   today: (p: Params) => [...hrKeys.all, 'today', normalizeParams(p)] as const,
   teamToday: (p: Params) => [...hrKeys.all, 'teamToday', normalizeParams(p)] as const,
@@ -37,6 +38,8 @@ export const hrKeys = {
   leaveBadge: () => [...hrKeys.leave(), 'badge'] as const,
   onDutyBadge: () => [...hrKeys.leave(), 'onDutyBadge'] as const,
   /** On-duty requests waiting for HR (paged, useInfiniteQuery). */
+  earlyLeaveBadge: () => [...hrKeys.leave(), 'earlyLeaveBadge'] as const,
+  earlyLeaveInbox: () => [...hrKeys.leave(), 'earlyLeaveInbox'] as const,
   onDutyInbox: () => [...hrKeys.leave(), 'onDutyInbox'] as const,
   payroll: () => [...hrKeys.all, 'payroll'] as const,
   payrollMonth: (month: string) => [...hrKeys.payroll(), month] as const,

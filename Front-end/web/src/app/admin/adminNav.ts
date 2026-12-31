@@ -205,6 +205,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/careers', label: 'Careers', icon: GraduationCap, keywords: 'jobs hiring' },
       { href: '/admin/seo', label: 'Page SEO (Google)', icon: Globe, keywords: 'pages seo' },
       // Problems customers hit on the website (crashes, failed payments, careers uploads).
+      { href: '/admin/customer-behaviour', label: 'Customer behaviour', icon: ChartLine, keywords: 'funnel visitors drop off abandoned cart searches website traffic conversion' },
       { href: '/admin/site-errors', label: 'Website errors', icon: Bug, keywords: 'crashes' },
       { href: '/admin/pop-ups', label: 'Pop-up check', icon: BellRing, keywords: 'popups' },
     ],

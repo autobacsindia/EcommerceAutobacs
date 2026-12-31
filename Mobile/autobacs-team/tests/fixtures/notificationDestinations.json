@@ -18,6 +18,12 @@
     "openPath": "/request/on_duty/aaaaaaaaaaaaaaaaaaaaaaaa"
   },
   {
+    "type": "early_leave_decided",
+    "key": "early_leave:aaaaaaaaaaaaaaaaaaaaaaaa:approved",
+    "path": "/leave",
+    "openPath": "/request/early_leave/aaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  {
     "type": "overtime_decided",
     "key": "ot:aaaaaaaaaaaaaaaaaaaaaaaa:approved",
     "path": "/marks",

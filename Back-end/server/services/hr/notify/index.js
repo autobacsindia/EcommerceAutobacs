@@ -208,11 +208,35 @@ export function notifyOnDutyDecided({
   });
 }
 
+/** '15:30' → '3:30 PM' */
+export const clock12 = (hhmm) => {
+  const [h, m] = String(hhmm).split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+};
+
+/** A "leave early" request was answered. */
+export function notifyEarlyLeaveDecided({
+  employeeId, requestId, date, leaveAt, decision,
+}) {
+  const approved = decision === 'approved';
+  return notifyEmployee({
+    employeeId,
+    type: 'early_leave_decided',
+    key: `early_leave:${requestId}:${decision}`,
+    title: `Leave early ${approved ? 'approved' : 'not approved'}`,
+    body: approved
+      ? `You can leave at ${clock12(leaveAt)} on ${fmtDate(date)}. Clock out when you go. There is no early mark.`
+      : `Your request to leave at ${clock12(leaveAt)} on ${fmtDate(date)} was not approved. Open the app to see why.`,
+    path: '/leave',
+  });
+}
+
 /** HR cancelled someone's leave, on-duty or home day. Cancelling your own sends nothing. */
 export function notifyAwayCancelled({ employeeId, requestId, from, to, kind = 'leave' }) {
-  const name = { leave: 'leave', on_duty: 'on-duty', work_from_home: 'work from home' }[kind] || 'leave';
+  const name = { leave: 'leave', on_duty: 'on-duty', work_from_home: 'work from home', early_leave: 'leave early request' }[kind] || 'leave';
+  const [type, prefix] = { leave: ['leave_decided', 'leave'], early_leave: ['early_leave_decided', 'early_leave'] }[kind] || ['on_duty_decided', 'on_duty'];
   return notifyEmployee({
-    employeeId, type: kind === 'leave' ? 'leave_decided' : 'on_duty_decided', key: `${kind === 'leave' ? 'leave' : 'on_duty'}:${requestId}:cancelled`,
+    employeeId, type, key: `${prefix}:${requestId}:cancelled`,
     title: `${name.charAt(0).toUpperCase()}${name.slice(1)} cancelled`, body: `HR cancelled your ${name} for ${dayRange(from, to)}. Ask HR if this is a surprise.`, path: '/leave',
   });
 }

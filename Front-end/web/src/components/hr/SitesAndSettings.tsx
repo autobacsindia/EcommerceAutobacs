@@ -165,12 +165,14 @@ function Shifts() {
   );
 }
 
-const NUMBER_FIELDS: { key: 'maxFaceAttempts' | 'offlineMaxHours' | 'gpsMaxAccuracyM' | 'payday' | 'compOffExpiryDays'; label: string; min: number; max: number }[] = [
+const NUMBER_FIELDS: { key: 'maxFaceAttempts' | 'offlineMaxHours' | 'gpsMaxAccuracyM' | 'payday' | 'compOffExpiryDays' | 'earlyLeaveMaxMinutes' | 'earlyLeavePerMonth'; label: string; min: number; max: number }[] = [
   { key: 'maxFaceAttempts', label: 'Face tries before HR review', min: 1, max: 10 },
   { key: 'offlineMaxHours', label: 'Offline clock-in allowed for (hours)', min: 1, max: 168 },
   { key: 'gpsMaxAccuracyM', label: 'Reject GPS weaker than (metres)', min: 10, max: 1000 },
   { key: 'payday', label: 'Payday (day of month)', min: 1, max: 28 },
   { key: 'compOffExpiryDays', label: 'Comp-off can be used within (days of the day worked)', min: 1, max: 365 },
+  { key: 'earlyLeaveMaxMinutes', label: 'Leave early: at most (minutes before closing)', min: 15, max: 240 },
+  { key: 'earlyLeavePerMonth', label: 'Leave early: times a month (0 = off)', min: 0, max: 31 },
 ];
 
 const ALARM_SWITCHES: { key: 'alarmClockIn' | 'alarmClockOut' | 'alarmLeftArea' | 'alarmBreakOver'; label: string }[] = [
@@ -214,6 +216,7 @@ function SettingsForm({ settings }: { settings: HrSettings }) {
     alarmRepeatMinutes: settings.alarmRepeatMinutes ?? 5, alarmRepeatTimes: settings.alarmRepeatTimes ?? 3,
     breaksPerDay: settings.breaksPerDay ?? 2, breakMinutes: settings.breakMinutes ?? 30,
     compOffExpiryDays: settings.compOffExpiryDays ?? 60,
+    earlyLeaveMaxMinutes: settings.earlyLeaveMaxMinutes ?? 120, earlyLeavePerMonth: settings.earlyLeavePerMonth ?? 2,
   }));
   const [f, setF] = useState(initial);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);

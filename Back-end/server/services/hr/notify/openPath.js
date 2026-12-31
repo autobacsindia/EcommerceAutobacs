@@ -12,6 +12,7 @@ const ID = '[a-f\\d]{24}';
 const RULES = {
   leave_decided: [new RegExp(`^leave:(${ID}):`, 'i'), (m) => `/request/leave/${m[1]}`],
   on_duty_decided: [new RegExp(`^on_duty:(${ID}):`, 'i'), (m) => `/request/on_duty/${m[1]}`],
+  early_leave_decided: [new RegExp(`^early_leave:(${ID}):`, 'i'), (m) => `/request/early_leave/${m[1]}`],
   payslip_ready: [new RegExp(`^payslip:(${ID})$`, 'i'), (m) => `/payslip/${m[1]}`],
   correction_decided: [new RegExp(`^correction:${ID}:[a-z]+:(\\d{4}-\\d{2}-\\d{2})$`, 'i'), (m) => `/day/${m[1]}`],
   punch_rejected: [new RegExp(`^punch:${ID}:rejected:(\\d{4}-\\d{2}-\\d{2})$`, 'i'), (m) => `/day/${m[1]}`],

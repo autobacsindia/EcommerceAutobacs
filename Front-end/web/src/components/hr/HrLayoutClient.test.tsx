@@ -10,7 +10,8 @@ import HrLayoutClient, { HR_NAV, HR_NAV_GROUPS } from './HrLayoutClient';
 import LeaveInbox from './LeaveInbox';
 
 const leaveInbox = jest.fn();
-jest.mock('@/lib/hr/api', () => ({ hrApi: { leaveInbox: (...a: unknown[]) => leaveInbox(...a), decideLeave: jest.fn() } }));
+const earlyLeaveInbox = jest.fn();
+jest.mock('@/lib/hr/api', () => ({ hrApi: { leaveInbox: (...a: unknown[]) => leaveInbox(...a), earlyLeaveInbox: (...a: unknown[]) => earlyLeaveInbox(...a), decideLeave: jest.fn() } }));
 let mockPath = '/hr/leave';
 jest.mock('next/navigation', () => ({ usePathname: () => mockPath, useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ logout: jest.fn(), user: { name: 'HR Person' } }) }));
@@ -83,4 +84,15 @@ it('titles the company calendar, which opens from the top bar and not the menu',
     </QueryClientProvider>,
   );
   expect(screen.getByRole('heading', { name: 'Company calendar' })).toBeTruthy();
+});
+
+it('the waiting number counts leave early requests too', async () => {
+  leaveInbox.mockResolvedValue({ items: [req], nextCursor: null });
+  earlyLeaveInbox.mockResolvedValue({ items: [{ id: 'EL1' }, { id: 'EL2' }], nextCursor: null });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <HrLayoutClient userName="HR" isAdmin={false}><p>page</p></HrLayoutClient>
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText(/\(3\)$/)).toBeTruthy();
 });

@@ -89,7 +89,7 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
   // "Needs my action" is the head's own work (a member has none of these links).
   marketing: [
     { title: 'Needs my action', hrefs: ['/team/approvals', '/team/decisions', '/team/returns', '/team/meta-leads', '/team/google-reviews', '/team/order-claims'] },
-    { title: 'Check every day', hrefs: ['/team/calendar', m('orders'), m('customer-messages'), m('site-errors'), m('leads'), m('consultation'), m('instagram-autodm')] },
+    { title: 'Check every day', hrefs: ['/team/calendar', m('orders'), m('customer-messages'), m('customer-behaviour'), m('site-errors'), m('leads'), m('consultation'), m('instagram-autodm')] },
     { title: 'Catalogue', hrefs: [m('products'), m('brands'), m('categories'), m('vehicles')] },
     { title: 'Offers', hrefs: [m('coupons'), m('qr-campaigns'), m('campaigns'), m('promo-banners'), m('festival-theme'), m('spin')] },
     { title: 'Content', hrefs: [m('blog'), m('seo')] },
@@ -98,7 +98,7 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
   hr: [HEAD_ACTION],
   developer: [
     HEAD_ACTION,
-    { title: 'Website', hrefs: ['/team/site-errors', '/team/features'] },
+    { title: 'Website', hrefs: ['/team/site-errors', '/team/customer-behaviour', '/team/features'] },
   ],
 };
 
