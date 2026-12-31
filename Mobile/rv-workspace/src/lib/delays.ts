@@ -7,7 +7,7 @@ export const STAFF_TEAMS: Record<string, string> = {
   procurement: 'Procurement', operations: 'Operations', sales: 'GTM', accounts: 'Accounts', marketing: 'Marketing', developer: 'Developer', hr: 'HR',
 };
 
-const OFFICE_DAY = 8 * 60; // 10 am to 6 pm
+const OFFICE_DAY = 8 * 60; // 8 hours, before and after the 2027-01-01 change
 /** Office minutes: "45m", "3h 20m", "2 days 1h" (an office day is 8 hours). */
 export function officeTime(minutes: number): string {
   const m = Math.max(0, Math.round(minutes));

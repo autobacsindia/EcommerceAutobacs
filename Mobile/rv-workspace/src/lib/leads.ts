@@ -85,7 +85,7 @@ export function followUpProblem(f: FollowUpForm, r: FollowUpRules): string | nul
 }
 
 // ── "next follow-up by" choices, in India time whatever the phone's clock zone ──
-// The server moves a time outside office hours (10 am – 7 pm, Mon – Sat) to the
+// The server moves a time outside office hours to the
 // next opening, so these only need to be sensible, not exact.
 
 const IST_MS = 5.5 * 60 * 60 * 1000;
@@ -97,9 +97,11 @@ export const istAt = (now: Date, days: number, hour: number, minute = 0) =>
 
 export type NextChoice = { key: string; label: string; at: Date };
 
-export function nextChoices(now: Date = new Date()): NextChoice[] {
+export function nextChoices(now: Date = new Date(), closing = '17:00'): NextChoice[] {
   const out: NextChoice[] = [{ key: 'hour', label: 'In 1 hour', at: new Date(now.getTime() + 60 * 60_000) }];
-  if (istHour(now) < 17) out.push({ key: 'evening', label: 'This evening 6 pm', at: istAt(now, 0, 18) });
+  // An hour before closing: a time at closing would move to the next opening.
+  const evening = Number(closing.slice(0, 2)) - 1;
+  if (istHour(now) < evening - 1) out.push({ key: 'evening', label: `This evening ${evening - 12} pm`, at: istAt(now, 0, evening) });
   out.push({ key: 'tomorrow', label: 'Tomorrow 11 am', at: istAt(now, 1, 11) });
   out.push({ key: 'three', label: 'In 3 days', at: istAt(now, 3, 11) });
   return out;

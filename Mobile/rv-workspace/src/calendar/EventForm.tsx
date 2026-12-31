@@ -13,7 +13,9 @@ import {
   REMINDERS, startForm, TITLE_MAX, type CalendarPerson, type CalendarYou, type EventDetail, type EventForm as Form, type EventWrite, type LeadPick,
 } from '../lib/calendar';
 import { useAccess } from '../auth/session';
+import { useOfficeHours } from '../hooks/useOfficeHours';
 import { newClientId } from '../lib/device';
+import { clockText, hoursOn } from '../lib/officeHours';
 import { leadPicksFor } from '../lib/metaSwitch';
 import { calendarColors, colors, radius, spacing } from '../theme';
 import { Button, Card, Field, Row, T } from '../ui';
@@ -34,7 +36,9 @@ export function EventForm({ day, you, people, existing, moveOnly = false, onSave
 }) {
   // One id per form: a double tap, or a retry after a lost answer, makes one event.
   const [clientId] = useState(newClientId);
-  const [f, setF] = useState<Form>(() => startForm(day, you, existing));
+  const lines = useOfficeHours();
+  const [f, setF] = useState<Form>(() => startForm(day, you, existing, hoursOn(lines, day)?.start));
+  const open = hoursOn(lines, f.day)?.start ?? '09:00';
   const [lead, setLead] = useState<LeadPick | null>(null);
   const [rev, setRev] = useState(existing?.rev ?? 0);
   const [theirs, setTheirs] = useState<EventDetail | null>(null);
@@ -116,7 +120,7 @@ export function EventForm({ day, you, people, existing, moveOnly = false, onSave
           <>
             <T kind="label">Remind</T>
             <Wrap>{REMINDERS.map((r) => <Pill key={String(r.value)} label={r.label} on={f.reminderMin === r.value} onPress={() => set({ reminderMin: r.value })} />)}</Wrap>
-            {f.allDay && f.reminderMin !== null ? <T kind="small">An all-day event counts from 10 am.</T> : null}
+            {f.allDay && f.reminderMin !== null ? <T kind="small">An all-day event counts from {clockText(open)}.</T> : null}
           </>
         ) : null}
       </Card>

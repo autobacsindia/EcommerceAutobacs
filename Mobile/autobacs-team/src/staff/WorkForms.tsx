@@ -6,6 +6,7 @@ import { errorMessage, staffAdminApi, type LeaveType, type OnDutyRequest, type O
 import { OptionField } from '../calendar/OptionField';
 import { Note } from '../calendar/ui';
 import { formatDay, istDate, istInstant } from '../lib/dates';
+import { useHoursOn } from '../hooks/useOfficeHours';
 import { newClientId } from '../lib/device';
 import { leaveChip } from '../lib/labels';
 import { AWAY_LABEL, awayKind, onDutyWhen } from '../lib/onDutyForm';
@@ -36,7 +37,10 @@ function Ends({ problem, error, busy, save, onSave, onClose }: { problem: string
 }
 
 export function AddPunch({ id, onClose }: { id: string; onClose: () => void }) {
-  const [f, setF] = useState({ date: istDate(), type: 'in' as PunchType, time: '10:00', note: '' });
+  const [form, setF] = useState({ date: istDate(), type: 'in' as PunchType, time: '', note: '' });
+  const opens = useHoursOn(form.date)?.start ?? '';
+  // Until HR picks a time: the opening time of the day chosen.
+  const f = { ...form, time: form.time || opens };
   const [problem, setProblem] = useState('');
   const ids = useIds();
   const changed = useStaffChanged(id);
@@ -51,10 +55,10 @@ export function AddPunch({ id, onClose }: { id: string; onClose: () => void }) {
   return (
     <Card style={{ gap: spacing.md }}>
       <T kind="label">Add a clock-in or clock-out</T>
-      <DateField label="Day" value={f.date} max={istDate()} onChange={(date) => setF({ ...f, date })} />
-      <OptionField label="What" value={f.type} options={PUNCH_OPTIONS} onChange={(type) => setF({ ...f, type })} />
-      <DateField label="Time (India)" mode="time" value={f.time} onChange={(time) => setF({ ...f, time })} />
-      <Field label="Why (kept in the audit log)" value={f.note} onChangeText={(note) => setF({ ...f, note })} maxLength={500} />
+      <DateField label="Day" value={f.date} max={istDate()} onChange={(date) => setF({ ...form, date })} />
+      <OptionField label="What" value={f.type} options={PUNCH_OPTIONS} onChange={(type) => setF({ ...form, type })} />
+      <DateField label="Time (India)" mode="time" value={f.time} onChange={(time) => setF({ ...form, time })} />
+      <Field label="Why (kept in the audit log)" value={f.note} onChangeText={(note) => setF({ ...form, note })} maxLength={500} />
       <Ends problem={problem} error={m.error} busy={m.isPending} save="Save" onSave={save} onClose={onClose} />
     </Card>
   );
