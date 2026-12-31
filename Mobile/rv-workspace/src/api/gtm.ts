@@ -9,7 +9,7 @@
  *                  PUT  /staff/sales-activity/target { field: n }   admin only
  *                  GET  /staff/gtm-metrics?days=7|30|90             reply time + closing rate (admin + GTM head)
  *   Calls          GET  /staff/calls/summary · /staff/calls/people · /staff/calls?view=&status=&agent=&cursor=
- *                  POST /staff/calls/:id/called-back
+ *                  POST /staff/calls/:id/called-back { result }
  *                  GET  /staff/calls/live  ·  GET / PUT /staff/calls/availability { status, minutes? }
  *   Rescue         GET  /staff/checkout-rescue?cursor=
  *                  GET  /staff/checkout-rescue/:leadId/quote        today's price (the server's)
@@ -83,7 +83,7 @@ export interface GtmApi {
   availability(): Promise<AvailabilityBoard>;
   setAvailability(status: AvailabilityStatus, minutes?: number): Promise<void>;
   calls(opts: CallListOpts, seesAll: boolean): Promise<CallPage>;
-  calledBack(id: string): Promise<CallRow>;
+  calledBack(id: string, result: 'answered' | 'no_answer'): Promise<CallRow>;
   /** The recording's address and the sign-in header (never in the address). */
   recordingSource(id: string): Promise<{ uri: string; headers: Record<string, string> }>;
 
@@ -157,7 +157,7 @@ export function createGtmApi(http: Http, opts: { baseUrl?: string; isWeb?: boole
     availability: () => http.get<AvailabilityBoard>('/staff/calls/availability'),
     setAvailability: async (status, minutes) => { await http.put('/staff/calls/availability', { status, ...(minutes ? { minutes } : {}) }); },
     calls: (opts, seesAll) => http.get<CallPage>(callListPath(opts, seesAll)),
-    calledBack: async (id) => (await http.post<{ call: CallRow }>(`/staff/calls/${enc(id)}/called-back`, {})).call,
+    calledBack: async (id, result) => (await http.post<{ call: CallRow }>(`/staff/calls/${enc(id)}/called-back`, { result })).call,
     recordingSource: async (id) => ({ uri: fileUrl(baseUrl, recordingPath(id)), headers: await http.authHeader() }),
 
     rescueList: (cursor) => http.get<RescuePage>(`${R}${cursor ? `?cursor=${enc(cursor)}` : ''}`),

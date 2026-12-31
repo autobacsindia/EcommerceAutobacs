@@ -25,6 +25,8 @@ export interface CallRow {
     dueAt?: string | null;
     late?: boolean;
     attempts?: number;
+    /** Calls back nobody picked up. */
+    noAnswer?: { count: number; at: string; byName: string } | null;
     doneAt: string | null;
     doneByName: string;
     how: 'button' | 'answered_later' | 'called_again' | null;
@@ -90,7 +92,7 @@ export const recordingHref = (id: string) => `/api/v1/staff/calls/${encodeURICom
 
 /** "They tried 3 times · call back is late", or ''. */
 export function urgencyLine(c: Pick<CallRow, 'callback'>): string {
-  const { needed, attempts, late } = c.callback;
+  const { needed, attempts, late, noAnswer } = c.callback;
   if (!needed) return '';
-  return [attempts && attempts > 1 ? `They tried ${attempts} times` : '', late ? 'Call back is late' : ''].filter(Boolean).join(' · ');
+  return [attempts && attempts > 1 ? `They tried ${attempts} times` : '', noAnswer ? `We called back ${noAnswer.count === 1 ? 'once' : `${noAnswer.count} times`}, no answer` : '', late ? 'Call back is late' : ''].filter(Boolean).join(' · ');
 }

@@ -73,9 +73,9 @@ router.get('/', asyncHandler(async (req, res) => {
   })) });
 }));
 
-// POST /staff/calls/:id/called-back — close a missed call
+// POST /staff/calls/:id/called-back { result?: 'answered' | 'no_answer' } — closes a missed call, or notes the try
 router.post('/:id/called-back', asyncHandler(async (req, res) => {
-  res.json({ success: true, call: await markCalledBack(req.user, req.params.id) });
+  res.json({ success: true, call: await markCalledBack(req.user, req.params.id, { result: req.body?.result }) });
 }));
 
 // GET /staff/calls/:id/recording — the audio, fetched from Exotel with the API key on

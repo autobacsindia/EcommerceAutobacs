@@ -21,7 +21,7 @@ const { default: WorkspaceNotification } = await import('../models/WorkspaceNoti
 const { default: phoneCalls } = await import('../repositories/phoneCallRepository.js');
 const { default: leadRepository } = await import('../repositories/leadRepository.js');
 const { default: salesReps } = await import('../repositories/salesRepRepository.js');
-const { _resetStaffCache, listCalls } = await import('../services/calls/callLogService.js');
+const { _resetStaffCache, listCalls, markCalledBack } = await import('../services/calls/callLogService.js');
 const { settleCallOwnership, retryCallOwnership, CLAIM_MS } = await import('../services/calls/callOwnership.js');
 const { runLeadAutoAssignSweep } = await import('../services/leadAutoAssign/index.js');
 
@@ -198,5 +198,19 @@ describe('one open call back per customer', () => {
     await runLeadAutoAssignSweep(new Date('2026-12-17T05:47:00Z'), deps);
     expect(late()).toEqual([{ to: String(head._id), title: '1 missed call was not called back in time' }]);
     expect(await phoneCalls.claimEscalation('exotel:cb500001', new Date())).toBe(false);
+  });
+
+  it('"no answer" keeps it open and due an hour later, a double click is one try, "we spoke" closes it', async () => {
+    await missed('cb600001', '11:00:00');
+    const now = new Date('2026-12-17T05:40:00Z');
+    const id = 'exotel:cb600001';
+    await Promise.all([markCalledBack(akash, id, { result: 'no_answer', now }), markCalledBack(akash, id, { result: 'no_answer', now })]);
+    const later = await markCalledBack(akash, id, { result: 'no_answer', now: new Date(now.getTime() + 3600_000) });
+    expect(later.callback).toMatchObject({ needed: true, late: false, noAnswer: { count: 2, byName: 'Akash Raj' } });
+    expect((await row('cb600001')).callback.dueAt.toISOString()).toBe('2026-12-17T07:40:00.000Z');
+    await expect(markCalledBack(akash, id, { result: 'maybe', now })).rejects.toMatchObject({ statusCode: 400 });
+    expect((await markCalledBack(akash, id, { now })).callback).toMatchObject({ needed: false, how: 'button' });
+    await markCalledBack(akash, id, { result: 'no_answer', now: new Date(now.getTime() + 2 * 3600_000) });
+    expect((await row('cb600001')).callback).toMatchObject({ needed: false });
   });
 });

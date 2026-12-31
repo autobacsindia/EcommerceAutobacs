@@ -35,7 +35,7 @@ function CallCard({ c, showUsual }: { c: CallRow; showUsual: boolean }) {
   const qc = useQueryClient();
   const done = useMutation({
     meta: { haptic: true },
-    mutationFn: () => gtmApi.calledBack(c.id),
+    mutationFn: (result: 'answered' | 'no_answer') => gtmApi.calledBack(c.id, result),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: CALLS_KEY });
       void qc.invalidateQueries({ queryKey: ['leads'] });
@@ -71,7 +71,10 @@ function CallCard({ c, showUsual }: { c: CallRow; showUsual: boolean }) {
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
         {tel ? <Button label="Call" icon="call-outline" onPress={call} style={{ flexGrow: 1 }} /> : null}
         {c.canMarkCalledBack ? (
-          <Button label="Called back" icon="checkmark" variant="primary" loading={done.isPending} onPress={() => done.mutate()} style={{ flexGrow: 1 }} />
+          <>
+            <Button label="We spoke" icon="checkmark" variant="primary" loading={done.isPending} onPress={() => done.mutate('answered')} style={{ flexGrow: 1 }} />
+            <Button label="No answer" variant="ghost" disabled={done.isPending} onPress={() => done.mutate('no_answer')} style={{ flexGrow: 1 }} />
+          </>
         ) : null}
         {c.leadId ? (
           <Button label="Open lead" variant="ghost" onPress={() => router.push({ pathname: '/leads/[id]', params: { id: c.leadId as string } })} style={{ flexGrow: 1 }} />
