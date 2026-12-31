@@ -51,6 +51,10 @@ const companyEventRepository = {
   inRange: (from, to, scope, limit) => CompanyEvent.find({ status: 'live', lastDay: { $gte: from }, firstDay: { $lte: to }, ...scope }, { description: 0 })
     .sort({ firstDay: 1, _id: 1 }).limit(limit).lean(),
 
+  /** The same, for a search: newest first, so a cut-off list keeps the recent ones. */
+  search: (from, to, filter, limit) => CompanyEvent.find({ status: 'live', lastDay: { $gte: from }, firstDay: { $lte: to }, ...filter })
+    .sort({ firstDay: -1, _id: -1 }).limit(limit).maxTimeMS(5000).lean(),
+
   dueReminders: (now, limit) => CompanyEvent.find({ remindAt: { $lte: now }, status: 'live' }).sort({ remindAt: 1 }).limit(limit).lean(),
   /** Take the due reminder by moving to the next; false = another run did, or it was just edited. Not a change people made: no rev, no history. */
   moveReminder: async ({ _id, remindAt, rev }, next) => (await CompanyEvent.updateOne({ _id, remindAt, rev }, { $set: next })).modifiedCount === 1,

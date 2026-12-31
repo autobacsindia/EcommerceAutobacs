@@ -5,7 +5,9 @@ import apiClient from '@/lib/api-client';
 import CompanyCalendar from './CompanyCalendar';
 import CompanyCalendarLink from './CompanyCalendarLink';
 import { valueText } from './CompanyEventPopup';
-import { hoursFor, placeDay } from './timeLayout';
+import { placeDay, slotAt } from './timeLayout';
+import { fitRow, layoutRow } from './weekLayout';
+import { placeBeside } from '@/components/staff/calendar/Anchored';
 import { groupByDay, whenText, type CompanyEvent, type CompanyFeed, type CompanyOccurrence, type FeedItem, type HrItem } from './types';
 
 let params = new URLSearchParams();
@@ -28,6 +30,7 @@ const full = (over: Partial<CompanyEvent> = {}): CompanyEvent => ({
 });
 const ADMIN: CompanyFeed['you'] = { id: 'u1', name: 'Owner', team: '', role: 'admin', canAdd: ['meeting', 'event', 'deadline', 'announcement', 'hr_event'], sales: true };
 const JOE: CompanyFeed['you'] = { id: 'u2', name: 'Joe', team: 'accounts', role: 'employee', canAdd: [], sales: false };
+const JOE_ADDS: CompanyFeed['you'] = { ...JOE, canAdd: ['personal'] };
 const HEAD: CompanyFeed['you'] = { id: 'u3', name: 'Boss', team: 'accounts', role: 'head', canAdd: ['meeting', 'event', 'deadline'], sales: false };
 const PEOPLE = { success: true, teams: [{ key: 'accounts', label: 'Accounts' }], people: [{ id: 'u3', name: 'Boss', team: 'accounts' }, { id: 'u2', name: 'Joe', team: 'accounts' }] };
 
@@ -45,6 +48,7 @@ const show = async () => {
   await waitFor(() => expect(api.get).toHaveBeenCalled());
   await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
 };
+const view = (name: string) => fireEvent.change(screen.getByRole('combobox', { name: 'View' }), { target: { value: name } });
 const grid = () => within(screen.getByTestId('month-grid'));
 
 beforeEach(() => {
@@ -57,24 +61,107 @@ afterEach(() => jest.useRealTimers());
 it('month, week and day ask for just those days, and the view is remembered', async () => {
   serve([occ()]);
   await show();
-  expect(api.get).toHaveBeenCalledWith('/staff/company-calendar?from=2026-11-30&to=2027-01-03');
-  fireEvent.click(screen.getByRole('button', { name: 'Week' }));
-  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2026-12-28&to=2027-01-03'));
+  expect(api.get).toHaveBeenCalledWith('/staff/company-calendar?from=2026-11-30&to=2027-01-03&v=2');
+  view('week');
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2026-12-28&to=2027-01-03&v=2'));
   fireEvent.click(screen.getByRole('button', { name: 'Next week' }));
-  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2027-01-04&to=2027-01-10'));
-  fireEvent.click(screen.getByRole('button', { name: 'Day' }));
-  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2027-01-04&to=2027-01-04'));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2027-01-04&to=2027-01-10&v=2'));
+  view('day');
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2027-01-04&to=2027-01-04&v=2'));
   expect(localStorage.getItem('company-calendar-view')).toBe('day');
+  view('days4');
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2027-01-04&to=2027-01-07&v=2'));
+  view('schedule');
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2027-01-04&to=2027-01-31&v=2'));
 });
 
-it('an event over several days is on each day; ticks hide a type', async () => {
+it('an event over several days is one bar; ticks hide a type, Only shows one and then all again', async () => {
   serve([occ({ title: 'Stock count', category: 'event', time: null, endTime: null, endDay: '2026-12-30' }), occ({ key: 'k2', title: 'Talk' })]);
   await show();
-  expect(grid().getAllByRole('button', { name: /^Event, Stock count/ })).toHaveLength(3);
+  expect(grid().getAllByRole('button', { name: /^Event, Stock count/ })).toHaveLength(1);
   fireEvent.click(screen.getAllByRole('checkbox', { name: 'Company events' })[0]);
   expect(grid().queryByRole('button', { name: /Stock count/ })).toBeNull();
   expect(grid().getByRole('button', { name: /^Meeting, Talk/ })).toBeInTheDocument();
   expect(JSON.parse(localStorage.getItem('company-calendar-hidden')!)).toEqual(['event']);
+  fireEvent.click(screen.getAllByRole('button', { name: 'Only company events' })[0]);
+  expect(grid().getByRole('button', { name: /Stock count/ })).toBeInTheDocument();
+  expect(grid().queryByRole('button', { name: /Talk/ })).toBeNull();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Only company events' })[0]);
+  expect(grid().getByRole('button', { name: /Talk/ })).toBeInTheDocument();
+});
+
+it('a click on an empty day: a personal event by default, or on to the full form with what was typed', async () => {
+  const confirm = jest.spyOn(window, 'confirm').mockReturnValue(true);
+  serve([], { ...ADMIN, canAdd: [...ADMIN.canAdd, 'personal'] });
+  answerPosts(full({ category: 'personal' }));
+  await show();
+  const day = document.querySelector('[data-day="2026-12-30"]')!;
+  fireEvent.click(day);
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Bank' } });
+  expect(screen.getByText('Only you see it.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('radio', { name: 'Meeting' }));
+  expect(screen.getByText(/Everyone in the company sees it/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'More options' }));
+  expect(screen.getByLabelText('Title')).toHaveValue('Bank');
+  expect(screen.getByRole('checkbox', { name: 'All day' })).toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  expect(confirm).toHaveBeenCalledTimes(1);
+  confirm.mockRestore();
+  // A past day adds nothing.
+  fireEvent.click(document.querySelector('[data-day="2026-12-01"]')!);
+  expect(screen.queryByRole('dialog', { name: 'New on the calendar' })).toBeNull();
+});
+
+it('quick add saves once, for that day', async () => {
+  serve([], JOE_ADDS);
+  answerPosts(full({ category: 'personal' }));
+  await show();
+  fireEvent.click(document.querySelector('[data-day="2026-12-30"]')!);
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Add a title.');
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Bank' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(writes()).toHaveLength(1));
+  expect(writes()[0][1]).toEqual({ clientId: expect.any(String), kind: 'personal', title: 'Bank', day: '2026-12-30', endDay: '2026-12-30', startTime: '', endTime: '', repeat: '', repeatUntil: '', reminders: [30] });
+});
+
+it('the year marks holidays; a day opens that day', async () => {
+  serve([]);
+  const feedOf = api.get.getMockImplementation()!;
+  api.get.mockImplementation(async (url: string) => (url.includes('/holidays?year=2026') ? { holidays: [{ day: '2026-08-15', name: 'Independence Day', optional: false }] } : feedOf(url)));
+  await show();
+  view('year');
+  fireEvent.click(await within(screen.getByTestId('year')).findByRole('button', { name: 'Saturday 15 August 2026, Independence Day' }));
+  await waitFor(() => expect(api.get).toHaveBeenLastCalledWith('/staff/company-calendar?from=2026-08-15&to=2026-08-15&v=2'));
+});
+
+it('the schedule lists only days with something, and today', async () => {
+  serve([occ({ day: '2026-12-31', endDay: '2026-12-31', onDay: '2026-12-31' })]);
+  await show();
+  view('schedule');
+  const list = within(await screen.findByTestId('schedule'));
+  expect(list.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Monday 28 December 2026', 'Thursday 31 December 2026']);
+  expect(list.getByText('Nothing today.')).toBeInTheDocument();
+});
+
+it('one row of days: bars keep one line across it, and what does not fit is counted', () => {
+  const week = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31'];
+  const bar = occ({ key: 'bar', title: 'Bar', time: null, endTime: null, day: '2026-12-20', endDay: '2026-12-30' });
+  const row = layoutRow([occ({ key: 'a', title: 'A' }), occ({ key: 'b', title: 'B', time: '09:00' }), bar, occ({ key: 'c', title: 'C', day: '2026-12-31', endDay: '2026-12-31' })], week);
+  expect(row.segments.map((s) => [s.item.key, s.col, s.span, s.lane, s.before, s.after])).toEqual([['bar', 0, 3, 0, true, false], ['b', 0, 1, 1, false, false], ['a', 0, 1, 2, false, false], ['c', 3, 1, 0, false, false]]);
+  expect(fitRow(row, 3, 4).more).toEqual([0, 0, 0, 0]);
+  const tight = fitRow(row, 2, 4);
+  expect(tight.shown.map((s) => s.item.key)).toEqual(['bar', 'c']);
+  expect(tight.more).toEqual([2, 0, 0, 0]);
+});
+
+it('a window opens beside what was clicked and stays on the screen', () => {
+  const screenSize = { width: 1000, height: 700 };
+  const box = { width: 400, height: 300 };
+  expect(placeBeside({ left: 100, right: 200, top: 50 }, box, screenSize)).toEqual({ left: 208, top: 50 });
+  expect(placeBeside({ left: 800, right: 900, top: 600 }, box, screenSize)).toEqual({ left: 392, top: 392 });
+  expect(placeBeside({ left: 10, right: 990, top: 50 }, box, screenSize).left).toBe(300);
 });
 
 it('an employee can look but not add or change, and sees no sales filter', async () => {
@@ -116,7 +203,7 @@ it('a head is offered their own team only', async () => {
   expect(await box.findByRole('checkbox', { name: 'Joe' })).toBeInTheDocument();
 });
 
-it('one date of a repeating event: only its day and time are sent', async () => {
+it('one date of a repeating event: only what changed is sent, and the end follows the start', async () => {
   serve([occ({ repeat: 'weekly' })], ADMIN, full({ repeat: 'weekly', rev: 4 }));
   api.patch.mockResolvedValue({ success: true, outcome: 'saved', event: full({ repeat: 'weekly', rev: 5 }) });
   await show();
@@ -125,7 +212,7 @@ it('one date of a repeating event: only its day and time are sent', async () => 
   fireEvent.click(screen.getByRole('button', { name: 'Only Mon 28 Dec' }));
   fireEvent.change(screen.getByLabelText('Start time'), { target: { value: '09:30' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  await waitFor(() => expect(api.patch).toHaveBeenCalledWith(`/staff/company-calendar/events/${ID}`, { rev: 4, onDay: TODAY, day: TODAY, startTime: '09:30', endTime: '12:00' }));
+  await waitFor(() => expect(api.patch).toHaveBeenCalledWith(`/staff/company-calendar/events/${ID}`, { rev: 4, onDay: TODAY, day: TODAY, startTime: '09:30', endTime: '10:30' }));
 });
 
 it('someone else saved first: nothing is lost, and saving again uses the new version', async () => {
@@ -178,12 +265,12 @@ it('the header button: hidden from staff until switched on, always there for an 
   expect(screen.getByRole('link', { name: 'Company calendar' })).toHaveAttribute('href', '/hr/calendar');
 });
 
-it('overlapping meetings sit side by side, the next one gets the full width; hours widen when needed', () => {
+it('overlapping meetings sit side by side, the next one gets the full width; a click finds its half hour', () => {
   const t = (time: string, endTime: string | null = null) => ({ time, endTime });
-  const placed = placeDay([t('10:00', '11:00'), t('10:30', '11:30'), t('12:00')], 9);
+  const placed = placeDay([t('10:00', '11:00'), t('10:30', '11:30'), t('12:00')]);
   expect(placed.map((p) => [p.lane, p.lanes])).toEqual([[0, 2], [1, 2], [0, 1]]);
-  expect(placed[0]).toMatchObject({ top: 48, height: 48 });
-  expect(hoursFor([t('07:30', '08:00'), t('20:00', '21:15')])).toEqual({ from: 7, to: 22 });
+  expect(placed[0]).toMatchObject({ top: 480, height: 48 });
+  expect([slotAt(0), slotAt(487), slotAt(510), slotAt(5000)]).toEqual(['00:00', '10:00', '10:30', '23:30']);
 });
 
 it('dates and history values read in plain words', () => {
@@ -286,7 +373,7 @@ describe('HR records', () => {
     expect(await screen.findByText(/Salary date: The usual date → Wednesday 6 January 2027/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Review' }));
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith(`/staff/company-calendar/events/${'a'.repeat(24)}`));
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(`/staff/company-calendar/events/${'a'.repeat(24)}?v=2`));
   });
   it('someone who only looks has no History button', async () => {
     serve([], { ...ADMIN, role: 'employee', canAdd: [] });
