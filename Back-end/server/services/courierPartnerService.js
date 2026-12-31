@@ -60,10 +60,13 @@ function accountsReason(actor, input) {
   if (!mayManageCouriers(actor) && why.length < 3) throw fail('Say why you are changing it — procurement is told.', 400);
   return why;
 }
-/** Accounts kept the masked account number (they never saw it): keep the saved one. */
-function keepHiddenAccount(actor, before, input) {
+/**
+ * An empty account-number box keeps the saved number, whoever edits: the lists never
+ * load the full number, so every editor sees "Saved: …1234 — leave empty to keep it".
+ */
+function keepHiddenAccount(before, input) {
   const p = input?.payment;
-  if (mayManageCouriers(actor) || !p || p.method !== 'bank' || before.payment?.method !== 'bank') return input;
+  if (!p || p.method !== 'bank' || before.payment?.method !== 'bank') return input;
   if (String(p.accountNumber || '').trim()) return input;
   return { ...input, payment: { ...p, accountNumber: plainAccount(before) } };
 }
@@ -166,7 +169,7 @@ export async function update(actor, id, input, req) {
   if (!mayCorrect(actor)) throw fail('Only procurement, accounts, operations or an admin edit courier partners.', 403);
   const why = accountsReason(actor, input);
   const before = await load(id, { account: true });
-  const clean = cleanPartner(keepHiddenAccount(actor, before, input));
+  const clean = cleanPartner(keepHiddenAccount(before, input));
   const set = { ...clean, updatedByName: actor.name || '' };
   if (typeof input.active === 'boolean') set.active = input.active;
   // Adding the first details to a 'none' partner is not a change of destination.
