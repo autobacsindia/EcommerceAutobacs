@@ -22,7 +22,7 @@ import * as dbHandler from './db-handler.js';
 import User from '../models/User.js';
 import StaffInvite from '../models/StaffInvite.js';
 import emailHandler from '../services/emailHandler.js';
-import AuditLog from '../models/AuditLog.js';
+import { auditRows } from './helpers/auditRows.js';
 
 const BASE = '/api/v1';
 const PASSWORD = 'SecurePass123!';
@@ -181,8 +181,7 @@ describe('Seeing staff passwords', () => {
     expect(JSON.stringify((await User.findById(id)).toJSON())).not.toContain('enc:v1');
 
     await look(admin, id);
-    await new Promise((r) => setTimeout(r, 50)); // the audit write is fire-and-forget
-    expect(await AuditLog.countDocuments({ action: 'READ_SENSITIVE', resourceId: id })).toBeGreaterThanOrEqual(1);
+    expect((await auditRows({ action: 'READ_SENSITIVE', resourceId: id })).length).toBeGreaterThanOrEqual(1);
 
     expect((await admin.post(`/staff/members/${id}/deactivate`)).status).toBe(200);
     expect((await User.findById(id).select('+staffPasswordView').lean()).staffPasswordView).toBeUndefined();

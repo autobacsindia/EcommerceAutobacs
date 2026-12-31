@@ -113,6 +113,10 @@ describe('models', () => {
 });
 
 describe('sale and offer dates', () => {
+  // The summary writes "Today" for today's date, so the clock is fixed to the same NOW as the forms.
+  beforeAll(() => { jest.useFakeTimers({ now: NOW }); });
+  afterAll(() => { jest.useRealTimers(); });
+
   test('a sale end goes with both prices (the server checks the sale is real), in IST', () => {
     const r = body(simple(), { saleEnds: { date: '2026-12-31', time: '23:59' } });
     expect(r.body).toEqual({ saleEndsAt: '2026-12-31T18:29:00.000Z', price: 38999, originalPrice: 42999, productType: 'simple' });
