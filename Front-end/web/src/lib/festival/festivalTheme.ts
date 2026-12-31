@@ -11,6 +11,19 @@ export interface PublicFestivalTheme {
   startsAt: string | null;
   endsAt: string | null;
   live: boolean;
+  /** The theme that takes over by itself at next.startsAt (Christmas → New Year at midnight). */
+  next?: { themeKey: string; startsAt: string; endsAt: string | null } | null;
+}
+
+/**
+ * The theme in charge at `now` — the same rule as the backend's themeAt: a queued theme
+ * takes over at its own start. Returns the same object when nothing changes, so it is
+ * safe to keep in React state.
+ */
+export function themeAt(theme: PublicFestivalTheme | null, now: number = Date.now()): PublicFestivalTheme | null {
+  const next = theme?.next;
+  if (!next || !(Date.parse(next.startsAt) <= now)) return theme;
+  return { ...next, live: true };
 }
 
 const REVALIDATE_SECONDS = 300;
@@ -29,10 +42,10 @@ export function isFestivalLive(theme: PublicFestivalTheme | null, now: number = 
   return true;
 }
 
-/** Milliseconds until the theme next flips (start or end), or null if never. */
+/** Milliseconds until the theme next flips (start, end or hand-over to the queued theme), or null if never. */
 export function msUntilNextBoundary(theme: PublicFestivalTheme | null, now: number = Date.now()): number | null {
   if (!theme) return null;
-  const times = [theme.startsAt, theme.endsAt]
+  const times = [theme.startsAt, theme.endsAt, theme.next?.startsAt]
     .map((t) => (t ? Date.parse(t) : NaN))
     .filter((t) => !Number.isNaN(t) && t > now);
   return times.length ? Math.min(...times) - now : null;
@@ -58,7 +71,7 @@ export function isFestiveRoute(pathname: string | null | undefined): boolean {
 /**
  * Checkout keeps its focus (no snow trail, no motion, no festive offers), but a
  * Christmas theme still dresses its chrome — header colours and garland — so the
- * store looks the same from home to payment (owner, 2026-12-01). Christmas only.
+ * store looks the same from home to payment (owner, 2026-12-01). Christmas and New Year.
  */
 export function isCalmFestiveRoute(pathname: string | null | undefined): boolean {
   const path = (pathname || '/').replace(/\/+$/, '') || '/';
@@ -81,7 +94,8 @@ export async function getFestivalTheme(): Promise<PublicFestivalTheme | null> {
       API_ENDPOINTS.FESTIVAL_THEME_ACTIVE,
       { next: { tags: ['promo:festival-theme'], revalidate: REVALIDATE_SECONDS } },
     );
-    return res?.theme ?? null;
+    // A copy cached before midnight must not render Christmas after it.
+    return themeAt(res?.theme ?? null);
   } catch {
     return null;
   }

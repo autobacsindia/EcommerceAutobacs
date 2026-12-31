@@ -32,21 +32,41 @@ export function isFestivalThemeLive(cfg, now = new Date()) {
 }
 
 /**
+ * Pure: the theme in charge at `now`. A queued `next` theme takes over at its own
+ * start time, whatever the first theme's end date says; until then the first theme
+ * is in charge. Works on the stored config and on the cached public shape, so a
+ * cache entry written at 23:59:30 already answers "New Year" at midnight.
+ */
+export function themeAt(cfg, now = new Date()) {
+  const next = cfg?.next;
+  if (!next?.themeKey || !next.startsAt || new Date(next.startsAt).getTime() > now.getTime()) return cfg;
+  return { ...cfg, themeKey: next.themeKey, startsAt: next.startsAt, endsAt: next.endsAt ?? null, next: null };
+}
+
+/**
  * Pure: what the storefront receives, or null.
  *
  * A theme that is switched on but has not STARTED yet is still returned (with
  * `live: false`) so a page cached before the start can turn itself on at the
  * start time. Off, or already ended, is null — there is nothing to wait for.
+ * A queued theme travels along as `next` (absent when there is none), so the page
+ * can swap at midnight on the visitor's clock; if the first theme has already
+ * ended, the queued one is what the storefront waits for.
  */
-export function toPublicTheme(cfg, now = new Date()) {
-  if (!cfg || !cfg.enabled) return null;
-  if (cfg.endsAt && new Date(cfg.endsAt).getTime() <= now.getTime()) return null;
-  return {
-    themeKey: cfg.themeKey,
-    startsAt: toIso(cfg.startsAt),
-    endsAt: toIso(cfg.endsAt),
-    live: isFestivalThemeLive(cfg, now),
-  };
+export function toPublicTheme(stored, now = new Date()) {
+  if (!stored || !stored.enabled) return null;
+  const cfg = themeAt(stored, now);
+  const shape = (t) => ({
+    themeKey: t.themeKey,
+    startsAt: toIso(t.startsAt),
+    endsAt: toIso(t.endsAt),
+    live: isFestivalThemeLive({ enabled: true, startsAt: t.startsAt, endsAt: t.endsAt }, now),
+  });
+  const next = cfg.next?.themeKey && cfg.next.startsAt ? shape(cfg.next) : null;
+  if (cfg.endsAt && new Date(cfg.endsAt).getTime() <= now.getTime()) return next;
+  if (!next) return shape(cfg);
+  const { live: _live, ...queued } = next;
+  return { ...shape(cfg), next: queued };
 }
 
 /**
@@ -74,7 +94,8 @@ export async function resolvePublicFestivalTheme() {
  * `blackFriday` is the ₹0-delivery-fee SALE EVENT, whichever sale theme runs it
  * (SALE_EVENT_THEME_KEYS — Black Friday, then Christmas); `key` says which.
  */
-export function toPublicEvents(theme, now = new Date()) {
+export function toPublicEvents(publicTheme, now = new Date()) {
+  const theme = themeAt(publicTheme, now);
   const isBf = !!theme && SALE_EVENT_THEME_KEYS.includes(theme.themeKey);
   return {
     blackFriday: {
@@ -125,6 +146,7 @@ export async function updateFestivalThemeConfig(set) {
 }
 
 export default {
+  themeAt,
   isFestivalThemeLive,
   toPublicTheme,
   toPublicEvents,

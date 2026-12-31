@@ -20,6 +20,17 @@ const FestivalThemeSchema = new mongoose.Schema({
   startsAt: { type: Date, default: null },
   endsAt: { type: Date, default: null },
 
+  // The theme that takes over by itself at next.startsAt (Christmas → New Year at
+  // midnight). Same switch: `enabled` off turns both off. Null = nothing queued.
+  next: {
+    type: new mongoose.Schema({
+      themeKey: { type: String, enum: FESTIVAL_THEME_KEYS, required: true },
+      startsAt: { type: Date, required: true },
+      endsAt: { type: Date, default: null },
+    }, { _id: false }),
+    default: null,
+  },
+
   updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 }, { timestamps: true });
 

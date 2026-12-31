@@ -855,6 +855,25 @@ html[data-festival-style='christmas'] .st-h3::before {
 /* Card headings sit flush with the card edge, where the star would cover the first letter. */
 html[data-festival-style='christmas'] .st-h3::before { content: none; }
 
+/* ── New Year (festival style 'newyear') ── same switches and rules as the sets above. */
+.fx-ticker[data-fx-style='newyear'] { background: #060a1c; border-bottom: 1px solid rgba(233, 199, 123, 0.4); box-shadow: none; }
+.fx-ticker[data-fx-style='newyear'] .fx-ticker-item { font-size: 12px; font-weight: 600; letter-spacing: 0.02em; text-transform: none; color: #f6ead0; }
+.fx-ticker[data-fx-style='newyear'] .fx-ticker-dot { width: 34px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #fff6e0, #e9c77b 50%, #ff4a45); box-shadow: none; }
+.fx-countdown[data-fx-style='newyear'] { background: #101a48; color: #f6ead0; font-size: 13px; }
+.fx-deal-badge[data-fx-style='newyear'] { background: linear-gradient(180deg, #f6dfa6, #dcb35c); color: #141a3a; box-shadow: none; }
+/* The visitor's own mouse pointer; the gold spark trail is the effect. */
+@media (hover: hover) and (pointer: fine) {
+  html[data-festival][data-festival-style='newyear'],
+  html[data-festival][data-festival-style='newyear'] [data-fx-cursor='base'] { cursor: auto; }
+  html[data-festival][data-festival-style='newyear'] :is(a[href], button:not(:disabled), [role='button']:not([aria-disabled='true']), summary, label[for], select:not(:disabled), input:is([type='checkbox'], [type='radio'], [type='submit'], [type='button']):not(:disabled), [data-fx-cursor='hand']:not(:disabled, [aria-disabled='true'])):not([class*='cursor-grab']) { cursor: pointer; }
+}
+/* Section headings: a short light trail instead of the rangoli. */
+html[data-festival-style='newyear'] .st-h2::before {
+  opacity: 1; left: 0; top: auto; bottom: -5px; width: 64px; height: 3px; margin-top: 0; border-radius: 3px; transform: none;
+  background: linear-gradient(90deg, #e9c77b, #ff4a45 80%, transparent); -webkit-mask: none; mask: none;
+}
+html[data-festival-style='newyear'] .st-h3::before { content: none; }
+
 /* Touch screens: iPhones zoom the whole page when a field smaller than 16px gets
    focus, and don't zoom back out. Larger display fields keep their own size. */
 @media (pointer: coarse) {
