@@ -25,6 +25,11 @@ export const CALL_STATUSES = Object.freeze({
 });
 export const CALL_STATUS_VALUES = Object.freeze(Object.values(CALL_STATUSES));
 
+/** What an answered call did to who has the customer. */
+export const CALL_OWNERSHIP_OUTCOMES = Object.freeze([
+  'claimed', 'already_theirs', 'kept', 'closed', 'unknown_answerer', 'not_sales', 'no_customer',
+]);
+
 const personSnapshot = {
   type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null,
 };
@@ -81,11 +86,39 @@ const PhoneCallSchema = new mongoose.Schema(
       owner: personSnapshot,
       ownerName: { type: String, default: '', maxlength: 100 },
       doneAt: { type: Date, default: null },
+      // Calls back that nobody picked up, as the salesperson reported them (they call from
+      // their own phone, so no phone company tells us). The newest MAX_TRIES.
+      tries: {
+        type: [new mongoose.Schema({
+          by: personSnapshot, byName: { type: String, default: '', maxlength: 100 }, at: { type: Date, required: true },
+          late: { type: Boolean, default: false }, // tried after it was due
+        }, { _id: false })],
+        default: undefined,
+      },
+      // Call back by: CALLBACK_DUE_MIN office minutes after the miss. Past it, the GTM
+      // head is told once (`escalatedAt`).
+      dueAt: { type: Date, default: null },
+      escalatedAt: { type: Date, default: null },
+      // How many times this customer has tried since somebody last spoke to them.
+      attempts: { type: Number, default: 1, min: 0 },
       // When the person who should call back was told (services/leadAutoAssign/waitingAlerts.js).
       alertedAt: { type: Date, default: null },
       doneBy: personSnapshot,
       doneByName: { type: String, default: '', maxlength: 100 },
-      how: { type: String, enum: ['button', 'answered_later', null], default: null },
+      // 'called_again': they rang again and missed us again; the newer call carries on.
+      how: { type: String, enum: ['button', 'answered_later', 'called_again', null], default: null },
+    },
+
+    // When the team was told this call is ringing (services/calls/ringAlert.js): once.
+    ringAlertAt: { type: Date, default: null },
+    // Who has the customer after an answered call (services/calls/callOwnership.js).
+    ownership: {
+      claimedAt: { type: Date, default: null }, // a server is working on it
+      outcome: { type: String, enum: [...CALL_OWNERSHIP_OUTCOMES, null], default: null },
+      lead: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead', default: null },
+      owner: personSnapshot,
+      ownerName: { type: String, default: '', maxlength: 100 },
+      at: { type: Date, default: null },
     },
   },
   { timestamps: true, versionKey: false },

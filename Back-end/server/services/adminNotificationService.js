@@ -1034,7 +1034,7 @@ export const emailStaffPayLaterApprovedAlert = async (orderId) => {
   const ref = orderRef(order);
   const subject = `Ship before payment: ${ref} — ${inr(order.totalAmount)} NOT paid yet`;
   const intro = `${order.payLater.approvedByName || 'The admin'} let this order ship before the customer pays. Procurement: please check stock and ship as usual. `
-    + `When it is dispatched the customer gets a payment link; accounts will see it under "Shipped – payment due".`;
+    + `No payment link is sent by itself: the seller collects the payment after dispatch. Accounts will see it under "Shipped – payment due".`;
   const link = teamPanelLink('/team/pay-later');
   const rows = orderRows(order, [
     ['To collect', `<strong>${escapeHtml(inr(order.totalAmount))}</strong>`],
@@ -1204,7 +1204,7 @@ export const emailPayLaterOverdueAlert = async ({ orderIds = [] } = {}) => {
   if (!orders.length) return { status: 'nothing-due' };
   const total = orders.reduce((sum, o) => sum + Math.round(Number(o.totalAmount || 0) * 100), 0) / 100;
   const subject = `Overdue: ${orders.length} order${orders.length === 1 ? '' : 's'} shipped before payment — ${inr(total)} not paid`;
-  const intro = 'These customers got their order but have not paid past the due date. They have been sent a reminder today. '
+  const intro = 'These customers got their order but have not paid past the due date. No reminder was sent to them. '
     + 'Please call them. They cannot ship before paying again until they pay.';
   const days = (o) => Math.max(1, Math.ceil((Date.now() - new Date(o.payLater.dueAt).getTime()) / 86400000));
   const rows = orders.map((o) => [

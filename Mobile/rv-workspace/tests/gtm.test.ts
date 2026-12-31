@@ -35,7 +35,7 @@ test('every GTM call goes to the RV web endpoint', async () => {
   await api.callSummary();
   expect(await api.callPeople()).toEqual([{ userId: 'u1' }]);
   await api.calls({ view: 'calls', status: 'missed', agent: 'u1' }, true);
-  expect(await api.calledBack('c/1')).toEqual({ id: 'c1' });
+  expect(await api.calledBack('c/1', 'answered')).toEqual({ id: 'c1' });
   await api.rescueList('cur 1');
   await api.rescueQuote('L1');
   await api.rescueSend('L1', 25350);
@@ -52,7 +52,7 @@ test('every GTM call goes to the RV web endpoint', async () => {
     { method: 'GET', path: '/staff/calls/summary' },
     { method: 'GET', path: '/staff/calls/people' },
     { method: 'GET', path: '/staff/calls?view=calls&status=missed&agent=u1' },
-    { method: 'POST', path: '/staff/calls/c%2F1/called-back', body: {} },
+    { method: 'POST', path: '/staff/calls/c%2F1/called-back', body: { result: 'answered' } },
     { method: 'GET', path: '/staff/checkout-rescue?cursor=cur%201' },
     { method: 'GET', path: '/staff/checkout-rescue/L1/quote' },
     { method: 'POST', path: '/staff/checkout-rescue/L1/send', body: { expectedTotal: 25350 } },

@@ -1,4 +1,4 @@
-import { callbackDoneLine, callbackOwnerLine, callListPath, talkTime, whoLine, type CallRow } from '../src/lib/calls';
+import { callbackDoneLine, callbackOwnerLine, callListPath, talkTime, urgencyLine, whoLine, type CallRow } from '../src/lib/calls';
 
 const cb = (over: Partial<CallRow['callback']> = {}): Pick<CallRow, 'callback'> => ({
   callback: { needed: false, owner: null, doneAt: null, doneByName: '', how: null, ...over },
@@ -36,5 +36,9 @@ describe('call wording (same as RV web)', () => {
     expect(callbackDoneLine(cb({ how: 'button', doneByName: 'Anu' }))).toBe('Called back by Anu');
     expect(callbackDoneLine(cb({ how: 'answered_later' }))).toBe('They got through later');
     expect(callbackDoneLine(cb({ needed: true, how: 'button' }))).toBe('');
+    expect(callbackDoneLine(cb({ how: 'called_again' }))).toMatch(/rang again/);
+    expect(urgencyLine(cb({ needed: true, attempts: 3, late: true }))).toBe('They tried 3 times · Call back is late');
+    expect(urgencyLine(cb({ needed: true }))).toBe('');
+    expect(urgencyLine(cb({ attempts: 3, late: true }))).toBe('');
   });
 });

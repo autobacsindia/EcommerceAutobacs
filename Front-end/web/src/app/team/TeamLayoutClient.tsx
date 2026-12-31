@@ -22,6 +22,7 @@ import CallProvider from '@/components/calls/CallProvider';
 import { ChatStreamProvider } from '@/hooks/useChatStream';
 import ProjectReminderPopup from '@/components/tasks/ProjectReminderPopup';
 import NewWorkPopup from '@/components/notifications/NewWorkPopup';
+import IncomingCallCard from '@/components/staff/calls/IncomingCallCard';
 import LiveWorkSync from '@/components/notifications/LiveWorkSync';
 import FeatureLiveSync from '@/components/features/FeatureLiveSync';
 import FeatureOff from '@/components/features/FeatureOff';
@@ -305,6 +306,7 @@ export default function TeamLayoutClient({
         <NewWorkPopup />
         {/* New tasks, approvals, hot soup and chat badges show without a reload. */}
         <LiveWorkSync />
+        {team === 'sales' && <IncomingCallCard />}
         {/* A flipped feature switch shows within seconds, not at the next 60 s poll. */}
         <FeatureLiveSync />
         <LateTasksPrompt base="/team/tasks" />

@@ -25,11 +25,20 @@ import { STAFF_TEAMS, gtmRoleOf } from '../../config/staff.js';
 import { OPEN_LEAD_STATUSES } from '../../config/leadConstants.js';
 import { orderRefOf } from '../customerMessageLog.js';
 import { canSeeChats } from '../rexa/chatPanelService.js';
+import { addOfficeMinutes } from '../../utils/officeHours.js';
+import { callOwnershipOn, settleCallOwnership } from './callOwnership.js';
+import { alertRinging } from './ringAlert.js';
 import { companyInfo, SUPPORT_PHONE_DISPLAY } from '../../config/company.js';
 
 const PAGE = 30;
 const MAX_PAGE = 50;
 const STAFF_CACHE_MS = 60 * 1000;
+/** Office minutes to call a missed customer back before the GTM head hears of it. */
+export const CALLBACK_DUE_MIN = 15;
+/** "No answer": try again after this many office minutes. */
+export const RETRY_DUE_MIN = 60;
+const SAME_TRY_MS = 60_000;
+const MAX_TRIES = 20;
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const nameOf = (u) => String(u?.name || '').slice(0, 100);
@@ -84,13 +93,17 @@ function callerOf(event, staff) {
 
 /** Who the caller is to us: their open lead's name, else the name on their latest order. */
 async function callerIdentity(callerPhone) {
-  if (!callerPhone) return { lead: null, customerName: '' };
+  if (!callerPhone) return { lead: null, customerName: '', leadOwner: null };
   const lead = await leadRepository.findForPhone(callerPhone, OPEN_LEAD_STATUSES);
-  if (lead?.name) return { lead: lead._id, customerName: String(lead.name).slice(0, 120) };
+  // Whoever follows this customer up already: a missed call goes back to them first.
+  const rep = lead && OPEN_LEAD_STATUSES.includes(lead.status) ? lead.assignedRep : null;
+  const leadOwner = rep?.user ? { _id: rep.user, name: rep.name || '' } : null;
+  if (lead?.name) return { lead: lead._id, customerName: String(lead.name).slice(0, 120), leadOwner };
   const [order] = await orderRepository.findForCallerPhone(callerPhone, 1);
   return {
     lead: lead?._id || null,
     customerName: String(order?.shippingAddress?.fullName || '').slice(0, 120),
+    leadOwner,
   };
 }
 
@@ -112,6 +125,8 @@ export async function recordCallEvent(event, { now = new Date() } = {}) {
     ? [null, { lead: null, customerName: `Staff: ${staffName || 'our own number'}`.slice(0, 120) }]
     : await Promise.all([phoneCalls.lastAnsweredBefore(callerPhone, startedAt), callerIdentity(callerPhone)]);
 
+  // Who should call back if this is missed, before anyone is known to have been rung.
+  const theirs = (callOwnershipOn() && who.leadOwner) || (usual?.agent ? { _id: usual.agent, name: usual.agentName } : null);
   const insert = {
     provider: event.provider,
     callId: event.callId,
@@ -129,13 +144,15 @@ export async function recordCallEvent(event, { now = new Date() } = {}) {
     // Until the final report says otherwise, a started call is one to call back: if
     // the caller hangs up during the greeting, no final report ever comes.
     callback: {
-      needed: !internal, owner: usual?.agent || null, ownerName: usual?.agentName || '',
+      needed: !internal, owner: theirs?._id || null, ownerName: theirs?.name || '',
+      dueAt: addOfficeMinutes(startedAt, CALLBACK_DUE_MIN), escalatedAt: null, attempts: 1, alertedAt: null,
       doneAt: null, doneBy: null, doneByName: '', how: null,
     },
   };
 
   if (event.stage !== 'end') {
     await phoneCalls.upsert(id, { insert });
+    await alertRinging(id, { now });
     return id;
   }
 
@@ -163,15 +180,20 @@ export async function recordCallEvent(event, { now = new Date() } = {}) {
         by: agent?._id || null, byName: agent?.name || '', at: now,
       });
     }
+    await settleCallOwnership(id, { now });
     return id;
   }
 
   await phoneCalls.upsert(id, { insert });
   const missed = await phoneCalls.settleMissed(id, final);
   if (missed && !internal) {
-    // The salesperson who was rung calls back; else the caller's usual one; else anyone.
-    const owner = agent || (usual?.agent ? { _id: usual.agent, name: usual.agentName } : null);
-    await phoneCalls.openCallback(id, { owner: owner?._id || null, ownerName: owner?.name || '' });
+    // Whoever has the customer calls back; else the one salesperson rung; else the
+    // caller's usual one; else anyone.
+    const owner = (callOwnershipOn() && who.leadOwner) || agent || theirs;
+    await phoneCalls.openCallback(id, {
+      owner: owner?._id || null, ownerName: owner?.name || '', dueAt: addOfficeMinutes(startedAt, CALLBACK_DUE_MIN),
+    });
+    await phoneCalls.mergeCallbacks(callerPhone, now);
   }
   return id;
 }
@@ -212,10 +234,18 @@ export function rowOf(row, user, now = new Date()) {
     callback: {
       needed: !!cb.needed,
       owner: cb.owner ? { id: idOf(cb.owner), name: cb.ownerName || '' } : null,
+      dueAt: cb.needed ? cb.dueAt || null : null,
+      late: !!cb.needed && !!cb.dueAt && new Date(cb.dueAt).getTime() < now.getTime(),
+      attempts: cb.attempts || 1,
+      noAnswer: cb.tries?.length
+        ? { count: cb.tries.length, at: cb.tries[cb.tries.length - 1].at, byName: cb.tries[cb.tries.length - 1].byName || '' }
+        : null,
       doneAt: cb.doneAt || null,
       doneByName: cb.doneByName || '',
       how: cb.how || null,
     },
+    // Who follows this customer up, once an answered call settled it.
+    customerOwner: row.ownership?.owner ? { id: idOf(row.ownership.owner), name: row.ownership.ownerName || '' } : null,
     hasRecording: !!row.recordingUrl,
     canPlay: !!row.recordingUrl && mayPlay(user, row),
     canMarkCalledBack: !!cb.needed && mayCallBack(user, row),
@@ -289,15 +319,27 @@ export async function callsSummary(user, { now = new Date() } = {}) {
   return { toCallBack, missedToday, answeredToday, seesAll: all };
 }
 
-/** "Called back": closes a missed call. Clicking twice (or two people) is harmless. */
-export async function markCalledBack(user, id, { now = new Date() } = {}) {
+/**
+ * What came of calling a missed customer back from one's own phone.
+ *   'answered' (default)  they spoke: closes it
+ *   'no_answer'           stays open, due again in RETRY_DUE_MIN office minutes
+ * Clicking twice (or two people) is harmless.
+ */
+export async function markCalledBack(user, id, { result = 'answered', now = new Date() } = {}) {
   assertView(user);
   const row = await phoneCalls.findById(id);
   if (!row) throw fail('Call not found', 404);
   if (row.callback?.needed && !mayCallBack(user, row)) {
     throw fail('This call is for someone else to call back. Ask the GTM head to move it.', 403);
   }
-  await phoneCalls.markCalledBack(row._id, { by: user._id, byName: nameOf(user), at: now });
+  if (!['answered', 'no_answer'].includes(result)) throw fail('Choose answered or no answer', 400);
+  const who = { by: user._id, byName: nameOf(user), at: now };
+  if (result === 'answered') await phoneCalls.markCalledBack(row._id, who);
+  else {
+    await phoneCalls.noteNoAnswer(row._id, {
+      ...who, late: !!row.callback?.dueAt && now > new Date(row.callback.dueAt), dueAt: addOfficeMinutes(now, RETRY_DUE_MIN), quietMs: SAME_TRY_MS, keep: MAX_TRIES,
+    });
+  }
   return rowOf(await phoneCalls.findById(row._id), user, now);
 }
 

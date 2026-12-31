@@ -174,7 +174,7 @@ export default function FestivalOfferPanel({
           <div>
             <label className={label} htmlFor="fo-end">Ends (IST)</label>
             <DateTimeField id="fo-end" className={input} value={endsAt} onChange={(v) => setEndsAt(v)} />
-            <p className={hint}>Prices go back to normal by themselves at this time.</p>
+            <p className={hint}>The website countdown counts to this time. Prices go back to normal by themselves.</p>
           </div>
         </div>
 
@@ -184,7 +184,7 @@ export default function FestivalOfferPanel({
             onClick={() => { setStartsAt(themeStartsAt || ''); setEndsAt(themeEndsAt || ''); }}
             className="text-sm text-blue-700 underline"
           >
-            Use the same dates as the festival theme (countdown)
+            Use the same dates as the festival theme
           </button>
         )}
 

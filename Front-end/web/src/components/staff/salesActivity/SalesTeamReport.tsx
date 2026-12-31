@@ -7,6 +7,7 @@ import apiClient from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
+import CallsReport from '@/components/staff/calls/CallsReport';
 import { wholeRupees } from '@/lib/incentives';
 import {
   COUNT_RULE, MAX_REPORT_DAYS, RANGE_PRESETS, minutesText, rangeOf, rangeProblem, weekdayOf,
@@ -85,6 +86,7 @@ export default function SalesTeamReport() {
         </details>
       </section>
 
+      {!problem && <CallsReport from={range.from} to={range.to} />}
       <ReplyAndClosing />
       <ReviewAsks />
     </div>

@@ -14,11 +14,14 @@ const pdfResponse = () => ({
 
 const fetchMock = jest.fn();
 let clicked: string[] = [];
+let phone = false;
 
 beforeEach(() => {
   fetchMock.mockReset();
   global.fetch = fetchMock as unknown as typeof fetch;
   clicked = [];
+  phone = false;
+  window.matchMedia = ((q: string) => ({ matches: phone && q === '(pointer: coarse)' })) as unknown as typeof window.matchMedia;
   // jsdom has no object URLs and no file sharing.
   URL.createObjectURL = jest.fn(() => 'blob:summary');
   URL.revokeObjectURL = jest.fn();
@@ -40,6 +43,7 @@ it('asks the staff endpoint for this order, with the auth header and cookies', a
 });
 
 it('opens the share sheet on a phone (WhatsApp is one tap) instead of downloading', async () => {
+  phone = true;
   fetchMock.mockResolvedValue(pdfResponse());
   const share = jest.fn().mockResolvedValue(undefined);
   Object.assign(navigator, { canShare: () => true, share });
@@ -52,7 +56,18 @@ it('opens the share sheet on a phone (WhatsApp is one tap) instead of downloadin
   expect(clicked).toEqual([]);
 });
 
+it('saves the file on a computer even when the browser can share files (Chrome on Windows)', async () => {
+  fetchMock.mockResolvedValue(pdfResponse());
+  const share = jest.fn().mockResolvedValue(undefined);
+  Object.assign(navigator, { canShare: () => true, share });
+  render(<DownloadSummaryButton orderId="o1" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Download summary' }));
+  await waitFor(() => expect(clicked).toEqual(['order-summary-AB-C969B00F.pdf']));
+  expect(share).not.toHaveBeenCalled();
+});
+
 it('does nothing more when the share sheet is closed', async () => {
+  phone = true;
   fetchMock.mockResolvedValue(pdfResponse());
   Object.assign(navigator, { canShare: () => true, share: jest.fn().mockRejectedValue(Object.assign(new Error('x'), { name: 'AbortError' })) });
   render(<DownloadSummaryButton orderId="o1" />);

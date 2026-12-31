@@ -10,6 +10,7 @@ import { errorMessage, rupees } from '@/components/staff/sales/types';
 import { showActionMessage } from '@/components/ui/ActionMessage';
 import { payLaterKeys, type PayLaterOption, type PayLaterRow } from './api';
 import PayLaterBadge from './PayLaterBadge';
+import PayLaterLinkButton from './PayLaterLinkButton';
 import SalesTypeApprove from './SalesTypeApprove';
 import SalesTypeChange from './SalesTypeChange';
 import SalesTypeBadge from '@/components/staff/sales/SalesTypeBadge';
@@ -59,7 +60,7 @@ function PayLaterPart({ orderId, onChanged }: { orderId: string; onChanged?: () 
         id: `pay-later:${orderId}`,
         title: `Ship before payment is on${o ? ` for ${o.orderNumber}` : ''}`,
         detail: `${o ? `${rupees(o.amount)} from ${o.customer.name}. ` : ''}The order goes to the team now, unpaid.`,
-        next: 'when it is sent, the customer gets a payment link.',
+        next: 'after it is sent, collect the payment. No link goes to the customer by itself.',
       });
       queryClient.invalidateQueries({ queryKey: payLaterKeys.all });
       queryClient.invalidateQueries({ queryKey: staffKeys.orders() });
@@ -79,6 +80,7 @@ function PayLaterPart({ orderId, onChanged }: { orderId: string; onChanged?: () 
         <PayLaterBadge state={p} detail />
         <p className="text-xs text-gray-600">Approved by {p.approvedBy || 'the admin / accounts'} on {formatDateTimeIST(p.approvedAt)}: “{p.reason}”</p>
         {p.payUrl && <p className="text-xs text-gray-600">Payment link: <a className="text-blue-700 underline" href={p.payUrl} target="_blank" rel="noopener noreferrer">{p.payUrl}</a></p>}
+        <PayLaterLinkButton orderId={orderId} state={p} bankTransferPending={data.approved.bankTransferPending} onDone={onChanged} />
       </section>
     );
   }
@@ -96,8 +98,8 @@ function PayLaterPart({ orderId, onChanged }: { orderId: string; onChanged?: () 
     <section aria-label="Ship before payment" className="space-y-2">
       <h2 className="flex items-center gap-2 text-sm font-semibold text-gray-900"><Truck className="h-4 w-4" /> Ship before payment</h2>
       <p className="text-xs text-gray-600">
-        For a customer who will only pay after getting the tracking. The order goes to the team now, unpaid. When it is sent,
-        the customer gets a payment link. It is due {data.dueDays} days after dispatch
+        For a customer who will only pay after getting the tracking. The order goes to the team now, unpaid. After it is sent,
+        staff collect the payment; nothing goes to the customer by itself. It is due {data.dueDays} days after dispatch
         {typeof data.owed === 'number' && data.owed > 0 ? `. Customers owe ${rupees(data.owed)} on these orders now` : ''}.
       </p>
       {!open ? (

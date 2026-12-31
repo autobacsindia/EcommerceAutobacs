@@ -17,6 +17,7 @@
  */
 
 import { chunkErrorWillRecover } from '@/lib/chunkErrorRecovery';
+import { note } from '@/lib/journey/notes';
 import { isPageTranslated } from '@/lib/pageTranslation';
 
 export type ClientErrorFeature = 'page-crash' | 'script' | 'checkout' | 'payment' | 'careers';
@@ -122,6 +123,11 @@ export function reportClientError(input: ClientErrorReport): void {
     if (sentThisLoad >= MAX_PER_PAGE_LOAD) return;
     lastSent.set(key, now);
     sentThisLoad += 1;
+    // A declined payment is already noted with its reason (lib/analytics trackPaymentFailed).
+    if ((input.feature === 'checkout' || input.feature === 'payment') && input.step !== 'payment-failed') {
+      const status = Number(input.context?.httpStatus);
+      note('error', { f: input.feature, r: `${input.step || 'unknown'}${status ? `.${status}` : ''}` });
+    }
 
     const context: Record<string, string | number | boolean> = {};
     for (const [k, v] of Object.entries(input.context || {})) {

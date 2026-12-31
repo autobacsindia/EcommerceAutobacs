@@ -26,10 +26,18 @@ export type CallRow = {
   callback: {
     needed: boolean;
     owner: CallPerson | null;
+    /** Call back by; absent from an older server. */
+    dueAt?: string | null;
+    late?: boolean;
+    attempts?: number;
+    /** Calls back nobody picked up. */
+    noAnswer?: { count: number; at: string; byName: string } | null;
     doneAt: string | null;
     doneByName: string;
-    how: 'button' | 'answered_later' | null;
+    how: 'button' | 'answered_later' | 'called_again' | null;
   };
+  /** Who follows this customer up, once somebody answered them. */
+  customerOwner?: CallPerson | null;
   hasRecording: boolean;
   canPlay: boolean;
   canMarkCalledBack: boolean;
@@ -88,6 +96,7 @@ export function whoLine(c: Pick<CallRow, 'agent' | 'agentPhone' | 'rungCount' | 
 /** How a missed call was closed, in words. */
 export function callbackDoneLine(c: Pick<CallRow, 'callback'>): string {
   if (c.callback.needed || !c.callback.how) return '';
+  if (c.callback.how === 'called_again') return 'They rang again: see the newer missed call';
   const who = c.callback.doneByName ? ` by ${c.callback.doneByName}` : '';
   return c.callback.how === 'answered_later' ? `They got through later${who}` : `Called back${who}`;
 }
@@ -96,4 +105,11 @@ export function callbackDoneLine(c: Pick<CallRow, 'callback'>): string {
 export function callbackOwnerLine(c: Pick<CallRow, 'callback'>): string {
   if (!c.callback.needed) return '';
   return `To call back — ${c.callback.owner ? c.callback.owner.name : 'anyone in sales'}`;
+}
+
+/** "They tried 3 times · call back is late", or ''. */
+export function urgencyLine(c: Pick<CallRow, 'callback'>): string {
+  const { needed, attempts, late, noAnswer } = c.callback;
+  if (!needed) return '';
+  return [attempts && attempts > 1 ? `They tried ${attempts} times` : '', noAnswer ? `We called back ${noAnswer.count === 1 ? 'once' : `${noAnswer.count} times`}, no answer` : '', late ? 'Call back is late' : ''].filter(Boolean).join(' · ');
 }

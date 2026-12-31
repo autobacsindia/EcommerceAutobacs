@@ -613,7 +613,7 @@ export const SALES_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Accounts allows it', icon: 'approve', by: 'Accounts or admin', do: ['A seller asks them. They turn on shipping before payment, with a reason.'], notes: [{ kind: 'stop', text: 'GTM cannot turn this on, and a customer with an overdue order cannot get it again.' }] },
       { title: 'See what is due', icon: 'eye', link: { href: '/team/pay-later', label: 'B2B / B2C · Pay later' }, do: ['Open the page to see each customer and due date.'], notes: [{ kind: 'time', text: 'Payment is due 3 days after the parcel leaves.' }] },
-      { title: 'Chase the late ones', icon: 'phone', link: { href: '/team/pay-later', label: 'B2B / B2C · Pay later' }, do: ['Call the customer, or ask the seller to call.', 'The customer also gets a reminder every day.'] },
+      { title: 'Chase the late ones', icon: 'phone', link: { href: '/team/pay-later', label: 'B2B / B2C · Pay later' }, do: ['Call the customer, or ask the seller to call.', 'The system does not remind the customer, so please call.'] },
       { title: 'Record the payment', icon: 'bank', link: ORDERS, do: ['If they paid by bank, record it on the order. Accounts confirms it.'] },
     ],
   },

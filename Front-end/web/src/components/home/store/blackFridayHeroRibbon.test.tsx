@@ -43,7 +43,6 @@ const FORD: FestiveHeroPhoto = { id: 'ford', src: '/f.jpg', href: '/products/for
 const renderHero = (photos: FestiveHeroPhoto[] = [THUNDER, APEX, FORD]) => render(
   <BlackFridayHero
     tokens={FESTIVAL_THEMES.blackfriday}
-    theme={{ themeKey: 'blackfriday', startsAt: null, endsAt: null, live: true }}
     photos={photos}
     maxOff={40}
     dealsTotal={75}

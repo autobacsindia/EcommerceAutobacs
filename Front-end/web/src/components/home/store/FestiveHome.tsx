@@ -98,7 +98,6 @@ export function FestiveHero({
     return (
       <BlackFridayHero
         tokens={tokens}
-        theme={festival.theme}
         photos={photos}
         maxOff={maxOff}
         dealsTotal={dealsTotal}

@@ -3,8 +3,9 @@
  * No amount limit (owner 2026-11-25: "no dont need the limit of amount").
  *
  * A rare customer will only pay once they have the tracking details. The admin
- * may let ONE unpaid sales-panel order ship first; the customer then pays a
- * Razorpay link (or a bank transfer accounts confirms). Payment is still only
+ * may let ONE unpaid sales-panel order ship first; the customer then pays
+ * by bank transfer (accounts confirms) or a Razorpay link staff make by hand. No link
+ * or reminder ever goes out by itself (owner 2026-12-31). Payment is still only
  * ever confirmed by the verified webhook or by accounts — never by hand.
  *
  * These settings are read by services/payLaterService.js, which is the only place
@@ -13,8 +14,8 @@
 export const PAY_LATER = Object.freeze({
   /** Days after dispatch before the order counts as overdue. */
   DUE_DAYS: 3,
-  /** How long each payment link stays payable. Re-issued when it runs out. */
-  LINK_TTL_DAYS: 7,
+  /** How long a hand-made payment link stays payable (the share message says 48 hours). */
+  LINK_TTL_DAYS: 2,
   /** A link send that crashed mid-way is retried after this long. */
   LINK_CLAIM_STALE_MS: 10 * 60 * 1000,
   /** Reason the admin types: bounds. */
