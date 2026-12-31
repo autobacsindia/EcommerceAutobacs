@@ -132,7 +132,7 @@ function EarlyLeaveForm({ onClose }: { onClose: () => void }) {
             </View>
             {errors.leaveAt ? <T style={{ color: colors.bad }}>{errors.leaveAt}</T> : null}
           </View>
-          <Field label="Why" value={reason} onChangeText={setReason} error={errors.reason} maxLength={500} placeholder="e.g. Doctor's appointment" multiline />
+          <Field label="Why" value={reason} onChangeText={(v) => { setReason(v); setErrors((e) => ({ ...e, reason: undefined })); }} error={errors.reason} maxLength={500} placeholder="e.g. Doctor's appointment" multiline />
           <T kind="small">{usedText(o)}. To go earlier than this, apply for half-day leave.</T>
         </>
       )}
