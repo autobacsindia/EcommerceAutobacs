@@ -197,7 +197,7 @@ function Bubble({
         ) : null}
         {m.deleted ? (
           <Text style={[styles.text, textSize, styles.deleted]}>
-            <Ionicons name="ban-outline" size={13} /> This message was deleted
+            <Ionicons name="ban-outline" size={13} /> {m.deletedByAdmin ? 'Deleted by a group admin' : 'This message was deleted'}
           </Text>
         ) : (
           <>

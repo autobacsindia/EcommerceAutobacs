@@ -64,6 +64,8 @@ export interface ChatChannel {
   canManageMembers?: boolean;
   /** These four are absent from an older server. May I change its name, photo and description? */
   canEditDetails?: boolean;
+  /** Do I run this group (company admin, or one of its group admins)? */
+  canRunGroup?: boolean;
   /** May I write here? False only where just the group admins may. */
   canPost?: boolean;
   canLeave?: boolean;
@@ -206,6 +208,10 @@ export interface ChatMessage {
   editHistory?: { text: string; editedAt: string }[];
   /** Admins only: when a deleted message was deleted. */
   deletedAt?: string;
+  /** Admins only: who deleted it. */
+  deletedBy?: string | null;
+  /** Removed by whoever runs the group, not by its sender. */
+  deletedByAdmin?: boolean;
 }
 
 /** One emoji on a message: how many people, and who (the people can see the channel). */

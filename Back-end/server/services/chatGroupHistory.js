@@ -30,6 +30,7 @@ function sentence(details = {}, nameOf) {
     admin_added: `made ${who} a group admin`, admin_removed: `removed ${who} as group admin`,
     moderator_added: `made ${who} a moderator`, moderator_removed: `removed ${who} as moderator`,
     handed_over: `handed the group over to ${who}`, photo_changed: 'changed the photo', photo_removed: 'removed the photo',
+    message_removed: `deleted a message from ${who}`,
     opened_by_admin: 'opened this chat without being in it', settings: settingsText(details),
   };
   return words[details.change] ?? 'changed the group';

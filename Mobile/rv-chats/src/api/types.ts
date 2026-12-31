@@ -120,6 +120,8 @@ export type Message = {
   kind: 'user' | 'system' | string;
   text: string;
   deleted: boolean;
+  /** Removed by whoever runs the group, not by its sender. Absent from an older server. */
+  deletedByAdmin?: boolean;
   sender: Person | null;
   clientId: string | null;
   attachments: Attachment[];
@@ -193,7 +195,7 @@ export type ChatEvent =
   /** The link card for a message, worked out by the server a moment after it was sent. */
   | { type: 'message_preview'; channelId: string; messageId: string; threadRoot: string | null; preview: Message['preview'] }
   | { type: 'message_edited'; channelId: string; message: Message; thread?: Message }
-  | { type: 'message_deleted'; channelId: string; messageId: string; thread?: Message }
+  | { type: 'message_deleted'; channelId: string; messageId: string; byAdmin?: boolean; thread?: Message }
   | { type: 'message_reactions'; channelId: string; messageId: string; threadRoot: string | null; reactions: Reaction[] }
   | { type: 'message_poll'; channelId: string; messageId: string; threadRoot: string | null; poll: Poll }
   | { type: 'message_pinned'; channelId: string }

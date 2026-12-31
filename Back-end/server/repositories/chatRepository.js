@@ -329,6 +329,13 @@ const chatRepository = {
       { $set: { deletedAt: at, deletedBy: sender } },
       { new: true },
     ).lean(),
+  /** Soft-delete any person's message: for whoever runs the group (the service checks that). */
+  deleteAnyMessage: (id, by, { at = new Date() } = {}) =>
+    ChatMessage.findOneAndUpdate(
+      { _id: id, kind: 'user', deletedAt: null },
+      { $set: { deletedAt: at, deletedBy: by } },
+      { new: true },
+    ).lean(),
 
   /*
     Quotes are snapshots, so the quoted words live on in every reply that

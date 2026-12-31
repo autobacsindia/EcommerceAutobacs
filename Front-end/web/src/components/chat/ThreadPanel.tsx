@@ -131,6 +131,7 @@ export default function ThreadPanel({
       onJumpTo={(id) => document.getElementById(`chat-msg-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
       onEdit={(msg, text) => edit.mutateAsync({ id: msg.id, text })}
       onDelete={(msg) => remove.mutateAsync(msg.id)}
+      canDeleteAny={channel.canRunGroup}
       onReact={(msg, emoji, on) => react.mutate({ message: msg, emoji, on })}
       onVote={(msg, optionIds) => vote.mutate({ message: msg, optionIds })}
       onStar={(msg, on) => star.mutate({ id: msg.id, on })}
