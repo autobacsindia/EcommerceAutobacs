@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { ChevronDown, Loader2 } from 'lucide-react';
 import { ListClear, ListDateRange, ListSearch, ListSelect } from '@/components/panel/ListControls';
 import { errorMessage } from '@/components/payments/api';
@@ -74,13 +74,16 @@ export default function PastOrders({ onSupplier }: { onSupplier: (id: string) =>
 
 function OrderRow({ o, onSupplier }: { o: PastOrder; onSupplier: (id: string) => void }) {
   const [open, setOpen] = useState(false);
+  const detail = useQuery({ queryKey: ratingKeys.order(o.id), queryFn: () => getPastOrder(o.id), enabled: open });
+  // Once opened, the fresher answer: the line changes to "rated" as soon as feedback is saved.
+  const suppliers = detail.data?.order.suppliers ?? o.suppliers;
   return (
     <li className="rounded-xl border border-gray-200 bg-white p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-1">
           <p className="text-sm text-gray-600"><EntityLink type="order" id={o.id} value={o.orderNumber} label="Order number" linkClassName="font-semibold" /> · {formatDateIST(o.date)} · {statusText(o.status)}</p>
           <ul className="space-y-0.5 text-sm">
-            {o.suppliers.map((s) => (
+            {suppliers.map((s) => (
               <li key={s.supplierId}>
                 <span className="font-medium text-gray-900">{s.name}</span>
                 <span className="text-gray-600"> · {s.items.map((i) => i.what || i.name).join(', ')} · </span>
@@ -98,15 +101,14 @@ function OrderRow({ o, onSupplier }: { o: PastOrder; onSupplier: (id: string) =>
           </button>
         )}
       </div>
-      {open && <OrderFeedback orderId={o.id} onSupplier={onSupplier} />}
+      {open && <OrderFeedback query={detail} onSupplier={onSupplier} />}
     </li>
   );
 }
 
 /** Each supplier on the order, with what we bought, how it ended, and the form or the saved entry. */
-function OrderFeedback({ orderId, onSupplier }: { orderId: string; onSupplier: (id: string) => void }) {
+function OrderFeedback({ query, onSupplier }: { query: UseQueryResult<Awaited<ReturnType<typeof getPastOrder>>>; onSupplier: (id: string) => void }) {
   const qc = useQueryClient();
-  const query = useQuery({ queryKey: ratingKeys.order(orderId), queryFn: () => getPastOrder(orderId) });
   if (query.isPending) return <p className="mt-3 text-sm text-gray-500">Loading…</p>;
   if (query.isError) return <p role="alert" className="mt-3 text-sm text-red-700">{errorMessage(query.error, 'Could not load this order.')}</p>;
   const { order, options } = query.data;
