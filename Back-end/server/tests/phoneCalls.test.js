@@ -87,6 +87,29 @@ describe('parsing Exotel', () => {
     expect(parseExotelPassthru({ CallSid: 'bad sid!' }, 'end')).toBeNull();
   });
 
+  it('reads who answered from the legs, never from the phone rung last', () => {
+    const leg = (Number, OnCallDuration) => ({ Number, OnCallDuration });
+    const parse = (extra) => parseExotelPassthru({
+      CallSid: 'abc123def', DialCallStatus: 'completed', DialCallDuration: '40', DialWhomNumber: NEVIN_PHONE, ...extra,
+    }, 'end');
+    // Both phones rang, Akash talked, Nevin was dialled last.
+    expect(parse({ Legs: [leg(AKASH_PHONE, '40'), leg(NEVIN_PHONE, '0')] })).toMatchObject({ agentPhoneRaw: AKASH_PHONE, rungCount: 2 });
+    // The same report as flat form keys.
+    expect(parse({
+      'Legs[0][Number]': AKASH_PHONE, 'Legs[0][OnCallDuration]': '40', 'Legs[1][Number]': NEVIN_PHONE, 'Legs[1][OnCallDuration]': '0',
+    }).agentPhoneRaw).toBe(AKASH_PHONE);
+    // Two with talk time, or none: unknown, not a guess.
+    expect(parse({ Legs: [leg(AKASH_PHONE, '40'), leg(NEVIN_PHONE, '3')] }).agentPhoneRaw).toBe('');
+    expect(parse({ Legs: [leg(AKASH_PHONE, '0'), leg(NEVIN_PHONE, '0')] })).toMatchObject({ answered: true, agentPhoneRaw: '' });
+    // Talk time on a leg is an answered call even when the dial status says otherwise.
+    expect(parse({ DialCallStatus: '', DialCallDuration: '', Legs: [leg(AKASH_PHONE, '12')] })).toMatchObject({ answered: true, durationSec: 12 });
+    // No legs (one phone at a time): the phone rung last is who answered.
+    expect(parse({})).toMatchObject({ agentPhoneRaw: NEVIN_PHONE, rungCount: 1 });
+    // Junk legs do not throw.
+    expect(parse({ Legs: 'x' }).agentPhoneRaw).toBe(NEVIN_PHONE);
+    expect(parse({ Legs: [null, 'x'] }).answered).toBe(true);
+  });
+
   it('only fetches recordings from Exotel (with the key) or its S3 bucket (without)', () => {
     expect(recordingTarget('https://recordings.exotel.com/a.mp3').withAuth).toBe(true);
     expect(recordingTarget('https://s3-ap-southeast-1.amazonaws.com/exotelrecordings/roavion1/a.mp3').withAuth).toBe(false);
@@ -192,6 +215,83 @@ describe('the Exotel webhook', () => {
     const later = await listCalls(akash.user, { view: 'callback' }, { now: at(15) });
     expect(later.calls.map((c) => c.id)).toEqual(['exotel:sid4002']);
     expect(later.calls[0].status).toBe('missed');
+  });
+});
+
+describe('several phones rung at once', () => {
+  const legs = (...rows) => Object.fromEntries(rows.flatMap(([number, sec], i) => [
+    [`Legs[${i}][Number]`, number], [`Legs[${i}][OnCallDuration]`, String(sec)],
+  ]));
+
+  it('credits the call to whoever talked, through the real query string', async () => {
+    const akash = await sales(AKASH_PHONE, 'Akash Raj');
+    await sales(NEVIN_PHONE, 'Nevin');
+    await endReport('sidLegs1', { DialWhomNumber: NEVIN_PHONE, ...legs([AKASH_PHONE, 185], [NEVIN_PHONE, 0]) });
+    const row = await PhoneCall.findById('exotel:sidLegs1').lean();
+    expect(String(row.agent)).toBe(String(akash.user._id));
+    expect(row).toMatchObject({ status: 'answered', agentName: 'Akash Raj', rungCount: 2 });
+  });
+
+  it('nobody answered: the call back is for anyone, not for whoever was rung last', async () => {
+    await sales(AKASH_PHONE, 'Akash Raj');
+    const nevin = await sales(NEVIN_PHONE, 'Nevin');
+    await missedReport('sidLegs2', { DialWhomNumber: NEVIN_PHONE, ...legs([AKASH_PHONE, 0], [NEVIN_PHONE, 0]) });
+    const row = await PhoneCall.findById('exotel:sidLegs2').lean();
+    expect(row).toMatchObject({ status: 'missed', agent: null, rungCount: 2 });
+    expect(row.callback).toMatchObject({ needed: true, owner: null });
+    const seen = (await listCalls(nevin.user, { view: 'callback' })).calls;
+    expect(seen.map((c) => [c.id, c.rungCount])).toEqual([['exotel:sidLegs2', 2]]);
+  });
+
+  it('five customers at once are five calls, each with its own salesperson', async () => {
+    const phones = [AKASH_PHONE, NEVIN_PHONE, '09000000004', '09000000005', '09000000006'];
+    for (const [i, p] of phones.entries()) await sales(p, `Seller ${i}`);
+    const sent = await Promise.all(phones.flatMap((p, i) => [1, 2].map(() => endReport(`sidMany${i}`, {
+      CallFrom: `0981111111${i}`, DialWhomNumber: phones[4], ...legs(...phones.map((q) => [q, q === p ? 30 : 0])),
+    }))));
+    expect(sent.every((r) => r.status === 200)).toBe(true);
+    const rows = await PhoneCall.find().sort({ _id: 1 }).lean();
+    expect(rows.map((r) => r.agentName)).toEqual(['Seller 0', 'Seller 1', 'Seller 2', 'Seller 3', 'Seller 4']);
+  });
+
+  it('an answered call never becomes missed, whichever report comes last', async () => {
+    await sales(AKASH_PHONE, 'Akash Raj');
+    await endReport('sidLegs3');
+    await missedReport('sidLegs3');
+    let row = await PhoneCall.findById('exotel:sidLegs3').lean();
+    expect(row).toMatchObject({ status: 'answered', durationSec: 185, agentName: 'Akash Raj' });
+    expect(row.callback.needed).toBe(false);
+
+    await missedReport('sidLegs4');
+    await endReport('sidLegs4');
+    row = await PhoneCall.findById('exotel:sidLegs4').lean();
+    expect(row.status).toBe('answered');
+    expect(row.callback.needed).toBe(false);
+  });
+});
+
+describe('callers who are not customers', () => {
+  it('a salesperson redialling the business number: logged, no lead, no call back, not counted', async () => {
+    const akash = await sales(AKASH_PHONE, 'Akash Raj');
+    const head = await sales('09000000009', 'Head', { isHead: true });
+    await Lead.create({ name: 'Wrong Person', phone: '9895503605', identityKey: 'phone:9895503605', status: 'new' });
+    await missedReport('sidStaff1', { CallFrom: AKASH_PHONE, DialWhomNumber: NEVIN_PHONE });
+    const row = await PhoneCall.findById('exotel:sidStaff1').lean();
+    expect(row).toMatchObject({ internal: true, lead: null, customerName: 'Staff: Akash Raj' });
+    expect(row.callback.needed).toBe(false);
+    expect((await listCalls(akash.user, { view: 'callback' })).calls).toHaveLength(0);
+    expect(await callsSummary(head.user, { now: new Date('2026-12-17T12:00:00Z') })).toMatchObject({ toCallBack: 0, missedToday: 0 });
+  });
+
+  it('our own number as the caller is an unknown customer, not one shared person', async () => {
+    await sales(AKASH_PHONE, 'Akash Raj');
+    const { SUPPORT_PHONE_DISPLAY } = await import('../config/company.js');
+    await missedReport('sidOwn1', { CallFrom: SUPPORT_PHONE_DISPLAY, StartTime: '2026-12-17 09:00:00' });
+    await endReport('sidOwn2', { CallFrom: SUPPORT_PHONE_DISPLAY, StartTime: '2026-12-17 09:30:00' });
+    const [miss, answered] = await PhoneCall.find().sort({ _id: 1 }).lean();
+    expect(miss).toMatchObject({ callerPhone: null, internal: false, usualAgent: null });
+    expect(miss.callback.needed).toBe(true); // a different customer answering later must not close it
+    expect(answered.usualAgent).toBeNull();
   });
 });
 

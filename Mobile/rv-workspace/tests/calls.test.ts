@@ -25,6 +25,8 @@ describe('call wording (same as RV web)', () => {
     expect(whoLine({ agent: { id: '1', name: 'Anu' }, agentPhone: null, status: 'missed' })).toBe('Rang Anu');
     expect(whoLine({ agent: null, agentPhone: '+9198', status: 'missed' })).toMatch(/no panel login/);
     expect(whoLine({ agent: null, agentPhone: null, status: 'missed' })).toBe('Hung up before anyone was rung');
+    expect(whoLine({ agent: null, agentPhone: null, rungCount: 4, status: 'missed' })).toBe('Rang 4 people, nobody answered');
+    expect(whoLine({ agent: null, agentPhone: null, rungCount: 4, status: 'answered' })).toBe('Answered, but Exotel did not say by whom');
     expect(whoLine({ agent: null, agentPhone: null, status: 'ringing' })).toBe('');
   });
   test('call-back lines', () => {

@@ -16,7 +16,10 @@
  *   StartTime          "YYYY-MM-DD HH:mm:ss" in IST
  *   DialCallStatus     completed | busy | no-answer | failed | canceled (after Connect)
  *   DialCallDuration   seconds talked with the salesperson
- *   DialWhomNumber     the salesperson's number Exotel rang last
+ *   DialWhomNumber     the salesperson's number Exotel rang LAST — not who answered,
+ *                      when several phones ring at once
+ *   Legs[i][Number|OnCallDuration|…]  every phone rung (after Connect): the one with
+ *                      talk time is who answered
  *   RecordingUrl       the recording (after Connect with recording on)
  * EndTime is documented as unreliable and is not used.
  *
@@ -37,6 +40,44 @@ export function parseExotelTime(raw) {
 }
 
 const ANSWERED_STATUSES = new Set(['completed', 'answered']);
+const MAX_LEGS = 50;
+
+/**
+ * The phones Exotel rang: [{ number, talkSec }]. Read from a parsed query
+ * (`Legs: [{ Number }]`) or from flat form keys (`Legs[0][Number]`).
+ */
+function legsOf(p) {
+  const legs = new Map();
+  const put = (i, field, value) => {
+    if (!legs.has(i) && legs.size >= MAX_LEGS) return;
+    legs.set(i, { ...legs.get(i), [field]: value });
+  };
+  if (p.Legs && typeof p.Legs === 'object') {
+    for (const [i, leg] of Object.entries(p.Legs)) {
+      if (leg && typeof leg === 'object') for (const [k, v] of Object.entries(leg)) put(i, k, v);
+    }
+  }
+  for (const [key, value] of Object.entries(p)) {
+    const m = /^Legs\[(\d{1,3})\]\[(\w{1,40})\]$/.exec(key);
+    if (m) put(m[1], m[2], value);
+  }
+  return [...legs.values()].map((l) => ({
+    number: clip(l.Number, 30),
+    talkSec: Math.max(0, Math.floor(Number(l.OnCallDuration) || 0)),
+  }));
+}
+
+/**
+ * Who answered, from the legs: the ONE phone with talk time. More than one, or none
+ * although the call was answered, means the report does not say: null, never a guess
+ * (the call would be credited to the wrong person). Without legs, the phone rung last:
+ * right when Exotel rings one person at a time, which is the only way it reports none.
+ */
+function answererOf(legs, lastRung) {
+  if (!legs.length) return lastRung;
+  const talked = legs.filter((l) => l.talkSec > 0);
+  return talked.length === 1 ? talked[0].number : '';
+}
 
 /**
  * The call event from one Passthru request, or null when it is not a call (no CallSid).
@@ -55,6 +96,11 @@ export function parseExotelPassthru(params, stage, now = new Date()) {
   const duration = Math.max(0, Math.floor(Number(one('DialCallDuration')) || 0));
   const recording = clip(one('RecordingUrl'), 1000);
   const final = stage === 'end';
+  const lastRung = clip(one('DialWhomNumber'), 30);
+  const legs = final ? legsOf(p) : [];
+  const rung = new Set(legs.map((l) => l.number).filter(Boolean));
+  // Answered = Exotel says the dial completed, or somebody talked.
+  const answered = ANSWERED_STATUSES.has(dialStatus) || duration > 0 || legs.some((l) => l.talkSec > 0);
 
   return {
     provider: 'exotel',
@@ -63,12 +109,16 @@ export function parseExotelPassthru(params, stage, now = new Date()) {
     callerRaw: clip(one('CallFrom') || one('From'), 30),
     businessNumber: clip(one('CallTo') || one('To'), 30),
     startedAt: parseExotelTime(one('StartTime')) || now,
-    // Only the end report says how it went. Answered = Exotel says the dial completed,
-    // or there was talk time; anything else after Connect is a missed call.
-    answered: final ? (ANSWERED_STATUSES.has(dialStatus) || duration > 0) : null,
+    // Only the end report says how it went; not answered after Connect = a missed call.
+    answered: final ? answered : null,
     providerStatus: dialStatus || clip(one('CallStatus') || one('Status'), 40).toLowerCase(),
-    durationSec: duration,
-    agentPhoneRaw: clip(one('DialWhomNumber'), 30),
+    durationSec: duration || Math.max(0, ...legs.map((l) => l.talkSec)),
+    // Answered: who answered ('' = the report does not say). Missed: the one phone rung,
+    // or '' when several rang, so the call back is not put on whoever happened to be last.
+    agentPhoneRaw: answered
+      ? answererOf(legs, lastRung)
+      : (rung.size > 1 ? '' : lastRung),
+    rungCount: rung.size || (lastRung ? 1 : 0),
     recordingUrl: /^https:\/\//i.test(recording) ? recording : null,
     endedAt: final ? now : null,
   };

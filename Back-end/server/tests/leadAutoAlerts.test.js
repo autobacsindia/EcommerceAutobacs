@@ -198,4 +198,20 @@ describe('customers waiting', () => {
     await runLeadAutoAssignSweep(at('12:01'), r.deps);
     expect(r.pops).toHaveLength(2);
   });
+
+  it('missed calls are told with the lead hand-out OFF too, once, in office hours, also when the caller hung up first', async () => {
+    process.env.LEAD_AUTO_ASSIGN = 'off';
+    const call = (id, status, startedAt) => PhoneCall.create({
+      _id: `exotel:${id}`, provider: 'exotel', callId: id, status, startedAt, callback: { needed: true, owner: abhijeet._id },
+    });
+    await call('off1', 'missed', at('08:00'));
+    await call('off2', 'ringing', at('08:05')); // hung up in the greeting: no final report
+    const r = recorder();
+    expect((await runLeadAutoAssignSweep(at('08:30'), r.deps)).waiting.calls).toHaveLength(0);
+    const runs = await Promise.all([runLeadAutoAssignSweep(at('10:00'), r.deps), runLeadAutoAssignSweep(at('10:00'), r.deps)]);
+    expect(runs.every((x) => x.skipped === 'off')).toBe(true);
+    expect(runs.flatMap((x) => x.waiting.calls)).toHaveLength(2);
+    await call('off3', 'ringing', at('10:01')); // still ringing now: not missed yet
+    expect((await runLeadAutoAssignSweep(at('10:02'), r.deps)).waiting.calls).toHaveLength(0);
+  });
 });
