@@ -103,7 +103,7 @@ export const HEAT_STYLE: Record<Heat, { chip: string; card: string; bar: string;
   burning: { chip: 'bg-red-100 text-red-800', card: 'border-red-300 bg-red-50', bar: 'bg-red-600', label: 'Burning' },
 };
 
-/** One office day in minutes: 10:00–18:00 (owner, 2026-12-03). */
+/** One office day in minutes (8 hours, before and after the 2027-01-01 change). */
 const OFFICE_DAY_MIN = 8 * 60;
 
 /** Office minutes → "3h 10m" / "2 days 4h" (one office day = 8 h). */

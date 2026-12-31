@@ -169,15 +169,31 @@ describe('registering', () => {
     await expect(qr.register(next.slug, form({ phone: '9847012315', email: 'friend@example.com' }))).resolves.toBeTruthy();
   });
 
-  it('on the last day every coupon ends at the same moment, and a later end date leaves given ones alone', async () => {
+  it('ends with the campaign but always lasts 24 hours, and a later end date leaves given ones alone', async () => {
     const endsAt = new Date('2026-12-31T18:29:59.000Z'); // 31 Dec, 11:59 PM in India
     const c = await liveCampaign({ endsAt });
-    const early = await qr.register(c.slug, form(), new Date('2026-12-23T06:00:00Z'));
-    const late = await qr.register(c.slug, form({ phone: '9947012377', email: 'late@example.com' }), new Date('2026-12-31T18:28:00Z'));
-    expect([early.expiresAt, late.expiresAt]).toEqual([endsAt, endsAt]);
+    const make = (n, at) => qr.register(c.slug, form({ phone: `99470123${n}`, email: `p${n}@example.com` }), new Date(at));
+    const ends = async (n, at) => (await make(n, at)).expiresAt.toISOString();
+    expect(await ends(70, '2026-12-23T06:00:00.000Z')).toBe('2026-12-31T18:29:59.000Z'); // days left: the campaign's end
+    expect(await ends(71, '2026-12-30T18:29:59.000Z')).toBe('2026-12-31T18:29:59.000Z'); // exactly 24 hours left
+    expect(await ends(72, '2026-12-31T12:30:00.000Z')).toBe('2027-01-01T12:30:00.000Z'); // 6 PM → 6 PM tomorrow
+    const last = await make(73, '2026-12-31T18:29:58.000Z'); // the last second
+    expect(last.expiresAt.toISOString()).toBe('2027-01-01T18:29:58.000Z');
+    expect((await Coupon.findOne({ code: last.code }).lean()).expiresAt).toEqual(last.expiresAt);
+    await expect(make(74, endsAt)).rejects.toMatchObject({ statusCode: 409 }); // no new ones after it
     await QrCampaign.updateOne({ _id: c._id }, { endsAt: new Date('2027-01-31T18:29:59Z') });
-    expect((await Coupon.findOne({ code: early.code }).lean()).expiresAt).toEqual(endsAt);
+    expect((await Coupon.findOne({ code: last.code }).lean()).expiresAt).toEqual(last.expiresAt);
     await expect(qr.register((await liveCampaign({ endsAt: null })).slug, form({ phone: '9947012388', email: 'x@example.com' }))).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('still takes the discount off after the campaign ended, while its 24 hours last', async () => {
+    const c = await liveCampaign({ endsAt: new Date(Date.now() + 60_000) });
+    const { code } = await qr.register(c.slug, form());
+    await QrCampaign.updateOne({ _id: c._id }, { endsAt: new Date(Date.now() - 1000) });
+    const user = await seedUser();
+    const p = await seedProduct(30000);
+    expect((await quote(p, code, user)).couponError).toBeFalsy();
+    expect(await place(p, code, user)).toMatchObject({ couponDiscount: 1500 });
   });
 
   it('refuses the same phone after the coupon expired', async () => {

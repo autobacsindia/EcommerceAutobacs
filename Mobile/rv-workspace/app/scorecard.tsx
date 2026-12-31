@@ -7,6 +7,9 @@ import { View } from 'react-native';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { scorecardApi, type ScoreCard } from '../src/api';
 import { useSession } from '../src/auth/session';
+import { useHoursOn } from '../src/hooks/useOfficeHours';
+import { istDate } from '../src/lib/dates';
+import { hoursText } from '../src/lib/officeHours';
 import { byTeam, dayText, scoreLines, weekText } from '../src/lib/scorecard';
 import { SCORECARD_KEY } from '../src/work/keys';
 import { colors, spacing } from '../src/theme';
@@ -50,12 +53,14 @@ export default function Scorecard() {
   const pull = usePullRefresh(() => query.refetch());
   const first = query.data?.pages[0];
   const w = first?.week;
+  // The hours at the end of the week on screen, so an old week shows the hours it was counted in.
+  const hours = useHoursOn(w?.end ?? istDate());
 
   return (
     <Screen {...pull}>
       <T kind="small">
         {first?.scope === 'self' ? 'Your week' : first?.scope === 'team' ? 'Your team’s week' : 'The week'}, Monday to Sunday.
-        Times count office hours only (Mon–Sat, 10 am – 6 pm).
+        Times count office hours only (Mon–Sat{hours ? `, ${hoursText(hours)}` : ''}).
       </T>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <Button label="Earlier" icon="chevron-back-outline" onPress={() => w?.previous && setWeek(w.previous)} disabled={!w?.previous} style={{ flex: 1 }} />
