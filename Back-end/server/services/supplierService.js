@@ -29,6 +29,7 @@ import { and, keysetPage, plainQuery, searchClauses, searchWords } from '../util
 import { nameKeyOf } from '../utils/supplierParts.js';
 import { canonicalCity } from '../config/shipsFromCities.js';
 import { cleanRichTextWithin } from '../utils/richText.js';
+import { ratingsBeside } from './supplierFeedbackService.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 // Notes may be formatted (utils/richText.js); the limit counts the words, not the markup.
@@ -280,11 +281,15 @@ export async function revealAccount(actor, id, req) {
   return { accountNumber };
 }
 
+/** `rating` for procurement and the admin only; no such field for anyone else (services/supplierFeedbackService.js). */
+const ratingOf = (ratings, s) => (ratings ? { rating: ratings.get(String(s._id)) } : {});
+
 export async function get(actor, id) {
   if (!maySeeSuppliers(actor)) throw fail('Not authorized.', 403);
   const s = await load(id, { account: mayEditSuppliers(actor) });
   const { balancesForSuppliers } = await import('./supplierLedgerService.js');
-  return { ...shape(s, actor), credit: (await balancesForSuppliers([s._id])).get(String(s._id)) || [] };
+  const [credit, ratings] = await Promise.all([balancesForSuppliers([s._id]), ratingsBeside(actor, [s._id])]);
+  return { ...shape(s, actor), credit: credit.get(String(s._id)) || [], ...ratingOf(ratings, s) };
 }
 
 export const SUPPLIER_SORTS = Object.freeze({
@@ -337,10 +342,11 @@ export async function list(actor, params = {}) {
     query: supplierQuery(f), sorts: SUPPLIER_SORTS, sortName, cursor: f.after, pageSize: PAGE_SIZE,
     find: supplierRepository.page, count: (q) => supplierRepository.summary(q, SUMMARY_CAP),
   });
-  // What each supplier owes us (supplier credit): one aggregate for the page.
+  // What each supplier owes us (supplier credit), and how they did on past orders: one aggregate each for the page.
   const { balancesForSuppliers } = await import('./supplierLedgerService.js');
-  const owed = await balancesForSuppliers(items.map((s) => s._id));
-  return { ...page, suppliers: items.map((s) => ({ ...shape(s, actor), credit: owed.get(String(s._id)) || [] })), nextAfter: nextCursor };
+  const ids = items.map((s) => s._id);
+  const [owed, ratings] = await Promise.all([balancesForSuppliers(ids), ratingsBeside(actor, ids)]);
+  return { ...page, suppliers: items.map((s) => ({ ...shape(s, actor), credit: owed.get(String(s._id)) || [], ...ratingOf(ratings, s) })), nextAfter: nextCursor };
 }
 
 /**

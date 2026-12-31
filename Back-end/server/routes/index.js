@@ -127,6 +127,7 @@ import incentiveRoutes from './incentives.js';
 import googleReviewRoutes from './googleReviews.js';
 import orderClaimRoutes from './orderClaims.js';
 import supplierRoutes from './suppliers.js';
+import supplierFeedbackRoutes from './supplierFeedback.js';
 import courierPartnerRoutes from './courierPartners.js';
 import supplierEnquiryRoutes from './supplierEnquiries.js';
 import procurementPartnerRoutes from './procurementPartners.js';
@@ -316,6 +317,8 @@ apiRouter.use('/google-reviews', googleReviewRoutes);
 // A GTM seller claims a website order they handled by phone (services/orderClaimService.js).
 apiRouter.use('/order-claims', orderClaimRoutes);
 apiRouter.use('/suppliers', supplierRoutes);
+// How suppliers did on past orders: procurement rates, the admin reads (services/supplierFeedbackService.js).
+apiRouter.use('/supplier-feedback', supplierFeedbackRoutes);
 apiRouter.use('/courier-partners', courierPartnerRoutes);
 apiRouter.use('/supplier-enquiries', supplierEnquiryRoutes);
 apiRouter.use('/procurement/partners', procurementPartnerRoutes); // RV Partner: procurement review (docs/ADR-supplier-portal.md)
