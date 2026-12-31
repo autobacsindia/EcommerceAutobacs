@@ -11,9 +11,10 @@ const get = jest.fn();
 const post = jest.fn();
 const del = jest.fn();
 const patch = jest.fn();
+const put = jest.fn();
 jest.mock('@/lib/api-client', () => ({
   __esModule: true,
-  default: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), delete: (...a: unknown[]) => del(...a), patch: (...a: unknown[]) => patch(...a) },
+  default: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a), delete: (...a: unknown[]) => del(...a), patch: (...a: unknown[]) => patch(...a), put: (...a: unknown[]) => put(...a) },
 }));
 jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { role: 'staff', staff: { team: 'procurement' } } }) }));
 
@@ -24,7 +25,7 @@ const P = (id: string, name: string) => ({ id, name, role: 'staff' as const, tea
 
 const C = { id: 'c1', name: 'team-leads', description: '', canManageMembers: false } as ChatChannel;
 
-beforeEach(() => { patch.mockReset(); get.mockReset(); post.mockReset(); del.mockReset(); window.confirm = jest.fn(() => true); });
+beforeEach(() => { patch.mockReset(); put.mockReset(); get.mockReset(); post.mockReset(); del.mockReset(); window.confirm = jest.fn(() => true); });
 
 it('the group creator adds people who are not in it yet, and removes a member', async () => {
   get.mockImplementation((url: string) => Promise.resolve(url === '/chat/people'
@@ -161,5 +162,32 @@ describe('a chat the app made (a team\'s, or between two teams)', () => {
     expect(screen.getByText('Hari')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Remove|Put/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/Taken out by the admin/)).not.toBeInTheDocument();
+  });
+});
+
+describe('moderators', () => {
+  const list = [{ ...P('u1', 'Hari'), groupAdmin: true }, { ...P('u2', 'Mona'), moderator: true }, P('u3', 'Ravi')];
+  const show = (over: object) => {
+    get.mockImplementation((url: string) => Promise.resolve(url === '/chat/people' ? { people: [] } : { members: list, canManage: true, createdBy: 'u1', ...over }));
+    put.mockResolvedValue({ members: list });
+    wrap(<MembersPanel channel={C} />);
+  };
+
+  it('whoever runs the group makes and unmakes them', async () => {
+    show({ canRun: true });
+    expect(await screen.findByText('Moderator')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Options for Ravi' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Make moderator' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/chat/channels/c1/moderators/u3', { on: true }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Options for Mona' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove as moderator' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/chat/channels/c1/moderators/u2', { on: false }));
+  });
+
+  it('a moderator can remove members, not other moderators, and has no role menu', async () => {
+    show({ canRun: false });
+    expect(await screen.findByRole('button', { name: 'Remove Ravi' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Remove Mona' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Options for/ })).not.toBeInTheDocument();
   });
 });

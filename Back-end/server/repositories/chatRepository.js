@@ -65,7 +65,7 @@ const chatRepository = {
   ).lean(),
   removeMember: (id, userId) => ChatChannel.findOneAndUpdate(
     { _id: id, kind: 'space', audience: 'members', archived: false },
-    { $pull: { members: userId, groupAdmins: userId } },
+    { $pull: { members: userId, groupAdmins: userId, moderators: userId } },
     { new: true },
   ).lean(),
   /**
@@ -75,7 +75,13 @@ const chatRepository = {
    */
   setGroupAdmins: (id, { seen, admins, mustBeMember, leaving }) => ChatChannel.findOneAndUpdate(
     { _id: id, ...LIVE_SPACE, groupAdmins: seen ?? { $exists: false }, ...(mustBeMember ? { members: mustBeMember } : {}) },
-    { $set: { groupAdmins: admins }, ...(leaving ? { $pull: { members: leaving } } : {}) },
+    { $set: { groupAdmins: admins }, $pull: { moderators: { $in: admins }, ...(leaving ? { members: leaving } : {}) } },
+    { new: true },
+  ).lean(),
+  /** Make someone in a custom group a moderator of it, or step them down. Null = they are no longer in it. */
+  setModerator: (id, userId, on) => ChatChannel.findOneAndUpdate(
+    { _id: id, ...LIVE_SPACE, audience: 'members', system: { $ne: true }, ...(on ? { members: userId } : {}) },
+    on ? { $addToSet: { moderators: userId } } : { $pull: { moderators: userId } },
     { new: true },
   ).lean(),
   /** Groups that were deleted, newest first (the admin can bring one back). */

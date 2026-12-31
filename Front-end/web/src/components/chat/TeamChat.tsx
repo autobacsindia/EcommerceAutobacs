@@ -36,6 +36,7 @@ import {
 } from '@/hooks/queries/useTeamChat';
 import type { ChatChannel, ChatMessage, ChatPerson, ChatPoll, ChatReaction, MessagePage, ThreadData } from '@/hooks/queries/useTeamChat';
 import DeletedGroupsDialog from './DeletedGroupsDialog';
+import { chatErrorText } from './chatErrors';
 import { Avatar, ChannelIcon, Dialog, OnlineDot, shortWhen } from './chatUi';
 import QuickSwitcher, { channelTitle } from './QuickSwitcher';
 import { Kbd, ShortcutsDialog, modKeyLabel, useHotkeys, type ShortcutGroup } from '@/components/panel/shortcuts';
@@ -261,7 +262,7 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
   const pathname = usePathname();
   const params = useSearchParams();
 
-  const { data: channels = [], isLoading, isError, refetch } = useChatChannels();
+  const { data: channels = [], isLoading, isError, error: loadError, refetch } = useChatChannels();
   const { data: me } = useChatMe();
   const { data: people = [] } = useChatPeople();
   const online = usePresence(canChat);
@@ -729,7 +730,7 @@ export default function TeamChat({ fontClassName = '' }: { fontClassName?: strin
           )}
           {isError && (
             <p className="px-3 py-4 text-sm text-gray-600">
-              Couldn&apos;t load chat.{' '}
+              {chatErrorText(loadError, 'Couldn’t load chat.')}{' '}
               <button type="button" className="font-semibold text-blue-700 underline" onClick={() => refetch()}>
                 Retry
               </button>

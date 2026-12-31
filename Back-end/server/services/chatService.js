@@ -180,6 +180,16 @@ export function canAccess(user, channel) {
   return isAdmin(user) || isListed(user, channel);
 }
 
+/**
+ * Is an admin looking into a private chat they are not one of the people of? Every
+ * admin may (canAccess); the look is written to the change log (chatAdminAccess).
+ */
+export async function isOutsideLook(user, channelId) {
+  if (!isAdmin(user) || !mongoose.isValidObjectId(channelId)) return false;
+  const channel = await chatRepository.findChannelById(channelId);
+  return channel?.kind === 'space' && channel.audience !== 'all' && !isListed(user, channel);
+}
+
 /** Mongo filter for every channel `user` may see. Mirrors canAccess(). */
 function accessFilter(user) {
   const uid = new mongoose.Types.ObjectId(idOf(user));
@@ -394,7 +404,7 @@ export async function listChannels(user) {
   const [channels, everyone] = await Promise.all([
     chatRepository.findChannels(
       accessFilter(user),
-      'kind key name description audience team teams members removed customName customDescription system lastMessageSeq lastMessageAt lastPreview createdBy meetUrl photo groupAdmins whoPosts whoEdits'
+      'kind key name description audience team teams members removed customName customDescription system lastMessageSeq lastMessageAt lastPreview createdBy meetUrl photo groupAdmins moderators whoPosts whoEdits'
     ),
     userRepository.findChatUsers(), // who is in each automatic space, for its member count
   ]);
@@ -1567,21 +1577,30 @@ export function groupAdminsOf(channel) {
   return ids.map(idOf).filter((id) => members.has(id));
 }
 
+/** A custom group's moderators (ids), always people in it. A group admin already does more, so is not listed twice. */
+export function moderatorsOf(channel) {
+  if (!isCustomGroup(channel)) return [];
+  const members = new Set((channel.members || []).map(idOf));
+  const admins = new Set(groupAdminsOf(channel));
+  return (channel.moderators || []).map(idOf).filter((id) => members.has(id) && !admins.has(id));
+}
+
 /** Who runs a group — its admins and settings: the company admin and the group's admins (while they can read it). */
 export const mayRunGroup = (user, channel) => channel.kind === 'space'
   && (isAdmin(user) || (canAccess(user, channel) && groupAdminsOf(channel).includes(idOf(user))));
 
 /**
- * Who adds and removes people. A custom group: whoever runs it, and any team head
- * who is in it. An automatic space: only the company admin — it holds a whole
+ * Who adds and removes people. A custom group: whoever runs it, its moderators, and any
+ * team head who is in it. An automatic space: only the company admin — it holds a whole
  * team's private talk and order updates.
  */
 export const mayManageMembers = (user, channel) => (isCustomGroup(channel)
-  ? mayRunGroup(user, channel) || (user?.staff?.isHead === true && canAccess(user, channel))
+  ? mayRunGroup(user, channel) || (canAccess(user, channel) && (user?.staff?.isHead === true || moderatorsOf(channel).includes(idOf(user))))
   : channel.kind === 'space' && isAdmin(user));
 
-/** Name, description and photo: the same people, or every member where the group allows it. */
-export const mayEditDetails = (user, channel) => mayRunGroup(user, channel) || mayManageMembers(user, channel)
+/** Name, description and photo: whoever runs it, a team head in it, or every member where the group allows it. */
+export const mayEditDetails = (user, channel) => mayRunGroup(user, channel)
+  || (isCustomGroup(channel) && user?.staff?.isHead === true && canAccess(user, channel))
   || (channel.kind === 'space' && channel.whoEdits === 'everyone' && canAccess(user, channel));
 
 /** May this person write here? Everyone who can read — unless the group lets only its admins post. */
@@ -1603,7 +1622,7 @@ async function loadManageable(user, channelId, may = mayManageMembers) {
   return channel;
 }
 const REFUSED = new Map([
-  [mayManageMembers, 'Only a group admin or a team head in this group can change it'],
+  [mayManageMembers, 'Only a group admin, a moderator or a team head in this group can change who is in it'],
   [mayEditDetails, 'Only a group admin or a team head in this group can change it'],
   [mayRunGroup, 'Only a group admin can do that'],
 ]);
@@ -1611,7 +1630,8 @@ const REFUSED = new Map([
 /** The people of a group. In an automatic space, `added`: put in by the admin, not by their team. */
 async function memberList(channel) {
   const admins = new Set(groupAdminsOf(channel));
-  const row = (u) => ({ ...personOf(u), groupAdmin: admins.has(idOf(u)) });
+  const mods = new Set(moderatorsOf(channel));
+  const row = (u) => ({ ...personOf(u), groupAdmin: admins.has(idOf(u)), ...(mods.has(idOf(u)) ? { moderator: true } : {}) });
   if (isAutomatic(channel)) {
     return (await userRepository.findChatUsers()).filter((u) => isListed(u, channel))
       .map((u) => ({ ...row(u), ...(inByTeam(u, channel) ? {} : { added: true }) }));
@@ -1688,6 +1708,10 @@ export async function removeSpaceMember(user, channelId, memberId) {
   if (groupAdminsOf(channel).includes(String(memberId))) {
     throw fail('This person is a group admin. Remove them as group admin first.', 400);
   }
+  // Moderators look after members, not each other.
+  if (moderatorsOf(channel).includes(String(memberId)) && !mayRunGroup(user, channel)) {
+    throw fail('This person is a moderator. Only a group admin can remove them.', 403);
+  }
   const before = audienceOf(channel);
   let updated;
   if (isAutomatic(channel)) {
@@ -1753,6 +1777,22 @@ export async function setGroupAdmin(user, channelId, memberId, { on = true } = {
     if (admins.length === 1 && isCustomGroup(channel)) throw fail('A group needs at least one admin. Make someone else a group admin first.', 409);
   }
   return saveGroupAdmins(channel, on ? [...admins, id] : admins.filter((a) => a !== id), id);
+}
+
+/** Make a member a moderator — they add and remove people, nothing more — or step one down. */
+export async function setModerator(user, channelId, memberId, { on = true } = {}) {
+  const channel = await loadManageable(user, channelId, mayRunGroup);
+  if (isAutomatic(channel)) throw fail('Only the admin changes who is in this chat, so it has no moderators', 400);
+  const id = String(memberId);
+  if (on) {
+    if (!has(channel.members, id)) throw fail('This person is not in the group', 404);
+    if (groupAdminsOf(channel).includes(id)) throw fail('This person is a group admin already', 400);
+    if (!(await userRepository.findChatUsersByIds([id])).length) throw fail('This person can no longer use team chat', 400);
+  }
+  const updated = await chatRepository.setModerator(channel._id, id, on);
+  if (!updated) throw fail(CHANGED_MEANWHILE, 409);
+  await publishChatEvent({ type: 'channel', channelId: idOf(updated), route: audienceOf(updated) });
+  return { members: await memberList(updated) };
 }
 
 /** Hand the group to someone else in it: they become a group admin and the caller stops being one, in one step. */

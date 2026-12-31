@@ -13,7 +13,7 @@ import { chatErrorText as errorText } from './chatErrors';
 import { useChatMe, useChatPeople, type ChatChannel, type ChatPerson, type GroupRule } from '@/hooks/queries/useTeamChat';
 
 /** `added`: in an automatic chat, put there by the admin rather than by their team. */
-type Member = ChatPerson & { groupAdmin?: boolean; added?: boolean };
+type Member = ChatPerson & { groupAdmin?: boolean; moderator?: boolean; added?: boolean };
 type Members = {
   members: Member[]; canManage: boolean; canDelete?: boolean; createdBy: string | null;
   /** May I choose its admins and settings? (absent from an older server) */
@@ -32,7 +32,7 @@ function sourceLine(channel: ChatChannel): string {
 
 /**
  * Group info: a group's name, description and people. Everyone in it can see
- * them; a group admin and any team head in it change the people. Only a group
+ * them; a group admin, a moderator and any team head in it change the people. Only a group
  * admin or the company admin picks group admins, changes settings and deletes the
  * group. In a chat the app made (a team's, or between two teams) only the company
  * admin changes people, and it cannot be deleted. The API enforces all of this.
@@ -73,13 +73,14 @@ export default function MembersPanel({ channel, onDeleted }: { channel: ChatChan
   });
 
   const changeAdmin = useMutation({
-    mutationFn: ({ userId, to }: { userId: string; to: 'admin' | 'member' | 'handover' }) =>
-      to === 'handover'
-        ? apiClient.post<{ members: Member[] }>(`/chat/channels/${channelId}/handover`, { userId })
-        : apiClient.put<{ members: Member[] }>(`/chat/channels/${channelId}/admins/${userId}`, { on: to === 'admin' }),
+    mutationFn: ({ userId, to }: { userId: string; to: 'admin' | 'member' | 'handover' | 'moderator' | 'notModerator' }) => {
+      if (to === 'handover') return apiClient.post<{ members: Member[] }>(`/chat/channels/${channelId}/handover`, { userId });
+      if (to === 'moderator' || to === 'notModerator') return apiClient.put<{ members: Member[] }>(`/chat/channels/${channelId}/moderators/${userId}`, { on: to === 'moderator' });
+      return apiClient.put<{ members: Member[] }>(`/chat/channels/${channelId}/admins/${userId}`, { on: to === 'admin' });
+    },
     // Handing over or stepping down changes what I may do here, so the whole panel is read again.
     onSuccess: async (data) => { setError(''); setOpenFor(null); await refresh(data); await qc.invalidateQueries({ queryKey: key }); },
-    onError: (e) => setError(errorText(e, 'Could not change the group admins. Please try again.')),
+    onError: (e) => setError(errorText(e, 'Could not change their role. Please try again.')),
   });
 
   const removeGroup = useMutation({
@@ -111,9 +112,10 @@ export default function MembersPanel({ channel, onDeleted }: { channel: ChatChan
                 <span className="font-medium text-gray-900">{m.name}</span>
                 <span className="ml-2 text-xs text-gray-500">{[m.role === 'admin' ? 'Admin' : m.teamLabel, m.id === createdBy ? 'Created the group' : null, m.added ? 'Added by the admin' : null].filter(Boolean).join(' · ')}</span>
                 {m.groupAdmin && <span className="ml-2 whitespace-nowrap rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-800">Group admin</span>}
+                {m.moderator && <span className="ml-2 whitespace-nowrap rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">Moderator</span>}
               </span>
               {/* The admin reads every chat, so cannot be taken out of an automatic one. */}
-              {canManage && !(m.groupAdmin ?? m.id === createdBy) && !(automatic && m.role === 'admin') && (
+              {canManage && !(m.groupAdmin ?? m.id === createdBy) && !(m.moderator && !canRun) && !(automatic && m.role === 'admin') && (
                 <button type="button" disabled={remove.isPending} onClick={() => { if (window.confirm(removeText(m))) remove.mutate(m.id); }}
                   className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50" aria-label={`Remove ${m.name}`}>
                   <UserMinus className="h-3.5 w-3.5" /> Remove
@@ -131,6 +133,12 @@ export default function MembersPanel({ channel, onDeleted }: { channel: ChatChan
                     onClick={() => changeAdmin.mutate({ userId: m.id, to: m.groupAdmin ? 'member' : 'admin' })}>
                     {m.groupAdmin ? 'Remove as group admin' : 'Make group admin'}
                   </button>
+                  {!automatic && !m.groupAdmin && (
+                    <button type="button" disabled={changeAdmin.isPending} className={action} title="A moderator can add and remove people, but not change settings"
+                      onClick={() => changeAdmin.mutate({ userId: m.id, to: m.moderator ? 'notModerator' : 'moderator' })}>
+                      {m.moderator ? 'Remove as moderator' : 'Make moderator'}
+                    </button>
+                  )}
                   {iRunIt && !automatic && m.id !== meId && (
                     <button type="button" disabled={changeAdmin.isPending} className={action}
                       onClick={() => { if (window.confirm(`Hand over this group to ${m.name}? They become a group admin and you stop being one. You stay in the group.`)) changeAdmin.mutate({ userId: m.id, to: 'handover' }); }}>

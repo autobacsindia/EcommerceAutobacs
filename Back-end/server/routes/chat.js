@@ -75,6 +75,7 @@ import {
   leaveSpace,
   updateSpace,
   setGroupAdmin,
+  setModerator,
   handOverGroup,
   listDeletedGroups,
   restoreGroup,
@@ -100,6 +101,7 @@ import {
   isChatUser,
 } from '../services/chatService.js';
 import auditLogger from '../services/auditLogger.js';
+import { hasLeftWork, LEFT_MESSAGE, noteOutsideLook } from '../services/chatAdminAccess.js';
 import { onChatEvent } from '../services/chatEvents.js';
 import { workEventFor } from '../services/liveWork.js';
 import { FEATURE_EVENT } from '../config/featureFlags.js';
@@ -127,8 +129,15 @@ const HEARTBEAT_MS = parseInt(process.env.CHAT_HEARTBEAT_MS, 10) || 25000;
 const MAX_STREAMS = parseInt(process.env.CHAT_MAX_STREAMS, 10) || 200;
 let openStreams = 0;
 
+/** Someone past their last working day: chat is closed, except to unregister their phone when they sign out. */
+const stillWorksHere = asyncHandler(async (req, res, next) => {
+  if (req.method === 'DELETE' && req.path === '/push-token') return next();
+  if (await hasLeftWork(req.user)) return res.status(403).json({ success: false, message: LEFT_MESSAGE });
+  return next();
+});
+
 // GET /chat/stream — Server-Sent Events. No rate limiter: one long request per tab.
-router.get('/stream', protect, staffOrAdmin, (req, res) => {
+router.get('/stream', protect, staffOrAdmin, stillWorksHere, (req, res) => {
   if (openStreams >= MAX_STREAMS) {
     return res.status(503).json({ success: false, message: 'Chat is busy, retrying shortly', retryAfter: 30 });
   }
@@ -174,8 +183,8 @@ router.get('/stream', protect, staffOrAdmin, (req, res) => {
   const beat = setInterval(async () => {
     try {
       const fresh = await userRepository.findChatPrincipal(user._id);
-      // Removed from staff, or signed out everywhere (sessionVersion bumped): end the stream.
-      if (!isChatUser(fresh) || (fresh.sessionVersion ?? 0) !== (req.user.sessionVersion ?? 0)) {
+      // Removed from staff, past their last day, or signed out everywhere (sessionVersion bumped): end the stream.
+      if (!isChatUser(fresh) || (fresh.sessionVersion ?? 0) !== (req.user.sessionVersion ?? 0) || (await hasLeftWork(fresh))) {
         cleanup(); res.end(); return;
       }
       user = fresh;
@@ -212,7 +221,7 @@ router.post('/calls/:id/ring/decline', callRingRateLimit, validateCallIdParam, v
   res.json({ success: true, ...(await declineByRingKey(req.params.id, ringKeyOf(req))) });
 }));
 
-router.use(authenticatedUserRateLimit, protect, staffOrAdmin);
+router.use(authenticatedUserRateLimit, protect, staffOrAdmin, stillWorksHere);
 
 // GET /chat/me — what this person may do in chat
 // PUT /chat/push-token { token, platform, callRing? } — this RV Chats phone's Expo token (every launch)
@@ -289,6 +298,12 @@ router.post('/groups/:id/restore', validateChannelIdParam, validateRequest, asyn
 router.put('/channels/:id/admins/:userId', validateGroupAdmin, validateRequest, asyncHandler(async (req, res) => {
   const result = await setGroupAdmin(req.user, req.params.id, req.params.userId, { on: req.body.on });
   auditGroup(req, req.body.on === false ? 'admin_removed' : 'admin_added', req.params.id, { userId: req.params.userId });
+  res.json({ success: true, ...result });
+}));
+// PUT /chat/channels/:id/moderators/:userId { on? } — let a member add and remove people, or stop
+router.put('/channels/:id/moderators/:userId', validateGroupAdmin, validateRequest, asyncHandler(async (req, res) => {
+  const result = await setModerator(req.user, req.params.id, req.params.userId, { on: req.body.on });
+  auditGroup(req, req.body.on === false ? 'moderator_removed' : 'moderator_added', req.params.id, { userId: req.params.userId });
   res.json({ success: true, ...result });
 }));
 // POST /chat/channels/:id/handover { userId } — they become a group admin, I stop being one
@@ -405,6 +420,7 @@ router.put('/messages/:id/pin', validatePin, validateRequest, asyncHandler(async
 router.get('/channels/:id/messages', validateChannelIdParam, validateMessagePage, validateRequest,
   asyncHandler(async (req, res) => {
     const page = await listMessages(req.user, req.params.id, req.query);
+    void noteOutsideLook(req, req.params.id);
     res.json({ success: true, ...page });
   }));
 
@@ -477,7 +493,9 @@ router.get('/messages/:id/thread', validateThreadPage, validateRequest, asyncHan
 // GET /chat/channels/:id/files — everything shared in this channel
 router.get('/channels/:id/files', validateChannelIdParam, validateFilePage, validateRequest,
   asyncHandler(async (req, res) => {
-    res.json({ success: true, ...(await listFiles(req.user, req.params.id, req.query)) });
+    const page = await listFiles(req.user, req.params.id, req.query);
+    void noteOutsideLook(req, req.params.id);
+    res.json({ success: true, ...page });
   }));
 
 // GET /chat/channels/:id/files/:name — a shared file's bytes, for people in the channel

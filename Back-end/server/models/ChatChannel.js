@@ -53,6 +53,8 @@ const ChatChannelSchema = new mongoose.Schema(
       groups made before this field — their creator runs them (chatService.groupAdminsOf).
     */
     groupAdmins: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], default: undefined },
+    // Custom groups: people who look after its members (add, take out) but not its settings.
+    moderators: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], default: undefined },
     // Custom groups: who may write messages, and who may change the name, description and photo.
     whoPosts: { type: String, enum: ['everyone', 'admins'], default: undefined }, // absent = everyone
     whoEdits: { type: String, enum: ['everyone', 'admins'], default: undefined }, // absent = admins
