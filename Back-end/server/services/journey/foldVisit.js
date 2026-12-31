@@ -1,0 +1,122 @@
+/**
+ * One finished visit → one document. Pure: events and facts in, summary out.
+ *
+ * `stage` is the furthest funnel stage reached, so reaching a later one always counts
+ * the earlier ones: "Buy now" from a list, or a shopper who was already logged in, is
+ * never shown as having dropped off at the step they did not need.
+ *
+ * Payment and order come from the order itself (`order`, read by closeVisits.js), never
+ * from the browser.
+ */
+import {
+  MAX_ERRORS, MAX_PRODUCTS, MAX_SEARCHES, STAGE, VISIT_KEEP_DAYS,
+} from '../../config/journey.js';
+import { istDay } from './istDay.js';
+
+const DAY_MS = 86_400_000;
+const push = (list, value, max) => { if (value && !list.includes(value) && list.length < max) list.push(value); };
+
+/** Our fault, or a passing fault: evidence of a technical problem. */
+const TECHNICAL_LOGIN = /^(network|server_|timeout)/;
+
+export function foldVisit({ visit, events: raw, meta, order = null }) {
+  // The same event twice (a retried batch) is one event.
+  const seen = new Set();
+  const events = raw
+    .filter((e) => !seen.has(e.i) && seen.add(e.i))
+    .sort((a, b) => a.at - b.at);
+  if (!events.length) return null;
+
+  const pages = events.filter((e) => e.k === 'page');
+  const views = {};
+  const carted = [];
+  const cart = new Set();
+  const searches = [];
+  const problems = [];
+  const problem = (kind, code, technical) => {
+    if (problems.length < MAX_ERRORS && !problems.some((x) => x.kind === kind && x.code === code)) {
+      problems.push({ kind, code, technical });
+    }
+  };
+  let signedIn = meta.signedIn === '1';
+  let sawLogin = false; // on the login or sign-up page with something in the cart
+  let loggedInHere = false;
+  let checkoutStep = null;
+  let payOpened = false;
+  let payClosed = false;
+  let contacted = null;
+
+  for (const e of events) {
+    switch (e.k) {
+      case 'page':
+        if (/^\/(login|register)$/.test(e.p) && carted.length) sawLogin = true;
+        break;
+      case 'product': views[e.id] = (views[e.id] ?? 0) + 1; break;
+      case 'cart_add': push(carted, e.id, MAX_PRODUCTS); cart.add(e.id); break;
+      case 'cart_remove': cart.delete(e.id); break;
+      case 'search': {
+        const same = searches.find((s) => s.q === e.q);
+        // A refined page of the same search is one search; the first answer stands.
+        if (!same && searches.length < MAX_SEARCHES) searches.push({ q: e.q, n: e.n });
+        break;
+      }
+      case 'login_ok': case 'signup_ok': signedIn = true; loggedInHere = true; break;
+      case 'login_fail': case 'signup_fail':
+        problem('login', e.r, TECHNICAL_LOGIN.test(e.r)); break;
+      case 'checkout': checkoutStep = e.s || checkoutStep || 'cart'; break;
+      case 'pay_open': payOpened = true; break;
+      case 'pay_close': payClosed = true; break;
+      case 'pay_fail': payOpened = true; problem('payment', e.r, false); break;
+      case 'error': problem(e.f, e.r || 'unknown', true); break;
+      case 'contact': contacted = e.r || 'other'; break;
+      default:
+    }
+  }
+
+  const viewed = Object.keys(views).slice(0, MAX_PRODUCTS);
+  const paid = order?.paid === true;
+  let stage = STAGE.visit;
+  if (viewed.length) stage = STAGE.product;
+  if (carted.length) stage = STAGE.cart;
+  // Being logged in only matters to the funnel once there is something to buy.
+  if (signedIn && stage >= STAGE.cart) stage = STAGE.login;
+  // The website lets nobody into checkout without a login.
+  if (checkoutStep) stage = signedIn ? STAGE.checkout : Math.max(stage, STAGE.cart);
+  if (order || payOpened) stage = STAGE.payment;
+  if (paid) stage = STAGE.order;
+
+  const start = events[0].at;
+  const end = events.at(-1).at;
+  const visitor = meta.visitor || null;
+  return {
+    _id: visit,
+    day: istDay(start),
+    start: new Date(start),
+    end: new Date(end),
+    // Kept only for someone who agreed to be remembered.
+    visitor,
+    user: visitor && meta.user ? meta.user : null,
+    returning: !!visitor && meta.returning === '1',
+    device: meta.device || 'unknown',
+    source: meta.source || 'direct',
+    campaign: meta.campaign || '',
+    landing: pages[0]?.p ?? '',
+    exit: pages.at(-1)?.p ?? '',
+    pages: pages.length,
+    pageList: [...new Set(pages.map((e) => e.p))].slice(0, MAX_PRODUCTS),
+    products: viewed,
+    repeatViews: Object.values(views).some((n) => n >= 3),
+    carted,
+    leftInCart: paid ? [] : [...cart].filter((id) => carted.includes(id)),
+    searches,
+    stage,
+    loginSeen: sawLogin,
+    login: loggedInHere ? 'here' : signedIn ? 'already' : 'no',
+    checkoutStep: stage >= STAGE.checkout ? checkoutStep : null,
+    payClosed,
+    outcome: paid ? 'paid' : order ? 'unpaid' : null,
+    contacted,
+    problems,
+    expireAt: new Date(start + VISIT_KEEP_DAYS * DAY_MS),
+  };
+}
