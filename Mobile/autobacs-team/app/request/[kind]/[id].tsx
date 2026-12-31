@@ -1,5 +1,5 @@
 /**
- * One leave, on-duty or work-from-home request: what was asked, where it is
+ * One leave, on-duty, work-from-home or leave-early request: what was asked, where it is
  * now, and each answer with its reason. Read only; cancelling stays on the
  * Leave tab and deciding on Approvals. The server shows it only to the person,
  * their team head and HR (anyone else gets 404).
@@ -15,6 +15,7 @@ import { certificateState } from '../../../src/lib/certificate';
 import { decisionTitle } from '../../../src/lib/dayDetail';
 import { halfDaysToDays } from '../../../src/lib/format';
 import { leaveChip } from '../../../src/lib/labels';
+import { earlyWhen } from '../../../src/lib/earlyLeave';
 import { AWAY_LABEL, awayKind, onDutyWhen } from '../../../src/lib/onDutyForm';
 import { spacing } from '../../../src/theme';
 import { CertificateLink } from '../../../src/ui/CertificateLink';
@@ -30,6 +31,12 @@ async function load(kind: string, id: string): Promise<View_> {
     const r = await api.onDutyRequest(id);
     return {
       title: AWAY_LABEL[awayKind(r)], when: onDutyWhen(r, formatDay), length: '', place: r.place, reason: r.reason, chip: leaveChip(r.status), who: r.employeeName ?? '', number: r.number ?? '', createdAt: r.createdAt, certificate: null, unpaid: false, decisions: r.decisions ?? [],
+    };
+  }
+  if (kind === 'early_leave') {
+    const r = await api.earlyLeaveRequest(id);
+    return {
+      title: 'Leave early', when: earlyWhen(r, formatDay), length: '', place: '', reason: r.reason, chip: leaveChip(r.status), who: r.employeeName ?? '', number: r.number ?? '', createdAt: r.createdAt, certificate: null, unpaid: false, decisions: r.decisions ?? [],
     };
   }
   const r = await api.leaveRequest(id);
@@ -50,7 +57,7 @@ export default function RequestDetail() {
   const caps = useCapabilities();
   const employee = useEmployee();
   const p = useLocalSearchParams<{ kind: string; id: string }>();
-  const kind = p.kind === 'on_duty' ? 'on_duty' : 'leave';
+  const kind = p.kind === 'on_duty' || p.kind === 'early_leave' ? p.kind : 'leave';
   const id = String(p.id ?? '');
   // Under ['leave']: applying, cancelling or a push refreshes it with the lists.
   const q = useQuery({ queryKey: ['leave', 'request', kind, id], queryFn: () => load(kind, id), enabled: !!id });

@@ -39,6 +39,7 @@ import { askCertificateSource, pickCertificate } from '../../src/ui/pickCertific
 import { colors, font, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, LinkRow, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
 import { DateField } from '../../src/ui/DateField';
+import { EARLY_KEY, EarlyLeavePanel } from '../../src/ui/EarlyLeavePanel';
 import { ON_DUTY_KEY, OnDutyPanel } from '../../src/ui/OnDutyPanel';
 import { router, useLocalSearchParams } from 'expo-router';
 import { FeatureScreen } from '../../src/featureFlags';
@@ -61,12 +62,13 @@ function LeaveContent() {
   const compOff = useQuery({ queryKey: COMP_OFF_KEY, queryFn: () => api.myCompOff(), retry: false });
   const notAvailable = (balances.error as { notAvailable?: boolean } | null)?.notAvailable;
   // Today's "Working away from the office?" card opens this tab with the right form ready.
-  const { onDuty, home } = useLocalSearchParams<{ onDuty?: string; home?: string }>();
+  const { onDuty, home, early } = useLocalSearchParams<{ onDuty?: string; home?: string; early?: string }>();
   const startWith = home === '1' ? 'work_from_home' : onDuty === '1' ? 'on_duty' : null;
 
   return (
-    <Screen onRefresh={() => Promise.all([balances.refetch(), mine.refetch(), compOff.refetch(), qc.refetchQueries({ queryKey: ON_DUTY_KEY, type: 'active' })])}>
+    <Screen onRefresh={() => Promise.all([balances.refetch(), mine.refetch(), compOff.refetch(), qc.refetchQueries({ queryKey: ON_DUTY_KEY, type: 'active' }), qc.refetchQueries({ queryKey: EARLY_KEY, type: 'active' })])}>
       <T kind="h1">Leave & work from home</T>
+      {early === '1' ? <EarlyLeavePanel startOpen onClosed={() => router.setParams({ early: undefined })} /> : null}
       {/* From Today's "Working away?" card: the on-duty form first, not under the leave form. */}
       {startWith ? <OnDutyPanel key={startWith} startWith={startWith} onClosed={() => router.setParams({ home: undefined, onDuty: undefined })} /> : null}
       {balances.isPending ? (
@@ -89,6 +91,7 @@ function LeaveContent() {
           )}
         </>
       )}
+      {early === '1' ? null : <EarlyLeavePanel />}
       {startWith ? null : <OnDutyPanel />}
       {mine.data ? (
         <>

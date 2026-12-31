@@ -17,6 +17,7 @@ import type {
   DayDetail,
   LeaveBalance,
   LeaveRequest,
+  EarlyLeaveRequest,
   OnDutyRequest,
   MonthView,
   Payslip,
@@ -107,6 +108,14 @@ export function createMockApi(): HrApi {
       reason: 'Ceramic coating installation', status: 'approved', createdAt: '2026-12-03T10:00:00.000Z',
     },
   ];
+  const early: EarlyLeaveRequest[] = [];
+  const earlyInbox: EarlyLeaveRequest[] = [
+    {
+      id: 'ei1', rev: 0, employee: 'e2', employeeName: 'Ravi Sample', employeeCode: 'AB-0011', date: istDate(), leaveAt: '15:30', minutesEarly: 90,
+      reason: "Doctor's appointment", status: 'pending_head', createdAt: new Date().toISOString(),
+    },
+  ];
+  const liveEarly = () => early.filter((r) => r.status === 'approved' || r.status.startsWith('pending'));
   const odInbox: OnDutyRequest[] = [
     {
       id: 'oi2', kind: 'work_from_home', rev: 0, employee: 'e2', employeeName: 'Ravi Sample', employeeCode: 'AB-0011', from: '2026-12-11', to: '2026-12-11',
@@ -482,6 +491,50 @@ export function createMockApi(): HrApi {
       throw new ApiError('Files are not in the demo.', 400);
     },
 
+    earlyLeaveOptions: async (date) => {
+      await wait(150);
+      const same = liveEarly().find((r) => r.date === date);
+      const used = liveEarly().length;
+      return {
+        date, start: '09:00', end: '17:00', maxMinutes: 120, graceMinutes: 10, perMonth: 2, used, ok: !same && used < 2,
+        why: same ? 'You already asked for that day' : used >= 2 ? 'You have used your 2 early leavings for this month. Apply for half-day leave instead.' : '',
+        request: same ? { id: same.id, number: same.number ?? '', leaveAt: same.leaveAt, status: same.status } : null,
+      };
+    },
+    earlyLeaveRequest: async (id) => {
+      const r = [...early, ...earlyInbox].find((x) => x.id === id);
+      if (!r) throw new ApiError('Request not found', 404);
+      return r;
+    },
+    myEarlyLeave: async () => ({ items: [...early].reverse(), nextCursor: null }),
+    async applyEarlyLeave(input) {
+      await wait(400);
+      const existing = early.find((r) => r.id === input.clientRequestId);
+      if (existing) return { request: existing, replay: true };
+      const [h, m] = input.leaveAt.split(':').map(Number);
+      const r: EarlyLeaveRequest = {
+        id: input.clientRequestId, number: `EL-000${early.length + 1}`, rev: 0, date: input.date, leaveAt: input.leaveAt, minutesEarly: 17 * 60 - h * 60 - m,
+        reason: input.reason, status: 'pending_head', createdAt: new Date().toISOString(),
+      };
+      early.push(r);
+      return { request: r, replay: false };
+    },
+    async cancelEarlyLeave(id) {
+      await wait();
+      const r = early.find((x) => x.id === id);
+      if (r) r.status = 'cancelled';
+    },
+    earlyLeaveInbox: async () => {
+      await wait();
+      return { items: earlyInbox.filter((r) => r.status.startsWith('pending')), nextCursor: null };
+    },
+    async decideEarlyLeave(id, decision) {
+      await wait();
+      const r = earlyInbox.find((x) => x.id === id);
+      if (!r) throw new ApiError('Not found', 404);
+      r.status = decision;
+      return r;
+    },
     myOnDuty: async () => ({ items: [...onDuty].reverse(), nextCursor: null }),
     async applyOnDuty(input) {
       await wait(400);

@@ -8,7 +8,7 @@ import type { Http } from './http';
 import type { PickedFile } from '../lib/certificate';
 import type {
   CompOffBalanceRow, Employee, EmployeeDevice, EmployeeDocument, EmployeeInput, FaceStatus, HolidayRecord, HrAnnouncement, HrShift, HrSite,
-  LeaveRequest, LeaveType, OnDutyRequest, OnDutySession, Page, PunchType, SalaryInput, SalaryStructure, SeenReport, StaffLogin, AlarmAnswerRow, TodayRow,
+  LeaveRequest, LeaveType, EarlyLeaveRequest, OnDutyRequest, OnDutySession, Page, PunchType, SalaryInput, SalaryStructure, SeenReport, StaffLogin, AlarmAnswerRow, TodayRow,
 } from './types';
 
 const enc = encodeURIComponent;
@@ -40,6 +40,8 @@ export interface StaffAdminApi {
   away(employeeId: string, cursor?: string | null): Promise<Page<OnDutyRequest>>;
   addHomeDays(employeeId: string, input: HomeInput): Promise<OnDutyRequest>;
   cancelAway(requestId: string, reason: string): Promise<void>;
+  earlyLeave(employeeId: string, cursor?: string | null): Promise<Page<EarlyLeaveRequest>>;
+  cancelEarlyLeave(requestId: string, reason: string): Promise<void>;
 
   // the profile
   shifts(): Promise<HrShift[]>;
@@ -101,6 +103,8 @@ export function createStaffAdminApi({ http, isWeb, readFile }: Deps): StaffAdmin
     applyLeave: async (id, input) => (await http.post<{ request: LeaveRequest }>(`${person(id)}/leave`, input)).request,
     adjustLeave: async (id, input) => { await http.post(`${person(id)}/leave/adjust`, input); },
     cancelLeave: async (requestId, reason) => { await http.post(`/hr/leave/${enc(requestId)}/cancel`, { reason }); },
+    earlyLeave: (id, cursor) => listPage<EarlyLeaveRequest>(http, `${person(id)}/early-leave?limit=20`, cursor),
+    cancelEarlyLeave: async (requestId, reason) => { await http.post(`/hr/early-leave/${enc(requestId)}/cancel`, { reason }); },
     away: (id, cursor) => listPage<OnDutyRequest>(http, `${person(id)}/on-duty?limit=20`, cursor),
     addHomeDays: async (id, input) => (await http.post<{ request: OnDutyRequest }>(`${person(id)}/on-duty`, input)).request,
     cancelAway: async (requestId, reason) => { await http.post(`/hr/on-duty/${enc(requestId)}/cancel`, { reason }); },
