@@ -42,6 +42,11 @@ export const CANCEL_NOTE_MAX = 300;
 export const NO_END = '9999-12-31';
 /** Most events read for one view; past it the answer says `capped`. */
 export const EVENTS_CAP = 1000;
+/** Search looks a year back and as far ahead as an event can be made. */
+export const SEARCH_BACK_DAYS = 365;
+export const SEARCH_AHEAD_DAYS = 730;
+export const SEARCH_MAX = 50;
+export const SEARCH_WORDS_MAX = 6;
 /** How far ahead the next reminder of a repeating event is looked for. */
 export const NEXT_LOOKAHEAD_DAYS = 400;
 

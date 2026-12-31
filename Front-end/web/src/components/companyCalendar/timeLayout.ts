@@ -3,6 +3,8 @@ export const HOUR_PX = 48;
 const DEFAULT_MIN = 30;
 export const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 export const toTime = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+/** The half hour under the pointer, `y` pixels from the top of the day. */
+export const slotAt = (y: number) => toTime(Math.min(Math.max(Math.floor((y / HOUR_PX) * 2), 0), 47) * 30);
 /** 0 when one of them is empty. */
 export const minutesBetween = (from: string, to: string) => (from && to ? minutes(to) - minutes(from) : 0);
 /** Later the same day: never past 11:59 pm. */
@@ -14,19 +16,8 @@ const span = (i: Timed) => {
   return { start, end: Math.max(i.endTime ? minutes(i.endTime) : start + DEFAULT_MIN, start + DEFAULT_MIN) };
 };
 
-/** The hours to draw: 9 am to 7 pm, wider when something falls outside. */
-export function hoursFor(items: Timed[]): { from: number; to: number } {
-  let [from, to] = [9, 19];
-  for (const i of items) {
-    const { start, end } = span(i);
-    from = Math.min(from, Math.floor(start / 60));
-    to = Math.max(to, Math.ceil(end / 60));
-  }
-  return { from, to: Math.min(to, 24) };
-}
-
 /** Items that overlap share the width: each gets a lane, and knows how many lanes its group has. */
-export function placeDay<T extends Timed>(items: T[], from: number): { item: T; top: number; height: number; lane: number; lanes: number }[] {
+export function placeDay<T extends Timed>(items: T[]): { item: T; top: number; height: number; lane: number; lanes: number }[] {
   const sorted = items.map((item) => ({ item, ...span(item) })).sort((a, b) => a.start - b.start || b.end - a.end);
   const out: { item: T; top: number; height: number; lane: number; lanes: number }[] = [];
   let group: typeof out = [];
@@ -37,7 +28,7 @@ export function placeDay<T extends Timed>(items: T[], from: number): { item: T; 
     let lane = laneEnds.findIndex((e) => e <= start);
     if (lane < 0) lane = laneEnds.length;
     laneEnds[lane] = end;
-    const placed = { item, top: ((start - from * 60) / 60) * HOUR_PX, height: ((end - start) / 60) * HOUR_PX, lane, lanes: 1 };
+    const placed = { item, top: (start / 60) * HOUR_PX, height: ((end - start) / 60) * HOUR_PX, lane, lanes: 1 };
     group.push(placed);
     out.push(placed);
   }

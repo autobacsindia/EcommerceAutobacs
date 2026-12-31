@@ -13,6 +13,7 @@ import { cancelCompanyEvent, conflictOf, restoreCompanyEvent, updateCompanyEvent
 import CompanyEventForm, { type Scope } from './CompanyEventForm';
 import { repeatText, ruleText } from './recurrence';
 import { LAYERS, lookOfEvent, reminderText, remindersOf, whenText, type CompanyEvent, type CompanyFeed, type CompanyKind, type CompanyOccurrence, type EventWrite, type HistoryRow, type Rule } from './types';
+import { hereText } from './zone';
 
 export const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="grid grid-cols-[6.5rem_1fr] gap-2 text-sm"><dt className="text-gray-600">{label}</dt><dd className="min-w-0 break-words text-gray-900">{children}</dd></div>
@@ -72,6 +73,7 @@ export default function CompanyEventPopup({ id, on, you, onChanged, onDuplicate,
   const own = on && e.exceptions.find((x) => x.day === on.onDay);
   const location = on?.location ?? e.location;
   const description = own?.description ?? e.description;
+  const here = hereText((on ?? e).day, (on ?? e).time);
   const view = () => { setMode('view'); onDirty(false); };
   const one = e.repeat && on ? on : undefined;
   const edit = (s: Scope) => { setScope(s); setMode('edit'); };
@@ -86,7 +88,7 @@ export default function CompanyEventPopup({ id, on, you, onChanged, onDuplicate,
       <h3 className="break-words text-base font-semibold text-gray-900">{on?.title ?? e.title}</h3>
       {e.cancelled && <p role="status" className="rounded-lg bg-red-50 p-3 text-sm text-red-900">This event was cancelled{e.updatedByName && ` by ${e.updatedByName}`}.{e.cancelNote && ` Reason: ${e.cancelNote}`}</p>}
       <dl className="space-y-2">
-        <Row label="When">{whenText(on ?? e)}{on?.moved && <span className="block text-xs text-gray-600">Moved from {dayLabel(on.onDay)}</span>}</Row>
+        <Row label="When">{whenText(on ?? e)}{here && <span className="block text-xs text-gray-600">{here}</span>}{on?.moved && <span className="block text-xs text-gray-600">Moved from {dayLabel(on.onDay)}</span>}</Row>
         {e.repeat && <Row label="Repeats">{repeatText(e)}</Row>}
         {location && <Row label="Where"><WithLinks text={location} />{!isLink(location) && <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`} target="_blank" rel="noopener noreferrer" className="ml-2 inline-flex items-center gap-1 text-xs font-medium text-[#0a6b3b] underline">Map <ExternalLink aria-hidden className="h-3 w-3" /></a>}</Row>}
         <Row label="For">{personal ? 'Only you' : e.audience.people.length ? e.audience.people.map((p) => p.name).join(', ') : e.audience.mode === 'people' && !e.can.edit ? 'You' : e.audience.label}</Row>

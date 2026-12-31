@@ -3,7 +3,7 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
-import type { Change, Clashes, CompanyEvent, CompanyFeed, EventWrite, HistoryPage, PickList } from './types';
+import type { Change, Clashes, CompanyEvent, CompanyFeed, EventWrite, FeedItem, HistoryPage, PickList } from './types';
 
 const BASE = '/staff/company-calendar';
 /** Tells the server this page knows personal events and the person's own repeat rules. */
@@ -36,6 +36,19 @@ export const useCalendarHistory = () => useInfiniteQuery({
   initialPageParam: '',
   getNextPageParam: (last) => last.next ?? undefined,
   staleTime: 0,
+});
+/** For the year view. Holidays change a few times a year. */
+export const useYearHolidays = (year: string) => useQuery({
+  queryKey: staffKeys.companyHolidays(year),
+  queryFn: () => apiClient.get<{ holidays: { day: string; name: string; optional: boolean }[] }>(`${BASE}/holidays?year=${year}`).then((r) => r.holidays),
+  staleTime: 5 * 60_000,
+});
+export const useCompanySearch = (q: string) => useQuery({
+  queryKey: staffKeys.companySearch(q),
+  queryFn: () => apiClient.get<{ today: string; items: FeedItem[]; more: boolean }>(`${BASE}/search?q=${encodeURIComponent(q)}&${V}`),
+  enabled: !!q,
+  placeholderData: keepPreviousData,
+  staleTime: 30_000,
 });
 export const usePickList = () => useQuery({
   queryKey: staffKeys.companyPeople(),
