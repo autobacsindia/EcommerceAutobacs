@@ -17,6 +17,7 @@ import { parseEntryFilters, listEntries, entriesTotals } from '../services/incen
 import { monthOf, isMonth } from '../services/incentives/months.js';
 import { nextSlab } from '../services/incentives/pointsMath.js';
 import { myOrders, myTotals, myRatings, bonusOrderCount, excludedRatings } from '../services/incentives/myStatement.js';
+import { calculate } from '../services/incentives/calculator.js';
 import { myReviewRows } from '../services/googleReviewService.js';
 
 /**
@@ -95,6 +96,12 @@ router.get('/me/ratings', asyncHandler(async (req, res) => {
 router.get('/me/reviews', asyncHandler(async (req, res) => {
   const rows = await myReviewRows(monthParam(req.query.month), selfKey(req.user));
   res.json({ success: true, rows, points: Math.round(rows.reduce((a, r) => a + r.points * 100, 0)) / 100 });
+}));
+
+// GET /incentives/me/calculator?amount=&gst=&discount=&b2b=&special=&priority=&quantity= — an estimate:
+// what a sale would earn, and what is left to each level, from the caller's own month. Stores nothing.
+router.get('/me/calculator', gtmPointsViewer, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await calculate(selfKey(req.user), req.query)) });
 }));
 
 // GET /incentives/me/rows?month=&cursor= — the orders behind my month

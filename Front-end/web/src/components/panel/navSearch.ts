@@ -72,6 +72,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
   'shipping-calculator': 'courier cost freight',
   'delivery-fees': 'shipping rates courier oda pin',
   'roav-points': 'incentives rewards points score',
+  'roav-points/calculator': 'incentives rewards estimate level sales needed next slab',
   'roav-points/all': 'incentives rewards points score',
   incentives: 'rewards points score',
   'google-reviews': 'ratings screenshots stars',

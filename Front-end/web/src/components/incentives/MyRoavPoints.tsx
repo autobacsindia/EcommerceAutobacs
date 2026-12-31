@@ -1,12 +1,13 @@
 'use client';
 
 import { Fragment, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Lock, Star } from 'lucide-react';
+import Link from 'next/link';
+import { Calculator, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Lock, Star } from 'lucide-react';
 import { useMyIncentives, useMyIncentiveOrders, useMyIncentiveRatings, useMyIncentiveTotals } from '@/hooks/queries/useIncentives';
 import TeamPointsList from './TeamPointsList';
 import { useMyReviewBonus } from '@/hooks/queries/useGoogleReviews';
 import {
-  currentMonthIST, shiftMonth, monthLabel, points, rupees, describeMyLine, ratingStatus,
+  currentMonthIST, shiftMonth, monthLabel, levelProgress, points, rupees, describeMyLine, ratingStatus,
   type MyMonth, type MyOrder, type MyOrderStatus, type MyPendingOrder,
 } from '@/lib/incentives';
 
@@ -46,7 +47,8 @@ export default function MyRoavPoints() {
           <h1 className="text-2xl font-bold text-gray-900">My Roav Points</h1>
           <p className="text-sm text-gray-500">Your points from verified-paid orders, your slab, your incentive and the team&apos;s points.</p>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
+          <Link href="/team/roav-points/calculator" className="mr-2 inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50"><Calculator className="h-4 w-4" aria-hidden="true" />Points calculator</Link>
           <button aria-label="Previous month" onClick={() => setMonth(shiftMonth(month, -1))} className="rounded-lg border border-gray-300 p-2 hover:bg-gray-50"><ChevronLeft className="h-4 w-4" /></button>
           <span className="min-w-36 text-center font-semibold text-gray-900">{monthLabel(month)}</span>
           <button aria-label="Next month" disabled={isCurrent} onClick={() => setMonth(shiftMonth(month, 1))} className="rounded-lg border border-gray-300 p-2 hover:bg-gray-50 disabled:opacity-40"><ChevronRight className="h-4 w-4" /></button>
@@ -102,8 +104,7 @@ function Summary({ data }: { data: MyMonth }) {
   const s = data.statement;
   const slab = data.slabs.find((x) => x.name === data.slab);
   const next = data.next;
-  const prevMin = slab?.minPoints ?? 0;
-  const progress = next ? Math.max(0, Math.min(100, ((data.points - prevMin) / (next.minPoints - prevMin)) * 100)) : 100;
+  const progress = levelProgress(data.points, slab?.minPoints ?? 0, next?.minPoints ?? null);
   const returnRate = s ? Math.round(s.returnRate * 10) / 10 : 0; // the server sends a percentage
   return (
     <div className="space-y-3">

@@ -35,6 +35,7 @@ export const MESSAGE_TYPE_LABELS = Object.freeze({
   tracking_update: 'Tracking update',
   delivery_details_updated: 'Delivery details changed',
   review_request: 'Review request',
+  missed_call_reply: 'Missed call, we will call back',
   spin_prize: 'Spin prize',
   back_in_stock: 'Back in stock',
   welcome: 'Welcome',

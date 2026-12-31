@@ -294,6 +294,16 @@ If this does not suit you, please reply to this message before the day.
 ```
 Samples: as #22
 
+### 24. `missed_call_reply` — a customer rang and their salesperson could not pick up
+Sent: at most once in 12 hours per customer, only for a customer who already has a salesperson.
+Switches: `CALL_BUSY_TEXT=on` and `WHATSAPP_TEMPLATE_MISSED_CALL`.
+```
+Hi {{1}}, we missed your call to Autobacs India. {{2}} looks after you and will call you back.
+
+You can also reply to this message with your question.
+```
+Samples: Asha · Rahul
+
 ## Not on WhatsApp (yet)
 
 The "delivery details changed" email has no WhatsApp message yet.

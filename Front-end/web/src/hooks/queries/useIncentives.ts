@@ -1,12 +1,12 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import apiClient from '@/lib/api';
 import { incentiveKeys } from './keys';
 import { entryQuery } from '@/lib/incentives';
 import type {
   Champion, LedgerRow, MonthView, RuleVersion, Rules, MyMonth, MyOrdersPage, MyRatings, MyTotals, TeamPoints,
-  EntryFilters, EntriesPage, EntriesTotals,
+  EntryFilters, EntriesPage, EntriesTotals, PointsEstimate,
 } from '@/lib/incentives';
 
 /** Last month's Incentive Champion, for the staff-panel banner. */
@@ -74,6 +74,18 @@ export function useMyIncentiveTotals(month: string) {
   return useQuery({
     queryKey: incentiveKeys.myTotals(month),
     queryFn: () => apiClient.get<MyTotals>(`/incentives/me/totals?month=${month}`),
+  });
+}
+
+/**
+ * Points calculator: what a sale would earn me, worked out by the server. The last
+ * answer stays on screen while the next one loads (`isPlaceholderData` says so).
+ */
+export function usePointsCalculator(query: string) {
+  return useQuery({
+    queryKey: incentiveKeys.calculator(query),
+    queryFn: () => apiClient.get<PointsEstimate>(`/incentives/me/calculator${query ? `?${query}` : ''}`),
+    placeholderData: keepPreviousData,
   });
 }
 

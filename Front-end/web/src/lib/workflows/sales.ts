@@ -523,6 +523,7 @@ export const SALES_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Look at the top bar', icon: 'star', link: { href: '/team/roav-points', label: 'My Roav Points' }, do: ['Your level this month is at the top of every page. Before the first level, it shows how many points are left.'], notes: [{ kind: 'rule', text: 'Levels start again on the 1st of every month.' }] },
       { title: 'See the levels', icon: 'chart', link: { href: '/team/roav-points', label: 'My Roav Points' }, do: ['Press the badge. **My Roav Points** opens, with your points and the next level.'] },
+      { title: 'Plan the next sale', icon: 'target', link: { href: '/team/roav-points/calculator', label: 'Points calculator' }, do: ['Type a sales amount in **Points calculator**. It shows the points, the working and what is left to each level.'], notes: [{ kind: 'rule', text: 'It is an estimate. Nothing you type there changes your points.' }] },
       { title: 'See your teammates', icon: 'users', link: { href: '/team/roav-points', label: 'My Roav Points' }, do: ['The team list shows each person’s points, level, number of sales and sales total. The **Dashboard** has the same list.'], notes: [{ kind: 'rule', text: 'A sale is a paid order, on the day the payment was confirmed. Customer details and payouts are never shown here.' }] },
     ],
   },

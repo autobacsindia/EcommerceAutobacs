@@ -46,6 +46,8 @@ const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const Quotation = () => salesQuotationRepository.model;
 const PAGE_SIZE = 25;
 const LINK_CLAIM_MS = 60 * 1000;
+// How long one click has the booking to itself. After that it is taken as crashed.
+const BOOKING_CLAIM_MS = 60 * 1000;
 const LATE_PAYMENT_MS = 60 * 60 * 1000;
 
 async function assertOpen() {
@@ -336,14 +338,15 @@ async function createOrder(q, { vehicle, ipHash, now }) {
 
 /**
  * The customer books and goes to pay. The order's id is fixed when the quotation is
- * claimed, so two clicks, a retry or a crash half way can only ever make that one order.
+ * claimed, and only the click holding the claim (`acceptedAt`) makes the order or gives the
+ * quotation back. Otherwise one click could reopen the quotation while another was still
+ * making the order, and the next click would make a second order with a second link.
  * @param {object} body  vehicle, termsVersion, shownPrice (both only compared with ours)
  */
 export async function acceptByCustomer(key, body = {}, { ipHash, req } = {}) {
   let q = await loadByKey(key);
   let order = await loadOrder(q);
   if (!order) {
-    let mine = false; // did THIS request claim the quotation?
     await assertOpen();
     if (body.termsVersion !== CURRENT_PREORDER_TERMS_VERSION) {
       throw fail('The Pre-Order Terms have been updated. Please reload the page and read them again before booking.', 409);
@@ -352,25 +355,37 @@ export async function acceptByCustomer(key, body = {}, { ipHash, req } = {}) {
     const now = new Date();
     if (new Date(q.validUntil) < now) throw fail('This offer has ended. Please ask our sales team to renew it.', 409);
     const vehicle = cleanVehicle(body.vehicle, now);
+    let mine = null; // when THIS click claimed the booking
 
     if (q.status === 'open') {
       const claimed = await Quotation().findOneAndUpdate(
         { _id: q._id, status: 'open', version: q.version, 'onOrder.status': 'approved', 'onOrder.token': q.onOrder.token },
         { $set: { status: 'accepted', acceptedAt: now, order: new mongoose.Types.ObjectId() } }, { new: true },
       ).lean();
-      mine = !!claimed;
       q = claimed || await loadByKey(key);
       order = claimed ? null : await loadOrder(q);
+      if (claimed) mine = now;
     }
     if (!order) {
       if (q.status !== 'accepted' || !q.order) throw fail('This offer was changed just now. Please reload the page.', 409);
+      if (!mine) {
+        // Another click is making it, or crashed half way: take over only once its time is up.
+        const taken = await Quotation().findOneAndUpdate(
+          {
+            _id: q._id, status: 'accepted', order: q.order,
+            $or: [{ acceptedAt: null }, { acceptedAt: { $lt: new Date(now - BOOKING_CLAIM_MS) } }],
+          },
+          { $set: { acceptedAt: now } }, { new: true },
+        ).lean();
+        if (!taken) throw fail('Your booking is still being made. Please try again in a minute.', 409);
+        mine = now;
+      }
       try {
         order = await createOrder(q, { vehicle, ipHash, now });
       } catch (err) {
-        order = await loadOrder(q); // the other click made it
-        if (!order && !mine) throw fail('Your booking is still being made. Please try again in a minute.', 409);
+        order = await loadOrder(q); // a click that crashed had already made it
         if (!order) {
-          await Quotation().updateOne({ _id: q._id, order: q.order, status: 'accepted' }, { $set: { status: 'open', order: null, acceptedAt: null } });
+          await Quotation().updateOne({ _id: q._id, order: q.order, status: 'accepted', acceptedAt: mine }, { $set: { status: 'open', order: null, acceptedAt: null } });
           throw err;
         }
       }
