@@ -1,7 +1,9 @@
 import mongoose from 'mongoose';
 import CompanyEvent from '../models/CompanyEvent.js';
 import CompanyEventChange from '../models/CompanyEventChange.js';
+import AppError from '../utils/AppError.js';
 import { PERSONAL } from '../config/companyCalendar.js';
+import calendarRepo, { sharedFields } from './companyCalendarRepository.js';
 import noticeRepo from './companyNoticeRepository.js';
 
 /** Data access for the company calendar. Who may do what: services/companyCalendar/access.js. */
@@ -16,7 +18,9 @@ async function inTransaction(fn) {
 const changeRow = (e, log) => ({ _id: `${e._id}:${e.rev}`, event: e._id, rev: e.rev, title: e.title, at: new Date(), ...(e.kind === PERSONAL && { personal: true }), ...log });
 
 async function insert(doc, log, notice, session) {
-  const [row] = await CompanyEvent.create([doc], { session });
+  const cal = doc.calendar ? await calendarRepo.hold(doc.calendar, session) : null;
+  if (doc.calendar && !cal) throw new AppError('This calendar was closed just now.', 409, { expose: true });
+  const [row] = await CompanyEvent.create([cal ? { ...doc, ...sharedFields(cal) } : doc], { session });
   const e = row.toObject();
   await CompanyEventChange.create([changeRow(e, log)], { session });
   if (notice) await noticeRepo.add(notice, session);

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { ChevronLeft, ChevronRight, History, Keyboard, Plus, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, History, Keyboard, Pencil, Plus, Search } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ShortcutsDialog, useHotkeys, type ShortcutGroup } from '@/components/panel/shortcuts';
 import { staffKeys } from '@/hooks/queries/keys';
@@ -30,7 +30,8 @@ import ScheduleView from './ScheduleView';
 import Snack, { type SnackMessage } from './Snack';
 import TimeView from './TimeView';
 import YearView from './YearView';
-import { LAYERS, LAYER_KEYS, groupByDay, layerOf, sourcesText, type CompanyEvent, type CompanyFeed, type CompanyOccurrence, type EventWrite, type FeedItem, type HrItem, type Layer, type SalesItem } from './types';
+import CalendarForm from './CalendarForm';
+import { EVENT_COLOURS, LAYERS, LAYER_KEYS, groupByDay, layerOf, sourcesText, type CompanyEvent, type CompanyFeed, type CompanyOccurrence, type EventWrite, type FeedItem, type HrItem, type Layer, type SalesItem, type SharedCalendar } from './types';
 
 /**
  * The company calendar, for every team, in the staff, admin and HR panels. The server decides
@@ -55,6 +56,7 @@ type Open =
   | { kind: 'move'; item: CompanyOccurrence; to: When }
   | { kind: 'search' }
   | { kind: 'keys' }
+  | { kind: 'calendar'; calendar?: SharedCalendar }
   | { kind: 'create'; day: string; time?: string; draft?: Draft; copyOf?: CompanyEvent }
   | { kind: 'day'; day: string }
   | { kind: 'history' }
@@ -72,8 +74,13 @@ const SHORTCUTS: ShortcutGroup[] = [
 
 const remember = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* not remembered, still applied */ } };
 const recall = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
-function readHidden(): Set<Layer> {
-  try { const raw: unknown = JSON.parse(recall(HIDDEN_KEY) ?? '[]'); return new Set(Array.isArray(raw) ? LAYER_KEYS.filter((k) => raw.includes(k)) : []); } catch { return new Set(); }
+/** A type of event, or a shared calendar by its id. */
+type Tick = Layer | `cal:${string}`;
+const isTick = (k: unknown): k is Tick => typeof k === 'string' && (k.startsWith('cal:') || (LAYER_KEYS as string[]).includes(k));
+/** An event in a shared calendar goes with that calendar's tick. */
+const tickOf = (i: FeedItem): Tick => (i.kind === 'company' && i.calendar ? `cal:${i.calendar}` : layerOf(i));
+function readHidden(): Set<Tick> {
+  try { const raw: unknown = JSON.parse(recall(HIDDEN_KEY) ?? '[]'); return new Set(Array.isArray(raw) ? raw.filter(isTick) : []); } catch { return new Set(); }
 }
 const weekOf = (day: string) => {
   const start = addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
@@ -97,7 +104,7 @@ export default function CompanyCalendar() {
   /** What was clicked: on a wide screen the window opens beside it. */
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const [message, setMessage] = useState<SnackMessage | null>(null);
-  const [hidden, setHidden] = useState<Set<Layer>>(new Set());
+  const [hidden, setHidden] = useState<Set<Tick>>(new Set());
   const [mini, setMini] = useState(() => monthStart(todayIST()));
   useEffect(() => setMini(monthStart(picked)), [picked]);
   /** Kept, so going back to the search shows the same list. */
@@ -126,10 +133,15 @@ export default function CompanyCalendar() {
     router.replace(pathname, { scroll: false });
   }, [linked, pathname, router]);
 
-  const items = useMemo(() => (q.data?.items ?? []).filter((i) => !hidden.has(layerOf(i))), [q.data, hidden]);
+  const items = useMemo(() => (q.data?.items ?? []).filter((i) => !hidden.has(tickOf(i))).map((i) => {
+    // Without a colour of its own it takes its calendar's.
+    const colour = i.kind === 'company' && i.calendar && !i.colour ? q.data?.calendars?.find((c) => c.id === i.calendar)?.colour : undefined;
+    return colour ? { ...i, colour } as FeedItem : i;
+  }), [q.data, hidden]);
   const byDay = useMemo(() => groupByDay(items, days), [items, days]);
   /** Sundays and holidays, drawn darker, also when the holidays themselves are hidden. */
   const closed = useMemo(() => new Set([...days.filter(isSunday), ...(q.data?.items ?? []).filter((i) => i.kind === 'hr' && i.category === 'holiday' && !i.optional).map((i) => i.day)]), [q.data, days]);
+  const calendars = q.data?.calendars ?? [];
   const layers = LAYER_KEYS.filter((k) => k !== 'sales' || you?.sales);
 
   const setView = (v: View) => { setViewState(v); remember(VIEW_KEY, v); };
@@ -139,14 +151,14 @@ export default function CompanyCalendar() {
       setPicked(today.startsWith(next.slice(0, 7)) ? today : next);
     } else setPicked(addDays(picked, n * (view === 'week' ? 7 : days.length)));
   };
-  const hide = (next: Set<Layer>) => { setHidden(next); remember(HIDDEN_KEY, JSON.stringify([...next])); };
-  const toggle = (l: Layer) => {
+  const hide = (next: Set<Tick>) => { setHidden(next); remember(HIDDEN_KEY, JSON.stringify([...next])); };
+  const toggle = (l: Tick) => {
     const next = new Set(hidden);
     if (!next.delete(l)) next.add(l);
     hide(next);
   };
   /** Only this one; pressed again, all of them. */
-  const only = (l: Layer) => { const rest = layers.filter((k) => k !== l); hide(new Set(rest.every((k) => hidden.has(k)) && !hidden.has(l) ? [] : rest)); };
+  const only = (l: Tick) => { const rest = [...layers, ...calendars.map((c): Tick => `cal:${c.id}`)].filter((k) => k !== l); hide(new Set(rest.every((k) => hidden.has(k)) && !hidden.has(l) ? [] : rest)); };
 
   const setDirty = useCallback((d: boolean) => { dirty.current = d; }, []);
   const show = (next: Open, at: DOMRect | null = null) => { dirty.current = false; setMessage(null); setAnchor(at); setOpen(next); };
@@ -207,6 +219,19 @@ export default function CompanyCalendar() {
             <button type="button" onClick={() => only(l)} aria-label={`Only ${look.label.toLowerCase()}`} className="rounded px-1.5 py-0.5 text-xs font-medium text-gray-700 opacity-0 hover:bg-gray-200 focus-visible:opacity-100 group-hover:opacity-100 max-lg:opacity-100">Only</button></div>
         );
       })}
+      {(calendars.length > 0 || you?.canShare) && (
+        <div className="mt-3">
+          <div className="flex items-center justify-between"><h3 className="text-sm font-semibold text-gray-900">Shared calendars</h3>
+            {you?.canShare && <button type="button" onClick={() => show({ kind: 'calendar' })} aria-label="New shared calendar" title="New shared calendar" className={ICON_SMALL}><Plus aria-hidden className="h-4 w-4" /></button>}</div>
+          {!calendars.length && <p className="text-xs text-gray-600">None yet. For example: Training, or Showroom events.</p>}
+          {calendars.map((c) => (
+            <div key={c.id} className="group flex min-h-8 items-center rounded-lg pr-1 hover:bg-gray-100"><label className="flex min-w-0 flex-1 items-center gap-2.5 py-1 pl-1 text-sm text-gray-800"><input type="checkbox" checked={!hidden.has(`cal:${c.id}`)} onChange={() => toggle(`cal:${c.id}`)} style={{ accentColor: EVENT_COLOURS[c.colour].main }} className="h-4 w-4" />
+              <span aria-hidden className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ background: EVENT_COLOURS[c.colour].main }} /><span className="truncate" title={`Seen by: ${c.label}`}>{c.name}</span></label>
+              <button type="button" onClick={() => only(`cal:${c.id}`)} aria-label={`Only ${c.name}`} className="rounded px-1.5 py-0.5 text-xs font-medium text-gray-700 opacity-0 hover:bg-gray-200 focus-visible:opacity-100 group-hover:opacity-100 max-lg:opacity-100">Only</button>
+              {c.can.run && <button type="button" onClick={() => show({ kind: 'calendar', calendar: c })} aria-label={`Change calendar ${c.name}`} title="Name, colour and sharing" className={`${ICON_SMALL} opacity-0 focus-visible:opacity-100 group-hover:opacity-100 max-lg:opacity-100`}><Pencil aria-hidden className="h-3.5 w-3.5" /></button>}</div>
+          ))}
+        </div>
+      )}
     </fieldset>
   );
 
@@ -269,7 +294,7 @@ export default function CompanyCalendar() {
         </Popup>
       )}
       {open?.kind === 'create' && you && (
-        <Popup title="New on the calendar" onClose={close}><AddPopup day={open.day} time={open.time} draft={open.draft} copyOf={open.copyOf} you={you} onSaved={created} onHrSaved={(text) => { dirty.current = false; changed(text); setOpen(null); }} onDirty={() => setDirty(true)} onClose={close} /></Popup>
+        <Popup title="New on the calendar" onClose={close}><AddPopup day={open.day} time={open.time} draft={open.draft} copyOf={open.copyOf} you={you} calendars={calendars} onSaved={created} onHrSaved={(text) => { dirty.current = false; changed(text); setOpen(null); }} onDirty={() => setDirty(true)} onClose={close} /></Popup>
       )}
       {open?.kind === 'day' && (
         <Popup title={longDayLabel(open.day)} anchor={anchor} onClose={close}>
@@ -280,6 +305,9 @@ export default function CompanyCalendar() {
       {open?.kind === 'move' && (
         <Popup title="Move a repeating event" onClose={close}><MoveBox item={open.item} to={open.to} today={today} onPick={(scope, e) => void save(open.item, open.to, scope, e)} onClose={close} /></Popup>
       )}
+      {open?.kind === 'calendar' && you && (
+        <Popup title={open.calendar ? 'Shared calendar' : 'New shared calendar'} onClose={close}><CalendarForm you={you} existing={open.calendar} onSaved={(text, undo) => { dirty.current = false; changed(text, undo); setOpen(null); }} onDirty={() => setDirty(true)} onCancel={close} /></Popup>
+      )}
       {open?.kind === 'search' && (
         <Popup title="Search" onClose={close}><SearchPanel text={sought} onText={setSought} onOpen={(i) => { setPicked(i.day); openItem(i, null); }} /></Popup>
       )}
@@ -288,7 +316,7 @@ export default function CompanyCalendar() {
         <Popup title="History of changes" onClose={close}><HistoryPanel onOpen={(id) => show({ kind: 'company', id })} /></Popup>
       )}
       {open?.kind === 'company' && you && (
-        <Popup title="Details" anchor={anchor} onClose={close}><CompanyEventPopup id={open.id} on={open.on} you={you} onChanged={changed} onDuplicate={(e) => { const day = open.on?.day ?? e.day; show({ kind: 'create', day: day < today ? today : day, copyOf: e }); }} onDirty={setDirty} onClose={close} /></Popup>
+        <Popup title="Details" anchor={anchor} onClose={close}><CompanyEventPopup id={open.id} on={open.on} you={you} calendars={calendars} onChanged={changed} onDuplicate={(e) => { const day = open.on?.day ?? e.day; show({ kind: 'create', day: day < today ? today : day, copyOf: e }); }} onDirty={setDirty} onClose={close} /></Popup>
       )}
       {open?.kind === 'hr' && (
         <Popup title="Details" anchor={anchor} onClose={close}><HrItemPopup item={open.item} onSaved={(text) => { dirty.current = false; changed(text); setOpen(null); }} onDirty={() => setDirty(true)} onClose={close} /></Popup>

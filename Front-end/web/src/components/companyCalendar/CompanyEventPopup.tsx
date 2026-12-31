@@ -13,14 +13,14 @@ import { cancelCompanyEvent, conflictOf, restoreCompanyEvent, updateCompanyEvent
 import CompanyEventForm, { type Scope } from './CompanyEventForm';
 import { Answers, ReplyBar } from './ReplyBar';
 import { repeatText, ruleText } from './recurrence';
-import { LAYERS, lookOfEvent, reminderText, remindersOf, whenText, type CompanyEvent, type CompanyFeed, type CompanyKind, type CompanyOccurrence, type EventWrite, type HistoryRow, type Rule } from './types';
+import { LAYERS, lookOfEvent, reminderText, remindersOf, whenText, type CompanyEvent, type CompanyFeed, type CompanyKind, type SharedCalendar, type CompanyOccurrence, type EventWrite, type HistoryRow, type Rule } from './types';
 import { hereText } from './zone';
 
 export const Row = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="grid grid-cols-[6.5rem_1fr] gap-2 text-sm"><dt className="text-gray-600">{label}</dt><dd className="min-w-0 break-words text-gray-900">{children}</dd></div>
 );
 type Mode = 'view' | 'edit' | 'ask-edit' | 'cancel';
-export type Undo = () => Promise<EventWrite>;
+export type Undo = () => Promise<Pick<EventWrite, 'outcome'>>;
 
 /** Typed text, with its web links working. Only http(s), so nothing typed can run as a script. */
 export function WithLinks({ text }: { text: string }) {
@@ -40,8 +40,8 @@ function undoOf(before: CompanyEvent, after: CompanyEvent, onDay?: string): Undo
 }
 
 /** One event: read, change, cancel, history. `on` = the date that was clicked; missing when opened from a notice. */
-export default function CompanyEventPopup({ id, on, you, onChanged, onDuplicate, onDirty, onClose }: {
-  id: string; on?: CompanyOccurrence; you: CompanyFeed['you'];
+export default function CompanyEventPopup({ id, on, you, calendars = [], onChanged, onDuplicate, onDirty, onClose }: {
+  id: string; on?: CompanyOccurrence; you: CompanyFeed['you']; calendars?: SharedCalendar[];
   onChanged: (text: string, undo?: Undo) => void; onDuplicate: (e: CompanyEvent) => void; onDirty: (dirty: boolean) => void; onClose: () => void;
 }) {
   const q = useCompanyEvent(id);
@@ -69,7 +69,8 @@ export default function CompanyEventPopup({ id, on, you, onChanged, onDuplicate,
   if (q.isPending) return <p className="flex items-center gap-2 py-6 text-sm text-gray-600"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>;
   if (q.isError && !q.data) return <div className="space-y-3"><Problem>{errorMessage(q.error, 'Could not open this. Try again.')}</Problem><button type="button" className={PLAIN} onClick={() => q.refetch()}>Try again</button></div>;
   const e = q.data;
-  const look = lookOfEvent(e);
+  const cal = calendars.find((c) => c.id === e.calendar);
+  const look = lookOfEvent({ category: e.category, colour: e.colour || cal?.colour });
   const personal = e.category === 'personal';
   const own = on && e.exceptions.find((x) => x.day === on.onDay);
   const location = on?.location ?? e.location;
@@ -80,7 +81,7 @@ export default function CompanyEventPopup({ id, on, you, onChanged, onDuplicate,
   const edit = (s: Scope) => { setScope(s); setMode('edit'); };
 
   if (mode === 'edit') {
-    return <CompanyEventForm day={e.day} you={you} existing={e} on={one} scope={one ? scope : 'all'} onDirty={() => onDirty(true)}
+    return <CompanyEventForm day={e.day} you={you} calendars={calendars} existing={e} on={one} scope={one ? scope : 'all'} onDirty={() => onDirty(true)}
       onCancel={() => { view(); void q.refetch(); }} onSaved={(res) => { put(res.event); onDirty(false); onChanged('Saved.'); onClose(); }} />;
   }
   return (
@@ -91,6 +92,7 @@ export default function CompanyEventPopup({ id, on, you, onChanged, onDuplicate,
       <dl className="space-y-2">
         <Row label="When">{whenText(on ?? e)}{here && <span className="block text-xs text-gray-600">{here}</span>}{on?.moved && <span className="block text-xs text-gray-600">Moved from {dayLabel(on.onDay)}</span>}</Row>
         {e.repeat && <Row label="Repeats">{repeatText(e)}</Row>}
+        {cal && <Row label="Calendar">{cal.name}</Row>}
         {location && <Row label="Where"><WithLinks text={location} />{!isLink(location) && <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(location)}`} target="_blank" rel="noopener noreferrer" className="ml-2 inline-flex items-center gap-1 text-xs font-medium text-[#0a6b3b] underline">Map <ExternalLink aria-hidden className="h-3 w-3" /></a>}</Row>}
         <Row label="For">{personal ? 'Only you' : e.audience.people.length ? e.audience.people.map((p) => p.name).join(', ') : e.audience.mode === 'people' && !e.can.edit ? 'You' : e.audience.label}</Row>
         <Row label="Reminder">{remindersOf(e).map(reminderText).join(', ') || 'No reminder'}</Row>

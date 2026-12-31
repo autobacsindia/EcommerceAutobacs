@@ -13,7 +13,8 @@ import {
 import { STAFF_TEAM_LABELS } from '../../config/staff.js';
 import { addDays, checkTimes, daysBetween, readDay, readEventDay, readTime, todayIST } from '../salesCalendar/when.js';
 import { longText, oneLine, oneOf } from '../salesCalendar/text.js';
-import { assertStaff, canEdit, canSee, fail, idOf, isInvited, mayMake, ownerTeamFor, same, seesPeople } from './access.js';
+import { assertStaff, audienceLabel, canEdit, canSee, fail, idOf, isInvited, mayMake, ownerTeamFor, same, seesPeople } from './access.js';
+import { calendarToAddTo, kindsIn } from './calendars.js';
 import { daySpan, hasAnyDate, isRuleDay, nextReminder, remindersOf } from './occurrences.js';
 import { eventNotice } from './notices.js';
 import { readAudience } from './people.js';
@@ -61,7 +62,7 @@ function checkWhen(e) {
 
 /** What everyone who may see the event gets, on the list and when opened. */
 function baseShape(e, viewer) {
-  const { mode, teams, people } = e.audience;
+  const { mode, teams } = e.audience;
   return {
     kind: 'company',
     id: idOf(e._id),
@@ -72,9 +73,10 @@ function baseShape(e, viewer) {
     location: e.location || '',
     colour: e.colour || '',
     free: !!e.free,
+    calendar: e.calendar ? idOf(e.calendar) : null,
     mine: mode === 'people' && isInvited(viewer, e),
     audience: {
-      mode, teams, label: e.kind === PERSONAL ? 'Only you' : mode === 'all' ? 'Everyone' : mode === 'teams' ? teams.map((t) => STAFF_TEAM_LABELS[t]).join(', ') : `${people.length} ${people.length === 1 ? 'person' : 'people'}`,
+      mode, teams, label: e.kind === PERSONAL ? 'Only you' : audienceLabel(e.audience),
     },
     can: { edit: canEdit(viewer, e) },
     asked: isAsked(viewer, e),
@@ -113,7 +115,7 @@ export function shapeFull(e, viewer) {
 export async function loadVisible(actor, id) {
   assertStaff(actor);
   const e = mongoose.isValidObjectId(id) ? await repo.findById(id) : null;
-  if (!e || !canSee(actor, e)) throw gone();
+  if (!e || e.status === 'closed' || !canSee(actor, e)) throw gone();
   return e;
 }
 async function loadEditable(actor, id) {
@@ -152,7 +154,8 @@ export async function createEvent(actor, body = {}) {
   if (first) return { outcome: 'duplicate', event: shapeFull(first, actor) };
 
   const kind = oneOf(body.kind, ALL_KINDS, 'Pick what kind of event it is.');
-  if (!mayMake(actor, kind)) throw fail('You cannot add this kind of event.', 403);
+  const cal = body.calendar ? await calendarToAddTo(actor, body.calendar, kind) : null;
+  if (!cal && !mayMake(actor, kind)) throw fail('You cannot add this kind of event.', 403);
   const now = new Date();
   const day = readEventDay(body.day, now);
   if (day < todayIST(now)) throw fail('Pick today or a day ahead.');
@@ -170,8 +173,8 @@ export async function createEvent(actor, body = {}) {
     rule: body.repeat === 'custom' ? readRule(body.rule, day) : null,
     repeatUntil: body.repeat && body.repeatUntil ? readEventDay(body.repeatUntil, now) : '',
     exceptions: [],
-    audience: await readAudience(actor, kind, body.audience),
-    ownerTeam: ownerTeamFor(actor, kind),
+    // In a shared calendar, who it is for is the calendar's.
+    ...(cal ? { calendar: cal._id, audience: cal.audience, editors: cal.editors, ownerTeam: cal.ownerTeam } : { audience: await readAudience(actor, kind, body.audience), ownerTeam: ownerTeamFor(actor, kind) }),
     ...(readReminders(body) ?? { reminderMin: DEFAULT_REMINDER_MIN, reminders: [DEFAULT_REMINDER_MIN] }),
     createdBy: actor._id,
     createdByName: actor.name || '',
@@ -240,19 +243,24 @@ function changeOne(actor, e, body) {
   return save(actor, e, { exceptions: withException(e, x) }, log(actor, 'date_changed', changes));
 }
 
+/** Does the form's choice (ids) say what is stored? */
+const sameAudience = (raw, now) => raw?.mode === now.mode && String([...(raw.teams || [])].sort()) === String([...now.teams].sort()) && String([...(raw.people || [])].map(String).sort()) === String(now.people.map((p) => idOf(p.user)).sort());
+
 /** The fields a form sent, read and checked, as they change `e`. */
 async function readChanges(actor, e, body) {
   const has = (f) => body[f] !== undefined;
   const set = {};
   if (has('kind')) {
     set.kind = oneOf(body.kind, ALL_KINDS, 'Pick what kind of event it is.');
-    if (set.kind !== e.kind && !mayMake(actor, set.kind)) throw fail('You cannot add this kind of event.', 403);
+    if (set.kind !== e.kind && !(e.calendar ? kindsIn(e).includes(set.kind) : mayMake(actor, set.kind))) throw fail('You cannot add this kind of event.', 403);
     // Its history and its people do not carry over between private and shared.
     if (set.kind !== e.kind && (set.kind === PERSONAL || e.kind === PERSONAL)) throw fail('A personal event cannot become a shared one, or the other way round. Make a new one.');
   }
   const kind = set.kind ?? e.kind;
   // A new kind can reach fewer people (an HR event for everyone turned into a team meeting).
-  if (has('audience')) set.audience = await readAudience(actor, kind, body.audience, e);
+  if (e.calendar) {
+    if (has('audience') && !sameAudience(body.audience, e.audience)) throw fail('Who sees this event is set by its calendar.');
+  } else if (has('audience')) set.audience = await readAudience(actor, kind, body.audience, e);
   else if (kind !== e.kind) await readAudience(actor, kind, { ...e.audience, people: e.audience.people.map((p) => idOf(p.user)) });
   if (has('title')) set.title = readTitle(body.title);
   if (has('description')) set.description = longText(body.description, DESCRIPTION_MAX, 'The details');

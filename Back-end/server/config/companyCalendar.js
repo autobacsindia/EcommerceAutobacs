@@ -33,6 +33,11 @@ export const COMPANY_REMINDERS = Object.freeze([0, 5, 10, 15, 30, 60, 120, 1440,
 export const REMINDERS_MAX = 5;
 export const AUDIENCES = Object.freeze(['all', 'teams', 'people']);
 
+/** Shared calendars with a name (models/CompanyCalendar.js). */
+export const CALENDARS_MAX = 100;
+export const CALENDAR_NAME_MAX = 60;
+export const CALENDAR_LOG_MAX = 100;
+
 export const PEOPLE_MAX = 100;
 /** Longest single event, and how far one date of a repeating event may be moved. */
 export const SPAN_DAYS_MAX = 31;

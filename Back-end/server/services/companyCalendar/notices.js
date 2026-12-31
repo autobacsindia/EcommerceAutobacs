@@ -113,7 +113,8 @@ export function changeText(was, e, now) {
 async function sendEvent(row, users, now) {
   const e = await eventRepo.findById(row.event);
   const { was } = row;
-  if (!e || ((!was || was.status === 'cancelled') && e.status === 'cancelled')) return;
+  // Its calendar was closed: it is off everyone's calendar, without a message for each event.
+  if (!e || e.status === 'closed' || ((!was || was.status === 'cancelled') && e.status === 'cancelled')) return;
   const alone = row.by.length === 1 ? idOf(row.by[0]) : '';
   const others = users.filter((u) => idOf(u._id) !== alone);
   const had = was ? others.filter((u) => isInvited(u, was)) : [];
@@ -141,7 +142,7 @@ async function sendEvent(row, users, now) {
 async function sendReplies(row, users, now) {
   const e = await eventRepo.findById(row.event);
   const maker = e && users.find((u) => same(u._id, e.createdBy));
-  if (!maker || e.status === 'cancelled') return;
+  if (!maker || e.status !== 'live') return;
   const asked = new Set((row.items || []).map((i) => `${idOf(i.user)}|${i.onDay}`));
   const no = repliesOf(e).filter((r) => r.answer === 'no' && asked.has(`${idOf(r.user)}|${r.onDay || ''}`));
   if (!no.length) return;

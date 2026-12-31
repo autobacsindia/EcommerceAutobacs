@@ -18,6 +18,8 @@
  *
  *   POST  /events/:id/reply { answer, onDay?, note? }   am I coming; '' takes it back
  *   POST  /availability { kind, audience, from, to, length? }   busy or away, and times that suit all
+ *   POST  /calendars { clientId, name, colour, audience, editors }   a shared calendar
+ *   PATCH /calendars/:id { rev, … }   POST /calendars/:id/close|reopen { rev }
  *
  * `?v=2`: the caller knows personal events, rules and the rest of the 2027 calendar. Without it
  * (an RV Team app not updated yet) a personal event is an ordinary one that can only be read.
@@ -33,6 +35,7 @@ import { setSalaryDate } from '../services/hr/salaryDate.js';
 import { isFeatureOn } from '../services/featureFlagService.js';
 import { companyFeed } from '../services/companyCalendar/feed.js';
 import { availabilityFor } from '../services/companyCalendar/availability.js';
+import { closeCalendar, createCalendar, reopenCalendar, updateCalendar } from '../services/companyCalendar/calendars.js';
 import { clashesFor } from '../services/companyCalendar/clashes.js';
 import { holidaysOf } from '../services/companyCalendar/hrFacts.js';
 import { searchCalendar } from '../services/companyCalendar/search.js';
@@ -99,6 +102,11 @@ router.post('/events/:id/restore', asyncHandler(async (req, res) => {
 router.post('/events/:id/reply', asyncHandler(async (req, res) => {
   res.json({ success: true, event: forCaller(req, await replyToEvent(req.user, req.params.id, req.body || {})) });
 }));
+const calendar = (fn, status = 200) => asyncHandler(async (req, res) => { res.status(status).json({ success: true, calendar: await fn(req) }); });
+router.post('/calendars', calendar((req) => createCalendar(req.user, req.body || {}), 201));
+router.patch('/calendars/:id', calendar((req) => updateCalendar(req.user, req.params.id, req.body || {})));
+router.post('/calendars/:id/close', calendar((req) => closeCalendar(req.user, req.params.id, req.body || {})));
+router.post('/calendars/:id/reopen', calendar((req) => reopenCalendar(req.user, req.params.id, req.body || {})));
 /** Reads, sent as POST because of the list of people. */
 router.post('/clashes', asyncHandler(async (req, res) => { res.json({ success: true, ...(await clashesFor(req.user, req.body || {})) }); }));
 router.post('/availability', asyncHandler(async (req, res) => { res.json({ success: true, ...(await availabilityFor(req.user, req.body || {})) }); }));

@@ -10,7 +10,7 @@ export type Repeat = '' | 'workdays' | 'weekly' | 'fortnightly' | 'monthly' | 'c
 export type Rule = { freq: 'day' | 'week' | 'month' | 'year'; every: number; weekdays: number[]; by: 'date' | 'nth' | 'last'; count: number | null };
 export type ColourName = 'red' | 'orange' | 'yellow' | 'green' | 'teal' | 'blue' | 'purple' | 'pink' | 'brown' | 'grey';
 /** Optional: a server from before them does not send these. */
-type Extras = { location?: string; colour?: ColourName | ''; free?: boolean };
+type Extras = { /** The shared calendar it is in. */ calendar?: string | null; location?: string; colour?: ColourName | ''; free?: boolean };
 export type AudienceMode = 'all' | 'teams' | 'people';
 export type Person = { id: string; name: string };
 export type Audience = { mode: AudienceMode; teams: string[]; label: string };
@@ -41,9 +41,14 @@ export type HrItem = {
 export type FeedItem = CompanyOccurrence | SalesItem | HrItem;
 export type Clashes = { holidays: { day: string; name: string }[]; away: string[] };
 
+/** A calendar with a name (services/companyCalendar/calendars.js). `audience` and `editors` come only to whoever runs it. */
+export type SharedCalendar = {
+  id: string; name: string; colour: ColourName; rev: number; kinds: CompanyKind[]; label: string; can: { add: boolean; run: boolean };
+  audience?: { mode: AudienceMode; teams: string[]; people: Person[] }; editors?: Person[];
+};
 export type CompanyFeed = {
-  from: string; to: string; today: string; items: FeedItem[]; missing: string[]; capped: string[];
-  you: { id: string; name: string; team: string; role: 'admin' | 'hr' | 'head' | 'employee'; canAdd: CompanyKind[]; hr?: boolean; sales: boolean };
+  from: string; to: string; today: string; items: FeedItem[]; calendars?: SharedCalendar[]; missing: string[]; capped: string[];
+  you: { id: string; name: string; team: string; role: 'admin' | 'hr' | 'head' | 'employee'; canAdd: CompanyKind[]; /** May make shared calendars. */ canShare?: boolean; hr?: boolean; sales: boolean };
 };
 export type CompanyEvent = Extras & {
   kind: 'company'; id: string; title: string; category: CompanyKind; kindLabel: string; description: string; repeat: Repeat; rule?: Rule | null; repeatUntil: string | null;
@@ -119,7 +124,7 @@ export const reminderText = (min: number | null) => (min === null ? 'No reminder
 export const remindersOf = (e: Pick<CompanyEvent, 'reminders' | 'reminderMin'>): number[] => e.reminders ?? (e.reminderMin === null ? [] : [e.reminderMin]);
 
 const SOURCES: Record<string, string> = {
-  company: 'meetings and company events', holidays: 'holidays', salary: 'the salary date', away: 'leave and home days', sales: 'the sales calendar', tasks: 'your tasks', events: 'sales meetings', meta: 'Meta leads', leads: 'website leads', dues: 'pending dues',
+  company: 'meetings and company events', calendars: 'the shared calendars', holidays: 'holidays', salary: 'the salary date', away: 'leave and home days', sales: 'the sales calendar', tasks: 'your tasks', events: 'sales meetings', meta: 'Meta leads', leads: 'website leads', dues: 'pending dues',
 };
 export const sourcesText = (keys: string[]) => keys.map((k) => SOURCES[k] ?? k).join(', ');
 

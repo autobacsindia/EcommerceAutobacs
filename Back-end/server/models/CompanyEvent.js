@@ -22,6 +22,9 @@ import { STAFF_TEAM_VALUES } from '../config/staff.js';
  *   lastDay
  *   ownerTeam  whose event it is: '' = made by an admin, else the team whose head (or HR) made
  *              it. The CURRENT head of that team can change it, whoever made it.
+ *   calendar   the shared calendar it is in, if any. Then audience, ownerTeam and editors are that
+ *              calendar's, kept the same by repositories/companyCalendarRepository.js, and
+ *              status 'closed' means the calendar was closed.
  *   reminders  minutes before the start, soonest-to-start first. reminderMin = the first, for app
  *              versions that know only one. Events from before 2027 have reminderMin alone.
  *   remindAt   the next reminder still to send; null = none.
@@ -97,6 +100,8 @@ const CompanyEventSchema = new mongoose.Schema({
     },
   },
   ownerTeam: { type: String, enum: ['', ...STAFF_TEAM_VALUES], default: '' },
+  calendar: { type: ObjectId, ref: 'CompanyCalendar', default: undefined },
+  editors: { type: [new mongoose.Schema({ user: { type: ObjectId, ref: 'User', required: true }, name: { type: String, default: '', maxlength: 120 } }, { _id: false })], default: undefined },
 
   reminderMin: { type: Number, default: null },
   reminders: { type: [Number], default: undefined },
@@ -106,7 +111,7 @@ const CompanyEventSchema = new mongoose.Schema({
 
   replies: { type: [ReplySchema], default: undefined },
 
-  status: { type: String, enum: ['live', 'cancelled'], default: 'live', required: true },
+  status: { type: String, enum: ['live', 'cancelled', 'closed'], default: 'live', required: true },
   cancelNote: { type: String, default: '', maxlength: CANCEL_NOTE_MAX },
   cancelledAt: { type: Date, default: null },
 

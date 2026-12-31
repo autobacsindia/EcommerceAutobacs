@@ -17,7 +17,7 @@ import RepeatFields from './RepeatFields';
 import { addMinutes, minutesBetween } from './timeLayout';
 import {
   EVENT_COLOURS, KIND_HINTS, LAYERS, REMINDERS_MAX, REMINDER_CHOICES, remindersOf,
-  type AudienceMode, type ColourName, type CompanyEvent, type CompanyFeed, type CompanyKind, type CompanyOccurrence, type EventWrite,
+  type AudienceMode, type ColourName, type CompanyEvent, type CompanyFeed, type CompanyKind, type CompanyOccurrence, type EventWrite, type SharedCalendar,
 } from './types';
 
 const DATE = 'w-40 rounded-lg border border-gray-300 px-3 py-2 text-sm';
@@ -35,8 +35,8 @@ export const usualAudience = (you: CompanyFeed['you'], kind: CompanyKind) => (yo
  * Add or change a company event. `on` with `scope` = that date of a repeating one, or that date
  * and all later ones. `copyOf` fills in a new event. Nothing is shown as saved until the server says so.
  */
-export default function CompanyEventForm({ day, time, draft, you, existing, copyOf, on, scope = 'all', onSaved, onDirty, onCancel }: {
-  day: string; time?: string; /** Typed in the quick box before. */ draft?: Draft; you: CompanyFeed['you']; existing?: CompanyEvent; copyOf?: CompanyEvent; on?: CompanyOccurrence; scope?: Scope;
+export default function CompanyEventForm({ day, time, draft, you, calendars = [], existing, copyOf, on, scope = 'all', onSaved, onDirty, onCancel }: {
+  day: string; time?: string; /** Typed in the quick box before. */ draft?: Draft; you: CompanyFeed['you']; calendars?: SharedCalendar[]; existing?: CompanyEvent; copyOf?: CompanyEvent; on?: CompanyOccurrence; scope?: Scope;
   onSaved: (res: EventWrite) => void; onDirty: () => void; onCancel: () => void;
 }) {
   // One id per form: a double tap, or a retry after a lost answer, makes one event.
@@ -57,6 +57,7 @@ export default function CompanyEventForm({ day, time, draft, you, existing, copy
     const span = from && from.day !== from.endDay ? Math.round((Date.parse(from.endDay) - Date.parse(from.day)) / 86_400_000) : 0;
     return {
       kind,
+      calendar: base?.calendar && calendars.some((c) => c.id === base.calendar && (existing || c.can.add)) ? base.calendar : '',
       title: only?.title ?? base?.title ?? draft?.title ?? '',
       day: startDay,
       endDay: addDays(startDay, span),
@@ -83,6 +84,15 @@ export default function CompanyEventForm({ day, time, draft, you, existing, copy
   const setEnd = (endTime: string) => { length.current = minutesBetween(f.startTime, endTime); set({ endTime }); };
   const setDay = (v: string) => set({ day: v, repeat: repeatForDay(f.repeat, f.day, v), ...(f.endDay < v ? { endDay: v } : {}) });
   const personal = f.kind === 'personal';
+  // In a shared calendar, who it is for is the calendar's; an event stays in the one it was made in.
+  const shared = existing ? !!existing.calendar : !!f.calendar;
+  const cal = calendars.find((c) => c.id === (existing ? existing.calendar : f.calendar));
+  const addTo = existing ? [] : calendars.filter((c) => c.can.add);
+  const pickCalendar = (id: string) => {
+    const next = calendars.find((c) => c.id === id);
+    const allowed = next?.kinds ?? you.canAdd;
+    set({ calendar: id, ...(allowed.includes(f.kind) && (next || f.kind !== 'personal') ? {} : { kind: allowed.includes('event') ? 'event' : allowed[0] }) });
+  };
   const [find, setFind] = useState('');
   // Only an admin, or HR for an HR event, reaches past their own team.
   const wide = you.role === 'admin' || (everyone && f.kind === 'hr_event');
@@ -114,7 +124,7 @@ export default function CompanyEventForm({ day, time, draft, you, existing, copy
         ...times, kind: f.kind, title: f.title, description: f.description, location: f.location, colour: f.colour, free: f.free, reminders: f.reminders,
         endDay: several ? f.endDay : f.day, ...repeatBody(several ? { ...f.repeat, key: '' } : f.repeat, f.day),
         // A personal event is always for its maker alone; the server sets that.
-        ...(personal ? {} : { audience: { mode: f.mode, teams: f.mode === 'teams' ? f.teams : [], people: f.mode === 'people' ? f.people : [] } }),
+        ...(shared ? (existing ? {} : { calendar: f.calendar }) : personal ? {} : { audience: { mode: f.mode, teams: f.mode === 'teams' ? f.teams : [], people: f.mode === 'people' ? f.people : [] } }),
         ...(existing && on && scope === 'following' ? { onDay: on.onDay, following: true } : {}),
       };
       return existing ? updateCompanyEvent(existing.id, { rev: useRev, ...body }) : createCompanyEvent({ clientId, ...body });
@@ -131,16 +141,16 @@ export default function CompanyEventForm({ day, time, draft, you, existing, copy
     : !f.allDay && several && !f.endTime ? 'Pick an end time for the last day, or tick All day.'
     : !f.allDay && !several && f.endTime && f.endTime <= f.startTime ? 'The end time must be after the start time.'
     : !only && !several && repeatProblem(f.repeat, f.day) ? repeatProblem(f.repeat, f.day)
-    : !only && !personal && f.mode === 'teams' && !f.teams.length ? 'Pick at least one team.'
-    : !only && !personal && f.mode === 'people' && !f.people.length ? 'Pick at least one person.' : '';
+    : !only && !personal && !shared && f.mode === 'teams' && !f.teams.length ? 'Pick at least one team.'
+    : !only && !personal && !shared && f.mode === 'people' && !f.people.length ? 'Pick at least one person.' : '';
   // A changed form over an old event keeps people who have since left, which the check would refuse: it then says nothing.
   const audience = { mode: f.mode, teams: f.mode === 'teams' ? f.teams : [], people: f.mode === 'people' ? [...f.people].sort() : [] };
   const lastDay = several ? f.endDay : f.day;
-  const clash = useClashes(personal || !f.day || lastDay < f.day || (f.mode === 'teams' && !f.teams.length) || (f.mode === 'people' && !f.people.length) ? null : { kind: f.kind, day: f.day, endDay: lastDay, audience }).data;
+  const clash = useClashes(personal || shared || !f.day || lastDay < f.day || (f.mode === 'teams' && !f.teams.length) || (f.mode === 'people' && !f.people.length) ? null : { kind: f.kind, day: f.day, endDay: lastDay, audience }).data;
   // Private and shared do not turn into each other.
-  const kinds = existing ? (personal ? [] : you.canAdd.filter((k) => k !== 'personal')) : you.canAdd;
+  const kinds = shared ? cal?.kinds ?? [] : existing ? (personal ? [] : you.canAdd.filter((k) => k !== 'personal')) : you.canAdd;
   const [finding, setFinding] = useState(false);
-  const canFind = !personal && f.kind !== 'deadline' && f.kind !== 'announcement' && !several && !!f.day && (f.mode === 'people' ? f.people.length > 0 : f.mode === 'teams' && f.teams.length > 0);
+  const canFind = !personal && !shared && f.kind !== 'deadline' && f.kind !== 'announcement' && !several && !!f.day && (f.mode === 'people' ? f.people.length > 0 : f.mode === 'teams' && f.teams.length > 0);
   const [tried, setTried] = useState(false);
   const flip = (list: string[], id: string, on: boolean) => (on ? [...list, id] : list.filter((x) => x !== id));
 
@@ -160,6 +170,14 @@ export default function CompanyEventForm({ day, time, draft, you, existing, copy
       {existing?.repeat && scope === 'all' && on && existing.day < on.onDay && <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-800">You are changing every date, also the ones that have passed.</p>}
       <div><label htmlFor="cc-title" className={LABEL}>Title</label>
         <input id="cc-title" data-autofocus value={f.title} maxLength={120} onChange={(e) => set({ title: e.target.value })} placeholder={personal ? 'e.g. Dentist' : 'e.g. Monthly review'} className={FIELD} /></div>
+      {!only && addTo.length > 0 && (
+        <div><label htmlFor="cc-calendar" className={LABEL}>Calendar</label>
+          <select id="cc-calendar" value={f.calendar} onChange={(e) => pickCalendar(e.target.value)} className={FIELD}>
+            <option value="">{you.canAdd.length > 1 ? 'No shared calendar' : 'My own calendar'}</option>
+            {addTo.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select></div>
+      )}
+      {shared && cal && <p className="text-sm text-gray-700">In “{cal.name}”. Seen by: {cal.label}.</p>}
       {!only && (
         <>
           {kinds.length > 1 && (
@@ -205,7 +223,7 @@ export default function CompanyEventForm({ day, time, draft, you, existing, copy
           {!f.several && (
             <RepeatFields day={f.day || day} value={f.repeat} onChange={(repeat) => set({ repeat })} />
           )}
-          {!personal && <fieldset>
+          {!personal && !shared && <fieldset>
             <legend className={LABEL}>Who is it for?</legend>
             <div role="radiogroup" aria-label="Who is it for?" className="mt-1.5 flex flex-wrap gap-2">
               {([['all', 'Everyone'], ['teams', wide ? 'Teams' : 'My team'], ['people', 'Chosen people']] as [AudienceMode, string][]).filter(([m]) => wide || m !== 'all').map(([m, label]) => (
