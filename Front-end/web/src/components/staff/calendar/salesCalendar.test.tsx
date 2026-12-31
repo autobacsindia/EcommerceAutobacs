@@ -86,6 +86,8 @@ it('moves by month and by the month picker, asking for just those weeks', async 
 it('a new event starts at a time still to come', () => {
   const at = (iso: string) => firstTime(TODAY, new Date(iso));
   expect([at('2026-12-21T02:00:00Z'), at('2026-12-21T09:40:00Z'), at('2026-12-21T18:00:00Z'), firstTime('2026-12-22')]).toEqual(['10:00', '16:00', '23:00', '10:00']);
+  // From January the office opens at 9.
+  expect([firstTime('2027-01-04', new Date('2027-01-02T02:00:00Z'), '09:00'), firstTime('2027-01-02', new Date('2027-01-02T02:00:00Z'), '09:00')]).toEqual(['09:00', '09:00']);
 });
 
 it('ticks hide a type, and the choice is remembered', async () => {

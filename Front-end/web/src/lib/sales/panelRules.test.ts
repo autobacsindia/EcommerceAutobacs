@@ -42,7 +42,7 @@ test('one move, then the GTM head: the hand-out still has two rounds', () => {
 });
 
 test('the follow-up days are the quick choices on a lead', () => {
-  const labels = nextChoices(new Date('2026-12-21T05:30:00Z')).map((c) => c.label);
+  const labels = nextChoices(new Date('2026-12-21T05:30:00Z'), '18:00').map((c) => c.label);
   expect(labels).toEqual(['In 1 hour', 'This evening (5 pm)', 'Tomorrow 11 am', 'In 3 days', 'In 7 days', 'In 15 days']);
   expect(FOLLOW_UP.map((f) => f.when)).toEqual(['In 1 hour', 'Next day', 'Day 3', 'Day 7', 'Day 15']);
   expect(JOURNEY[5].actions[0]).toContain('1 hour, the next day, day 3, day 7 and day 15');

@@ -5,6 +5,7 @@ import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
+import { hoursText, useOfficeHours } from '@/hooks/queries/useOfficeHours';
 import { errorMessage, rupees } from '@/components/staff/sales/types';
 
 /** One person's week, exactly as GET /staff/scorecard serves it (services/roleScorecardService.js). */
@@ -126,6 +127,9 @@ export default function RoleScorecard({ admin = false }: { admin?: boolean }) {
   });
 
   const first = q.data?.pages[0];
+  const lines = useOfficeHours();
+  // The hours at the end of the week on screen, so an old week shows the hours it was counted in.
+  const hours = first ? hoursText(lines, first.week.end) : '';
   const people = q.data?.pages.flatMap((p) => p.people) ?? [];
   const byTeam = new Map<string, ScoreCard[]>();
   people.forEach((p) => byTeam.set(p.teamLabel, [...(byTeam.get(p.teamLabel) ?? []), p]));
@@ -137,7 +141,7 @@ export default function RoleScorecard({ admin = false }: { admin?: boolean }) {
         <h1 className="text-2xl font-bold text-gray-900">Weekly scorecard</h1>
         <p className="text-sm text-gray-500">
           {first?.scope === 'self' ? 'Your week' : first?.scope === 'team' ? "Your team's week" : "Every team's week"}, Monday to Sunday, from what the panel already records.
-          Times count office hours only (Mon–Sat, 10 am – 6 pm).
+          Times count office hours only (Mon–Sat{hours && `, ${hours}`}).
         </p>
       </div>
 

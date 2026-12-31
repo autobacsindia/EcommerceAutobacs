@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Plus, ScanFace } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { hrApi } from '@/lib/hr/api';
 import { hrKeys } from '@/lib/hr/keys';
+import { hoursOn, useOfficeHours } from '@/hooks/queries/useOfficeHours';
 import { describeHrError } from '@/lib/hr/errors';
 import { currentMonthIST, dayLabel, minutesLabel, monthLabel, shiftMonth, timeLabel, todayIST } from '@/lib/hr/format';
 import type { AttendanceDay, FaceStatus, ManualPunchType } from '@/lib/hr/types';
@@ -52,7 +53,10 @@ function AddPunch({ employeeId, onDone }: { employeeId: string; onDone: () => vo
   const qc = useQueryClient();
   const [date, setDate] = useState(() => todayIST());
   const [type, setType] = useState<ManualPunchType>('in');
-  const [time, setTime] = useState('10:00');
+  // Until HR picks a time: the opening time of the day chosen.
+  const [picked, setTime] = useState<string | null>(null);
+  const officeHours = useOfficeHours();
+  const time = picked ?? hoursOn(officeHours, date)?.start ?? '';
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const idRef = useRef(newPunchId());
