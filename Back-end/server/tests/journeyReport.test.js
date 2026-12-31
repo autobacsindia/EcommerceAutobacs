@@ -240,6 +240,7 @@ describe('who may see what', () => {
     user = who;
     const status = async (path) => (await request(app).get(path)).status;
     expect(await status('/journey/report')).toBe(totals);
+    if (totals === 200) expect((await request(app).get('/journey/report')).body.data.seesCustomers).toBe(customers === 200);
     expect(await status('/journey/history')).toBe(totals);
     expect(await status('/journey/customers')).toBe(customers);
   });

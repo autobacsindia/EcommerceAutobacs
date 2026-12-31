@@ -33,11 +33,13 @@ const only = (may) => (req, res, next) => {
 };
 const send = (read) => asyncHandler(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
-  res.json({ success: true, data: await read(req.query) });
+  res.json({ success: true, data: await read(req.query, req.user) });
 });
 
-router.get('/report', protect, only(canSeeReport), send(getReport));
-router.get('/history', protect, only(canSeeReport), send(getHistory));
+router.get('/report', protect, only(canSeeReport), send(async (query, user) => ({
+  ...await getReport(query), seesCustomers: canSeeCustomers(user), // per person, so never in the shared cache
+})));
+router.get('/history', protect, only(canSeeReport), send((query) => getHistory(query)));
 router.get('/customers', protect, only(canSeeCustomers), send(async (query) => ({ customers: await getCustomers(query) })));
 
 export default router;

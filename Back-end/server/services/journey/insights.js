@@ -62,10 +62,16 @@ export function insightsOf(report) {
   }
   if (payment.people >= MIN_PEOPLE / 3 && payment.left >= MIN_FAULT_PEOPLE) {
     const { refused = 0, closed = 0 } = payment.known ?? {};
-    add('payment', refused ? 'fault' : 'pattern', 500 + payment.left,
+    if (refused >= MIN_FAULT_PEOPLE) {
+      add('declined', 'fault', 900 + refused,
+        `${people(refused)} had a payment declined and did not buy`,
+        `${people(payment.people)} reached payment.`,
+        'Check Razorpay for one bank or payment method failing more than the others.');
+    }
+    add('payment', 'pattern', 500 + payment.left,
       `${people(payment.left)} opened the payment window and did not pay`,
       `${people(payment.people)} reached payment. Of those who did not pay, ${refused} had a payment declined and ${closed} closed the window.`,
-      'Send them a new payment link soon (Sales has them under Follow-ups). If many were declined, check Razorpay for one bank or method failing.');
+      'Send them a new payment link soon (Sales has them under Follow-ups).');
   }
 
   const empty = report.emptySearches.filter((s) => s.empty >= MIN_SEARCHES).slice(0, 3);
