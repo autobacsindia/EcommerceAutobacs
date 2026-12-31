@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { bankCode } from './api';
+import RatingBadge from '@/components/supplierRatings/RatingBadge';
 import { listSuppliers, supplierKeys, type Supplier } from './suppliers';
 
 export const payLine = (s: Supplier) => (s.payment.method === 'none'
@@ -40,7 +41,7 @@ export function SupplierSuggestions({ query, onPick, label = 'Saved suppliers' }
       {rows.map((s) => (
         <li key={s.id}>
           <button type="button" role="option" aria-selected={false} onClick={() => onPick(s)} className="w-full px-3 py-2 text-left text-sm hover:bg-blue-50">
-            <span className="font-medium text-gray-900">{s.name}</span>
+            <span className="mr-2 font-medium text-gray-900">{s.name}</span><RatingBadge rating={s.rating} />
             <span className="block text-xs text-gray-500">{payLine(s)}</span>
           </button>
         </li>
@@ -60,7 +61,7 @@ export default function SupplierPicker({ picked, onPick }: { picked: Supplier | 
       <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm">
         <div className="flex items-start justify-between gap-2">
           <div>
-            <p className="font-semibold text-gray-900">{picked.name}</p>
+            <p className="flex flex-wrap items-center gap-2 font-semibold text-gray-900">{picked.name}<RatingBadge rating={picked.rating} label /></p>
             <p className="text-gray-700">{payLine(picked)}</p>
             {picked.phone && <p className="text-gray-600">{picked.phone}</p>}
           </div>

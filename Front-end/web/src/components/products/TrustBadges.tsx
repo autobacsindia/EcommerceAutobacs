@@ -15,7 +15,7 @@ export default function TrustBadges() {
       </div>
       
       <div className="flex items-center gap-3">
-        <div className="p-2 bg-green-50 rounded-full text-green-600">
+        <div className="p-2 bg-green-50 rounded-full text-green-700">
           <Truck className="h-5 w-5" />
         </div>
         <div>
@@ -25,7 +25,7 @@ export default function TrustBadges() {
       </div>
 
       <div className="flex items-center gap-3">
-        <div className="p-2 bg-orange-50 rounded-full text-orange-600">
+        <div className="p-2 bg-orange-50 rounded-full text-orange-700">
           <RotateCcw className="h-5 w-5" />
         </div>
         <div>

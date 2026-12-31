@@ -227,7 +227,7 @@ export default function TermsPage() {
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="bg-obsidian border border-hairline rounded-lg p-8">
             <p className="text-ink-muted font-display text-sm mb-8">
-              Last Updated: {lastUpdated} <span className="text-ink-muted/70">(version {CURRENT_TERMS_VERSION})</span>
+              Last Updated: {lastUpdated} <span className="text-ink-muted">(version {CURRENT_TERMS_VERSION})</span>
             </p>
 
             <div className="space-y-8">

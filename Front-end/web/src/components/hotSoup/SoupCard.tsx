@@ -97,6 +97,9 @@ export default function SoupCard({ item, admin, showOwner = false, reasons }: {
         Held {heldFor(item.heldMin)} · {item.pct}% of its time · {item.late ? 'was due' : 'due'} {formatDateTimeIST(item.dueAt)}
         {showOwner && <> · <span className="font-medium text-gray-800">{holderLabel(item.owner)}</span>{item.owner.team && item.owner.source !== 'team' ? ` (${TEAMS[item.owner.team] || item.owner.team})` : ''}</>}
       </p>
+      {item.subject === 'task' && item.owner.source === 'team' && (
+        <p className="mt-1 text-xs font-medium text-gray-800">Whoever had this has left. Open it to mark it done, take it over or give it to someone.</p>
+      )}
       {item.lastReason && (
         <p className="mt-1 text-xs text-gray-700">
           <MessageSquareWarning aria-hidden className="mr-1 inline h-3.5 w-3.5 text-gray-500" />

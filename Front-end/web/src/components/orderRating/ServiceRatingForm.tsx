@@ -68,7 +68,7 @@ export default function ServiceRatingForm({ initialStars = 0, initialComment = '
               aria-pressed={stars === n}
               className="p-1"
             >
-              <Star className={`h-9 w-9 ${shown >= n ? 'fill-gold text-gold' : 'text-hairline'}`} />
+              <Star className={`h-9 w-9 ${shown >= n ? 'fill-gold text-gold' : 'text-[var(--field-line)]'}`} />
             </button>
           ))}
           <span className="ml-2 text-[14px] text-ink-muted" aria-live="polite">{LABELS[shown] || ''}</span>

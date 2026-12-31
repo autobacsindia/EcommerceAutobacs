@@ -235,9 +235,9 @@ const ROLES: Role[] = [
   },
   {
     name: 'Procurement', args: ['procurement'],
-    visible: [...TOP, 'Orders', 'Supplier enquiries', 'Deliveries', 'Returns', 'Delivered', 'Suppliers', 'Supplier partners', 'Courier partners', 'Price calculator', 'Shipping calculator', 'Problems', 'Payments'],
+    visible: [...TOP, 'Orders', 'Supplier enquiries', 'Deliveries', 'Returns', 'Delivered', 'Suppliers', 'Supplier ratings', 'Supplier partners', 'Courier partners', 'Price calculator', 'Shipping calculator', 'Problems', 'Payments'],
     more: ['Delivery fees', ...MORE],
-    before: [...OLD_TOP, 'Orders', 'Deliveries', 'Delivered', 'Returns', 'Payments', 'Suppliers', 'Courier partners', 'Supplier partners', 'Supplier enquiries', 'Price calculator', 'Shipping calculator', 'Delivery fees', ...MORE],
+    before: [...OLD_TOP, 'Orders', 'Deliveries', 'Delivered', 'Returns', 'Payments', 'Suppliers', 'Supplier ratings', 'Courier partners', 'Supplier partners', 'Supplier enquiries', 'Price calculator', 'Shipping calculator', 'Delivery fees', ...MORE],
   },
   {
     name: 'Accounts', args: ['accounts'],

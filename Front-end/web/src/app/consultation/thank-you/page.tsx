@@ -87,7 +87,7 @@ export default function ConsultationThankYouPage() {
           </Link>
         </div>
 
-        <p className="mt-8 text-center font-display text-sm text-ink/60">
+        <p className="mt-8 text-center font-display text-sm text-ink-muted">
           Need us sooner?{' '}
           <a href={`tel:${SUPPORT_PHONE_TEL}`} className="inline-flex items-center gap-1 text-gold hover:underline">
             <Phone className="h-3.5 w-3.5" /> {SUPPORT_PHONE_DISPLAY}

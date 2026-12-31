@@ -65,6 +65,7 @@
     "sweep-dead-product-images": "node --import=dotenv/config scripts/sweep-dead-product-images.js",
     "backfill-variant-images": "node --import=dotenv/config scripts/backfill-variant-images.js",
     "repair-primary-image": "node --import=dotenv/config scripts/repair-primary-image.js",
+    "release-leaver-tasks": "node scripts/release-leaver-tasks.js",
     "purge-test-account-data": "node --import=dotenv/config scripts/purge-test-account-data.js",
     "import-clickup": "node --import=dotenv/config scripts/import-clickup.js",
     "backfill-chat-thread-follows": "node --import=dotenv/config scripts/backfill-chat-thread-follows.js",
@@ -146,7 +147,8 @@
     "audit-vehicle-candidates": "node scripts/audit-vehicle-candidates.js",
     "backtest-incentives": "node scripts/backtest-incentives.js",
     "create-hr-indexes": "node scripts/create-hr-indexes.js",
-    "create-supplier-bill-indexes": "node scripts/create-supplier-bill-indexes.js"
+    "create-supplier-bill-indexes": "node scripts/create-supplier-bill-indexes.js",
+    "create-supplier-feedback-indexes": "node scripts/create-supplier-feedback-indexes.js"
   },
   "engines": {
     "node": ">=20.19.0"

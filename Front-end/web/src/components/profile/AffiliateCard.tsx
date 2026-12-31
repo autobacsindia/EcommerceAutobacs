@@ -86,7 +86,7 @@ export default function AffiliateCard() {
           </div>
           <Link
             href="/affiliates"
-            className="shrink-0 inline-flex items-center gap-1 text-[12px] font-display font-bold uppercase tracking-[0.12em] text-gold hover:text-gold/80 transition"
+            className="shrink-0 inline-flex items-center gap-1 text-[12px] font-display font-bold uppercase tracking-[0.12em] text-gold hover:text-gold transition"
           >
             Learn more <ChevronRight className="h-3 w-3" aria-hidden />
           </Link>

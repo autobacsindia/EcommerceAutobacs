@@ -47,8 +47,8 @@ export function ActionMessageCard({ title, detail, next, tone = 'success', visib
       className={`flex w-[calc(100vw-2rem)] max-w-md items-start gap-3 rounded-xl border border-gray-300 bg-white p-4 text-sm shadow-xl transition-opacity duration-200 motion-reduce:transition-none ${visible ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
     >
       {tone === 'warning'
-        ? <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" aria-hidden="true" />
-        : <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" aria-hidden="true" />}
+        ? <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
+        : <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" aria-hidden="true" />}
       <div className="min-w-0 flex-1 space-y-1 break-words">
         <p className="font-semibold text-gray-900">{title}</p>
         {detail && <p className="text-gray-700">{detail}</p>}

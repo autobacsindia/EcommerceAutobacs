@@ -201,6 +201,7 @@
   --rv-muted: #5b6561;
   --rv-line: #c3cbc7;
   --rv-line-soft: #e1e6e3;
+  --rv-field-line: #707b76; /* 3:1 on white: the edge is what shows where to type */
   --rv-green: #0a5c33;
   --rv-green-dark: #084a29;
   --rv-green-tint: #eef6f1;
@@ -240,9 +241,9 @@
 .rv-careers-page .rv-req { color: var(--rv-red); font-weight: 700; }
 .rv-careers-page .rv-opt { font-weight: 400; color: var(--rv-muted); }
 
-.rv-careers-page .rv-input { display: block; width: 100%; min-height: 50px; box-sizing: border-box; padding: 12px 14px; background: #ffffff; border: 1.5px solid var(--rv-line); border-radius: 10px; font-family: inherit; font-size: 16px; line-height: 1.4; color: var(--rv-ink); outline: none; transition: border-color 0.15s, box-shadow 0.15s; }
-.rv-careers-page .rv-input::placeholder { color: #87918d; }
-.rv-careers-page .rv-input:hover { border-color: #95a19b; }
+.rv-careers-page .rv-input { display: block; width: 100%; min-height: 50px; box-sizing: border-box; padding: 12px 14px; background: #ffffff; border: 1.5px solid var(--rv-field-line); border-radius: 10px; font-family: inherit; font-size: 16px; line-height: 1.4; color: var(--rv-ink); outline: none; transition: border-color 0.15s, box-shadow 0.15s; }
+.rv-careers-page .rv-input::placeholder { color: var(--rv-muted); }
+.rv-careers-page .rv-input:hover { border-color: var(--rv-muted); }
 .rv-careers-page .rv-input:focus { border-color: var(--rv-green); box-shadow: 0 0 0 3px rgba(10, 92, 51, 0.15); }
 .rv-careers-page .rv-textarea { min-height: 140px; resize: vertical; line-height: 1.65; }
 .rv-careers-page .rv-select-wrap { position: relative; }
@@ -257,7 +258,7 @@
 
 /* Upload zones */
 .rv-careers-page .rv-upload-zone,
-.rv-careers-page .rv-pdf-zone { padding: 1.5rem 1.25rem; text-align: center; background: #fafbfa; border: 1.5px dashed #9aa6a0; border-radius: 12px; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
+.rv-careers-page .rv-pdf-zone { padding: 1.5rem 1.25rem; text-align: center; background: #fafbfa; border: 1.5px dashed var(--rv-field-line); border-radius: 12px; cursor: pointer; transition: border-color 0.2s, background 0.2s; }
 .rv-careers-page .rv-upload-zone:hover,
 .rv-careers-page .rv-pdf-zone:hover,
 .rv-careers-page .rv-upload-zone:focus-visible,
@@ -276,7 +277,7 @@
 
 /* "How did you find us?" choices */
 .rv-careers-page .rv-source-list { display: flex; flex-wrap: wrap; gap: 10px; }
-.rv-careers-page .rv-fmt-btn { display: inline-flex; align-items: center; min-height: 42px; padding: 8px 18px; background: #ffffff; border: 1.5px solid var(--rv-line); border-radius: 999px; font-family: inherit; font-size: 14px; font-weight: 500; color: var(--rv-ink); cursor: pointer; transition: border-color 0.15s, background 0.15s, color 0.15s; }
+.rv-careers-page .rv-fmt-btn { display: inline-flex; align-items: center; min-height: 42px; padding: 8px 18px; background: #ffffff; border: 1.5px solid var(--rv-field-line); border-radius: 999px; font-family: inherit; font-size: 14px; font-weight: 500; color: var(--rv-ink); cursor: pointer; transition: border-color 0.15s, background 0.15s, color 0.15s; }
 .rv-careers-page .rv-fmt-btn:hover { border-color: var(--rv-green); }
 .rv-careers-page .rv-fmt-btn.active { background: var(--rv-green); border-color: var(--rv-green); color: #ffffff; }
 

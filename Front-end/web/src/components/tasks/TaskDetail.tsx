@@ -28,6 +28,7 @@ import { TimePanel, TimerButton, useTaskTime } from './Timer';
 import { Avatar, AvatarStack, DuePill, DueTimeSelect, PriorityFlag, StatusPill, quietControl, statusSelectClass } from './ui';
 import { DueApprovalPanel } from './dueRules';
 import { NewDatePanel } from './lateDates';
+import { LeaverPanel } from './leaverTask';
 import { dueRequired, useAskDue } from './DuePrompt';
 import { ListPicker } from './spaces';
 import { ProjectPicker } from './ProjectPicker';
@@ -279,10 +280,12 @@ const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((
  */
 export function PeopleLine({ people, empty }: { people: Person[]; empty: string }) {
   if (!people.length) return <span className="text-gray-400">{empty}</span>;
+  const left = people.filter((p) => p.left);
   return (
     <span data-testid="people-line" className="inline-flex min-w-0 max-w-full items-center gap-2 align-middle">
       <span className="shrink-0"><AvatarStack people={people} max={5} size="sm" /></span>
-      <span className="min-w-0 truncate" title={people.map((p) => p.name).join(', ')}>{firstNames(people)}</span>
+      <span className="min-w-0 truncate" title={people.map((p) => (p.left ? `${p.name} (left)` : p.name)).join(', ')}>{firstNames(people)}</span>
+      {left.length > 0 && <span className="shrink-0 rounded-full bg-gray-100 px-1.5 text-[11px] font-medium text-gray-600">{left.length === people.length ? 'left' : `${firstNames(left)} left`}</span>}
     </span>
   );
 }
@@ -306,7 +309,7 @@ function AssigneesField({ task, choices, saving, onSave }: {
     if (!next.length) { toast.error('Keep at least one person on the task.'); return; }
     onSave(next);
   };
-  const byId = new Map([...now.map((p) => [p.id, p] as const), ...choices.map((p) => [p.id, p] as const)]);
+  const byId = new Map<string, Person>([...now.map((p) => [p.id, p] as const), ...choices.map((p) => [p.id, p] as const)]);
   return (
     <AssigneePicker
       people={choices}
@@ -353,7 +356,7 @@ function FollowersField({ task, choices, onGone }: { task: Task; choices: Assign
       follow.mutate({ remove: [me.id] });
     } else follow.mutate({ add: [me.id] });
   };
-  const byId = new Map([...task.followers.map((p) => [p.id, p] as const), ...choices.map((p) => [p.id, p] as const)]);
+  const byId = new Map<string, Person>([...task.followers.map((p) => [p.id, p] as const), ...choices.map((p) => [p.id, p] as const)]);
   const shown = (draft ?? ids).map((id) => byId.get(id)).filter((p): p is Person => !!p);
   return (
     <span className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
@@ -687,6 +690,7 @@ export default function TaskDetail({ id, base, onClose, onOpen, nav }: {
       </header>
 
       <WaitingWarning task={task} onOpen={onOpen} />
+      <LeaverPanel task={task} choices={reassignTo} saving={save.isPending} onDone={() => setStatus('done')} onGive={(assigneeIds) => save.mutate({ assigneeIds })} />
       <DueApprovalPanel task={task} />
       <div ref={newDateRef} className="empty:hidden"><NewDatePanel task={task} askNonce={askDate} /></div>
       {task.personal && (

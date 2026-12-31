@@ -208,7 +208,7 @@ describe('repeating events', () => {
     expect(items.map((i) => [i.day, i.time])).toEqual([[day, '11:00'], [later(8), '15:00'], [later(21), '11:00']]);
     await call(owner, 'patch', `/events/${e.id}`, { rev: 2, onDay: later(14), startTime: '09:00' }).expect(404);
     await call(owner, 'patch', `/events/${e.id}`, { rev: 2, onDay: later(1), startTime: '09:00' }).expect(404);
-    await call(owner, 'patch', `/events/${e.id}`, { rev: 2, onDay: later(7), title: 'x' }).expect(400);
+    await call(owner, 'patch', `/events/${e.id}`, { rev: 2, onDay: later(7), audience: team('accounts') }).expect(400);
   });
   it('cancelling a series that has run keeps the past dates and drops the future', async () => {
     const owner = await h.admin();

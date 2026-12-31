@@ -69,7 +69,7 @@ function cleanExpectedBy(value, now) {
 /** Tell the people who act next. Best effort: the Approvals page is the real list. */
 async function tell(filter, url, title, body, tag) {
   try {
-    const people = await userRepository.model.find(filter).select('_id role').lean();
+    const people = await userRepository.model.find(await userRepository.withoutLeft(filter)).select('_id role').lean();
     if (people.length) await sendToUsers(people.map((u) => ({ userId: idOf(u), url: url(u) })), { title, body, tag });
   } catch (err) {
     console.error('[OnOrder] push failed (ignored):', err.message);

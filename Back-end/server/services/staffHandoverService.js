@@ -48,7 +48,7 @@ async function teamHead(d) {
 }
 async function recipientFor(d) {
   if (d.successor) {
-    const person = await userRepository.findById(d.successor);
+    const [person] = await userRepository.findChatUsersByIds([d.successor]);
     return isActiveStaff(person) ? person : null;
   }
   return teamHead(d);

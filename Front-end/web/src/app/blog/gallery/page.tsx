@@ -82,13 +82,13 @@ function GalleryContent() {
   return (
     <div>
       {/* Header */}
-      <div className="bg-linear-to-r from-gold to-gold text-ink py-14 px-4">
+      <div className="bg-gold text-white py-14 px-4">
         <div className="max-w-4xl mx-auto">
           <div className="flex items-center gap-3 mb-3">
             <ImageIcon className="h-8 w-8 opacity-80" />
             <h1 className="text-4xl font-bold">Photo Gallery</h1>
           </div>
-          <p className="text-white/85 text-lg">Events, products and behind-the-scenes moments</p>
+          <p className="text-white text-lg">Events, products and behind-the-scenes moments</p>
         </div>
       </div>
 
@@ -181,9 +181,9 @@ function GalleryContent() {
             <div className="text-center">
               <p className="text-ink font-medium">{items[lightbox.index].title}</p>
               {items[lightbox.index].description && (
-                <p className="text-ink/70 text-sm mt-1">{items[lightbox.index].description}</p>
+                <p className="text-ink-muted text-sm mt-1">{items[lightbox.index].description}</p>
               )}
-              <p className="text-ink/40 text-xs mt-1">{lightbox.index + 1} / {items.length}</p>
+              <p className="text-ink-muted text-xs mt-1">{lightbox.index + 1} / {items.length}</p>
             </div>
           </div>
 

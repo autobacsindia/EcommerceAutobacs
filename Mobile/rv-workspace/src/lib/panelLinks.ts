@@ -24,7 +24,7 @@ const SECTION: Record<string, string[]> = {
   'roav-points/all': ['roav-points-all'], sales: ['orders'], 'sales-inbox': ['sales-inbox'], 'sales-ratings': ['sales-ratings'],
   'sales-report': ['sales-report'], 'sales/coupons': ['sales-coupons'], 'sales/new': ['quotation-new'], 'sales/pay-first': ['pay-first'],
   'sales/qr-coupons': ['qr-coupons'], 'sales/quotations': ['quotations'], scorecard: ['scorecard'], 'shipping-calculator': ['shipping-calculator'],
-  'site-errors': ['site-errors'], sprocket: ['sprocket'], 'supplier-enquiries': ['enquiries'], suppliers: ['suppliers'], support: ['support'],
+  'site-errors': ['site-errors'], sprocket: ['sprocket'], 'supplier-enquiries': ['enquiries'], suppliers: ['suppliers'], 'supplier-ratings': ['supplier-ratings'], support: ['support'],
   training: ['training'], 'whatsapp-chats': ['whatsapp-chats'], marketing: ['marketing'],
 };
 

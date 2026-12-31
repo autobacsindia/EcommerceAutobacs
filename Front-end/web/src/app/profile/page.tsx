@@ -301,7 +301,7 @@ export default function ProfilePage() {
                 </svg>
                 <div className="flex-1">
                   <h3 className="text-sm font-display font-bold text-yellow-700 uppercase tracking-wide">Email Not Verified</h3>
-                  <p className="mt-1 text-sm text-yellow-700/80 font-display">
+                  <p className="mt-1 text-sm text-yellow-700 font-display">
                     Please verify your email address to access all features. Check your inbox for the verification email.
                   </p>
                   {resendMessage && (
@@ -448,18 +448,18 @@ export default function ProfilePage() {
               </button>
             )}
             {user?.role === 'admin' && (
-              <Link href="/admin/dashboard" className="flex items-center gap-2 bg-obsidian-raised hover:bg-gold text-ink/70 hover:text-obsidian font-display font-bold uppercase tracking-[0.12em] px-4 py-2 rounded-lg transition-colors text-sm">
+              <Link href="/admin/dashboard" className="flex items-center gap-2 bg-obsidian-raised hover:bg-gold text-ink/70 hover:text-white font-display font-bold uppercase tracking-[0.12em] px-4 py-2 rounded-lg transition-colors text-sm">
                 <Shield className="h-4 w-4" />
                 Admin Dashboard
               </Link>
             )}
             {user?.role === 'staff' && (
-              <Link href="/team" className="flex items-center gap-2 bg-obsidian-raised hover:bg-gold text-ink/70 hover:text-obsidian font-display font-bold uppercase tracking-[0.12em] px-4 py-2 rounded-lg transition-colors text-sm">
+              <Link href="/team" className="flex items-center gap-2 bg-obsidian-raised hover:bg-gold text-ink/70 hover:text-white font-display font-bold uppercase tracking-[0.12em] px-4 py-2 rounded-lg transition-colors text-sm">
                 <Shield className="h-4 w-4" />
                 Team Panel
               </Link>
             )}
-            <button onClick={handleLogout} className="bg-obsidian-raised hover:bg-red-500/20 text-red-600 hover:text-red-600 border border-hairline hover:border-red-500/30 font-display font-bold px-4 py-2 rounded-full transition-colors text-[15px]">
+            <button onClick={handleLogout} className="bg-obsidian-raised hover:bg-red-500/10 text-red-600 hover:text-red-600 border border-hairline hover:border-red-500/30 font-display font-bold px-4 py-2 rounded-full transition-colors text-[15px]">
               Logout
             </button>
           </div>

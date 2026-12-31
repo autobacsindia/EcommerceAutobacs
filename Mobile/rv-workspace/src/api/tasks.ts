@@ -24,7 +24,8 @@ export const PICKABLE_STATUSES: { value: Exclude<TaskStatus, 'waiting'>; label: 
   { value: 'done', label: 'Done' },
 ];
 
-export type Person = { id: string | null; name: string };
+/** `left`: no longer works here (sent for the people on an open task; absent on older servers). */
+export type Person = { id: string | null; name: string; left?: boolean };
 export type TaskFile = { url: string; name: string; mime: string; size: number; kind: string; /** Task files only: the server says whether you may remove it. */ canRemove?: boolean };
 
 type DateAsk = { status: 'pending' | 'approved' | 'rejected'; dueOn: string; waitingOn?: string | null; requestedBy: Person; decidedBy: Person | null };
@@ -50,6 +51,8 @@ export type TaskRow = {
   danger: boolean;
   needsAccept: boolean;
   assignees: Person[];
+  /** Everyone on it has left: its team may finish it, take it over or pass it on. */
+  orphaned?: boolean;
   createdBy: Person;
   project: string | null;
   /** Which list of its project, and which list of its team's space. */
@@ -81,6 +84,8 @@ export type TaskRow = {
   rev: number;
   can: {
     status: boolean; comment: boolean; checklist: boolean; accept: boolean; edit: boolean;
+    /** May change who does it (absent on older servers: whoever may edit it). */
+    reassign?: boolean;
     /** May follow / unfollow it themselves (absent on older servers). */
     follow?: boolean;
     /** May choose who else follows it: whoever gave it, the team head, the admin. */

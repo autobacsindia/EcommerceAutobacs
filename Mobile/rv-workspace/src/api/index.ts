@@ -62,6 +62,8 @@ import { createImportsApi, createMockImportsApi, type ImportsApi } from './impor
 import { createMockPayReportsApi, createPayReportsApi, type PayReportsApi } from './payReports';
 import { createSupplierLedgerApi, type SupplierLedgerApi } from './supplierLedger';
 import { createMockSupplierLedgerApi } from './supplierLedgerMock';
+import { createSupplierFeedbackApi, type SupplierFeedbackApi } from './supplierFeedback';
+import { createMockSupplierFeedbackApi } from './supplierFeedbackMock';
 import { createSupplierBillsApi, type SupplierBillsApi } from './supplierBills';
 import { createMockSupplierBillsApi } from './supplierBillsMock';
 import { createGtmApi, type GtmApi } from './gtm';
@@ -126,6 +128,8 @@ export const supplierLedgerApi: SupplierLedgerApi = IS_MOCK ? createMockSupplier
 export const bankTransfersApi: BankTransfersApi = IS_MOCK
   ? createMockBankTransfersApi(async (id) => (await workApi.bankTransfers(null, 'all')).transfers.find((t) => t.id === id)) : createBankTransfersApi(real().http);
 
+/** How suppliers did on past orders. */
+export const supplierFeedbackApi: SupplierFeedbackApi = IS_MOCK ? createMockSupplierFeedbackApi() : createSupplierFeedbackApi(real().http);
 /** Subscriptions and dues, and the bills we owe suppliers. */
 export const duesApi: DuesApi = IS_MOCK ? createMockDuesApi() : createDuesApi({ http: real().http, isWeb: Platform.OS === 'web' });
 export const supplierBillsApi: SupplierBillsApi = IS_MOCK ? createMockSupplierBillsApi() : createSupplierBillsApi({ http: real().http, isWeb: Platform.OS === 'web' });

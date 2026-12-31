@@ -20,6 +20,7 @@ import { errorMessage, queuesApi, supplyApi, type SupplierRow, type SupplierStat
 import { useAccess } from '../src/auth/session';
 import { formatWhen } from '../src/lib/dates';
 import { SUPPLIER_CREDIT_KEY, SUPPLIERS_KEY } from '../src/work/keys';
+import { RatingChip } from '../src/suppliers/RatingChip';
 import { colors, spacing } from '../src/theme';
 import { Button, Card, Chip, Screen, Segmented, T } from '../src/ui';
 import { ContactButtons } from '../src/ui/Contact';
@@ -76,6 +77,8 @@ function SupplierCard({ s }: { s: SupplierRow }) {
         </View>
         <T kind="caption">{[s.contactPerson, s.email, s.gstin ? `GST ${s.gstin}` : null, s.shipsFromCity ? `Ships from ${s.shipsFromCity}` : null].filter(Boolean).join(' · ')}</T>
       </View>
+      <RatingChip rating={s.rating} />
+      {s.rating && access.supplierRatings ? <Button label="See ratings" variant="ghost" onPress={() => router.push({ pathname: '/supplier-ratings/[id]', params: { id: s.id } })} /> : null}
       <Chip label={payLine(s.payment)} tone={hasPay ? 'grey' : 'warn'} />
       {s.can?.revealAccount ? <RevealAccount supplierId={s.id} /> : null}
       {s.bankChangedAt ? <T kind="small" style={{ color: colors.warn }}>Bank details changed {formatWhen(s.bankChangedAt)}{s.bankChangedBy ? ` by ${s.bankChangedBy}` : ''}</T> : null}

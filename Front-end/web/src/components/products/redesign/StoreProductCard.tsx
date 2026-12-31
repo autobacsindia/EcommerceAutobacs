@@ -221,9 +221,9 @@ export default function StoreProductCard({
 
         {/* Badges */}
         {/* z-[2]: the Save tag always sits above the ₹0 DELIVERY ribbon (z-1). */}
-        <div className="absolute left-2.5 top-2.5 z-[2] flex flex-col items-start gap-1.5">
+        <div className="absolute left-2.5 top-2.5 z-[2] flex max-w-[calc(100%-4rem)] flex-col items-start gap-1.5">
           {fitmentBadge && (
-            <span className="rounded-md bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white">
+            <span className="max-w-full rounded-md bg-emerald-700 px-2 py-1 text-[11px] font-bold text-white">
               ✓ Fits {fitmentBadge}
             </span>
           )}
@@ -233,7 +233,7 @@ export default function StoreProductCard({
             </span>
           )}
           {product.stock === 'backorder' && (
-            <span className="rounded-md bg-amber-500 px-2 py-1 text-[11px] font-semibold text-white">
+            <span className="rounded-md bg-amber-700 px-2 py-1 text-[11px] font-semibold text-white">
               Backorder
             </span>
           )}

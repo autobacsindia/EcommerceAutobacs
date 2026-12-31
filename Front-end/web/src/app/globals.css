@@ -8,6 +8,15 @@
      under it offsets by this, so a header change is made in one place. */
   --store-header-h: 0px;
 
+  /* Outline of a form field: resting, being typed in, wrong. ≥3:1 on every surface
+     in both themes (WCAG 1.4.11). The staff panel sets its own in panel.css. */
+  --field-line: #707b76;
+  --field-focus: var(--color-gold);
+  --field-bad: var(--color-danger);
+  /* A control that is switched off: quiet, clearly not pressable, still readable. */
+  --off-bg: #e3e8e6;
+  --off-ink: #5a6460;
+
   /* Brand palette */
   --brand-void:       #080808;
   --brand-carbon:     #0E0E0E;
@@ -96,6 +105,13 @@
   --color-link:            #0b6b9a;   /* 5.9:1 on white */
   --color-danger:          #cc0c39;   /* the same red the discount badge uses */
 
+  /* Tailwind's own steps miss AA on the tints we put them on (`bg-green-500/10`
+     badges and notes: 4.1–4.4:1). Same hues, a touch deeper. */
+  --color-red-600:    #cf000b;
+  --color-orange-700: #b23000;
+  --color-yellow-700: #8a5000;
+  --color-green-700:  #00702d;
+
   --font-display: var(--font-montserrat), system-ui, sans-serif;
 
   --ease-lux: cubic-bezier(0.16, 1, 0.3, 1);
@@ -121,7 +137,17 @@ textarea,
 select {
   color: var(--color-ink);
   background-color: var(--color-obsidian-raised);
-  border-color: var(--color-hairline);
+  border-color: var(--field-line);
+}
+/* This rule is unlayered, so it beats a `focus:border-*` or `border-red-500`
+   utility on the field. The two states that must show are therefore named here. */
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--field-focus);
+}
+:is(input, textarea, select):is([aria-invalid='true'], [class~='border-red-300'], [class~='border-red-400'], [class~='border-red-500'], [class~='border-danger']) {
+  border-color: var(--field-bad);
 }
 
 input::placeholder,
@@ -157,13 +183,6 @@ textarea::placeholder {
   body {
     color: var(--foreground);
     background-color: var(--background);
-  }
-
-  input,
-  textarea,
-  select {
-    color: #0f1111;
-    background-color: #ffffff;
   }
 }
 
@@ -436,10 +455,10 @@ textarea::placeholder {
   --color-ink-muted:       #94a09d;   /* 5.4:1 on --color-obsidian */
   /* Brand green, one step lighter so it still clears contrast on a dark
      surface. Same hue: this is the logo colour, not a theme colour. */
-  /* 4.9:1 on --color-obsidian-raised. #2f9c66 measured 4.45:1 there — under AA
-     by a hair, which is exactly the kind of miss a screenshot never shows. */
-  --color-gold:            #32a46b;
-  --color-gold-soft:       rgba(47, 156, 102, 0.14);
+  /* INK only: 6.4:1 on --color-obsidian-raised, 5.5:1 on a green tint. As a button it is
+     --brand-fill (below), dark enough to carry white. */
+  --color-gold:            #3fbd7e;
+  --color-gold-soft:       rgba(63, 189, 126, 0.14);
   --color-hairline:        #2a3233;
   /* As text on #171d1e the light values measure 2.91:1 and 2.99:1 — both
      unreadable. These are the same two hues, lifted until they clear AA. */
@@ -453,10 +472,10 @@ textarea::placeholder {
   --color-gray-50:  oklch(19% 0.005 265);
   --color-gray-100: oklch(23% 0.006 265);
   --color-gray-200: oklch(28% 0.007 265);
-  --color-gray-300: oklch(36% 0.008 265);
-  --color-gray-400: oklch(52% 0.010 265);
-  --color-gray-500: oklch(64% 0.011 265);
-  --color-gray-600: oklch(74% 0.011 265);
+  --color-gray-300: oklch(40% 0.008 265);
+  --color-gray-400: oklch(66% 0.010 265);
+  --color-gray-500: oklch(71% 0.011 265);
+  --color-gray-600: oklch(77% 0.011 265);
   --color-gray-700: oklch(83% 0.009 265);
   --color-gray-800: oklch(90% 0.006 265);
   --color-gray-900: oklch(96% 0.003 265);
@@ -468,10 +487,10 @@ textarea::placeholder {
   --color-slate-50:  oklch(19% 0.006 265);
   --color-slate-100: oklch(23% 0.007 265);
   --color-slate-200: oklch(28% 0.008 265);
-  --color-slate-300: oklch(36% 0.009 265);
-  --color-slate-400: oklch(52% 0.011 265);
-  --color-slate-500: oklch(64% 0.012 265);
-  --color-slate-600: oklch(74% 0.012 265);
+  --color-slate-300: oklch(40% 0.009 265);
+  --color-slate-400: oklch(66% 0.011 265);
+  --color-slate-500: oklch(71% 0.012 265);
+  --color-slate-600: oklch(77% 0.012 265);
   --color-slate-700: oklch(83% 0.010 265);
   --color-slate-800: oklch(90% 0.007 265);
   --color-slate-900: oklch(96% 0.004 265);
@@ -480,10 +499,10 @@ textarea::placeholder {
   --color-zinc-50:  oklch(19% 0 0);
   --color-zinc-100: oklch(23% 0 0);
   --color-zinc-200: oklch(28% 0 0);
-  --color-zinc-300: oklch(36% 0 0);
-  --color-zinc-400: oklch(52% 0 0);
-  --color-zinc-500: oklch(64% 0 0);
-  --color-zinc-600: oklch(74% 0 0);
+  --color-zinc-300: oklch(40% 0 0);
+  --color-zinc-400: oklch(66% 0 0);
+  --color-zinc-500: oklch(71% 0 0);
+  --color-zinc-600: oklch(77% 0 0);
   --color-zinc-700: oklch(83% 0 0);
   --color-zinc-800: oklch(90% 0 0);
   --color-zinc-900: oklch(96% 0 0);
@@ -492,18 +511,55 @@ textarea::placeholder {
   --color-neutral-50:  oklch(19% 0 0);
   --color-neutral-100: oklch(23% 0 0);
   --color-neutral-200: oklch(28% 0 0);
-  --color-neutral-300: oklch(36% 0 0);
-  --color-neutral-400: oklch(52% 0 0);
-  --color-neutral-500: oklch(64% 0 0);
-  --color-neutral-600: oklch(74% 0 0);
+  --color-neutral-300: oklch(40% 0 0);
+  --color-neutral-400: oklch(66% 0 0);
+  --color-neutral-500: oklch(71% 0 0);
+  --color-neutral-600: oklch(77% 0 0);
   --color-neutral-700: oklch(83% 0 0);
   --color-neutral-800: oklch(90% 0 0);
   --color-neutral-900: oklch(96% 0 0);
   --color-neutral-950: oklch(99% 0 0);
 
+  /* Status families, EVERY step of EVERY family. A step left out keeps its light
+     value and turns up as dark ink on a dark tint: that is how `text-amber-950`
+     on `bg-amber-50` shipped unreadable, and `text-red-600` on a dark card.
+       50–200   tints (badges, notes)
+       300      outlines: ≥3:1 on a card
+       400–600  icons, links, and solid buttons carrying the dark `text-white`
+       700–950  ink on a tint
+     Shared by the shop and the staff panel. Measured by panelDarkContrast.test.ts
+     and storeContrast.test.ts: ink ≥4.5:1 on cards, the page and its
+     own tints; `text-white` ≥4.5:1 on 500–900. */
+  --color-red-50: #2b1818; --color-red-100: #361d1c; --color-red-200: #4e2726; --color-red-300: #9c4e4d; --color-red-400: #f4595e; --color-red-500: #fe5b61; --color-red-600: #fe7172; --color-red-700: #ffafac; --color-red-800: #febab6; --color-red-900: #fed2cf; --color-red-950: #fee6e5;
+  --color-rose-50: #2b181a; --color-rose-100: #361d20; --color-rose-200: #4d272c; --color-rose-300: #9b4d59; --color-rose-400: #f25776; --color-rose-500: #fd587a; --color-rose-600: #fe6e87; --color-rose-700: #ffaeb7; --color-rose-800: #feb8bf; --color-rose-900: #ffd1d5; --color-rose-950: #fee6e8;
+  --color-pink-50: #29181f; --color-pink-100: #341d27; --color-pink-200: #4b2736; --color-pink-300: #974d6d; --color-pink-400: #e9599d; --color-pink-500: #f45aa4; --color-pink-600: #f96bac; --color-pink-700: #feaacc; --color-pink-800: #feb5d2; --color-pink-900: #fecfe1; --color-pink-950: #fee5ee;
+  --color-fuchsia-50: #251927; --color-fuchsia-100: #2e1f31; --color-fuchsia-200: #422a46; --color-fuchsia-300: #85538d; --color-fuchsia-400: #c966d9; --color-fuchsia-500: #d369e3; --color-fuchsia-600: #d978e8; --color-fuchsia-700: #e9aff2; --color-fuchsia-800: #edb8f5; --color-fuchsia-900: #f5cffa; --color-fuchsia-950: #fae5fd;
+  --color-purple-50: #211b2a; --color-purple-100: #292035; --color-purple-200: #3b2c4c; --color-purple-300: #76589a; --color-purple-400: #af71f2; --color-purple-500: #b775fe; --color-purple-600: #bd84fe; --color-purple-700: #d6b7ff; --color-purple-800: #dac0fe; --color-purple-900: #e6d5fe; --color-purple-950: #f1e8ff;
+  --color-violet-50: #1f1b2b; --color-violet-100: #262137; --color-violet-200: #362e4f; --color-violet-300: #6d5c9f; --color-violet-400: #9e78fc; --color-violet-500: #a380fe; --color-violet-600: #ab8efe; --color-violet-700: #cabcff; --color-violet-800: #d0c4ff; --color-violet-900: #dfd8fe; --color-violet-950: #edeafe;
+  --color-indigo-50: #1b1d2c; --color-indigo-100: #212339; --color-indigo-200: #2d3151; --color-indigo-300: #5b62a4; --color-indigo-400: #7e86fe; --color-indigo-500: #858efe; --color-indigo-600: #9099ff; --color-indigo-700: #bac3fe; --color-indigo-800: #c2cafe; --color-indigo-900: #d6dcfe; --color-indigo-950: #e8ecff;
+  --color-sky-50: #0f202a; --color-sky-100: #102836; --color-sky-200: #10384e; --color-sky-300: #15719d; --color-sky-400: #01a1e1; --color-sky-500: #03a7ea; --color-sky-600: #00b1f8; --color-sky-700: #86d2ff; --color-sky-800: #96d7ff; --color-sky-900: #bbe5ff; --color-sky-950: #dbf1ff;
+  --color-cyan-50: #0b2227; --color-cyan-100: #082a31; --color-cyan-200: #003b47; --color-cyan-300: #047689; --color-cyan-400: #03a7c2; --color-cyan-500: #00aeca; --color-cyan-600: #02b8d6; --color-cyan-700: #66daf4; --color-cyan-800: #7adff7; --color-cyan-900: #a8ebfb; --color-cyan-950: #d0f4fe;
+  --color-teal-50: #0c231f; --color-teal-100: #092c27; --color-teal-200: #003e36; --color-teal-300: #017a6d; --color-teal-400: #00ad9b; --color-teal-500: #0db3a1; --color-teal-600: #00beab; --color-teal-700: #69dfcd; --color-teal-800: #7ce3d3; --color-teal-900: #aaeee1; --color-teal-950: #d1f6ef;
+  --color-emerald-50: #10231a; --color-emerald-100: #112b1f; --color-emerald-200: #123d2b; --color-emerald-300: #1a7b56; --color-emerald-400: #06b079; --color-emerald-500: #09b77e; --color-emerald-600: #07c286; --color-emerald-700: #81deb1; --color-emerald-800: #8fe3ba; --color-emerald-900: #b5edd0; --color-emerald-950: #d6f6e5;
+  --color-green-50: #142216; --color-green-100: #162b1b; --color-green-200: #1c3c24; --color-green-300: #357a47; --color-green-400: #03b353; --color-green-500: #00ba56; --color-green-600: #2ac362; --color-green-700: #92dca1; --color-green-800: #9ee1ab; --color-green-900: #beecc6; --color-green-950: #dbf5df;
+  --color-lime-50: #192112; --color-lime-100: #1f2914; --color-lime-200: #2a3a19; --color-lime-300: #54752f; --color-lime-400: #9bd25b; --color-lime-500: #95cb54; --color-lime-600: #a0d466; --color-lime-700: #b5e285; --color-lime-800: #bae48f; --color-lime-900: #cfe8b7; --color-lime-950: #e4f3d7;
+  --color-yellow-50: #221e0d; --color-yellow-100: #2a250d; --color-yellow-200: #3c340b; --color-yellow-300: #796908; --color-yellow-400: #d9bd1c; --color-yellow-500: #d3b708; --color-yellow-600: #dbc139; --color-yellow-700: #e8d266; --color-yellow-800: #e9d574; --color-yellow-900: #eadfaa; --color-yellow-950: #f4eed0;
+  --color-amber-50: #261c0d; --color-amber-100: #2f230d; --color-amber-200: #44300b; --color-amber-300: #886108; --color-amber-400: #f3b01d; --color-amber-500: #ecaa0b; --color-amber-600: #f3b539; --color-amber-700: #fec766; --color-amber-800: #fecb74; --color-amber-900: #f7daaa; --color-amber-950: #fbebcf;
+  --color-orange-50: #291a11; --color-orange-100: #351f12; --color-orange-200: #4b2b16; --color-orange-300: #975529; --color-orange-400: #e47001; --color-orange-500: #ed7506; --color-orange-600: #fb7c01; --color-orange-700: #ffb486; --color-orange-800: #ffbd96; --color-orange-900: #fed4bb; --color-orange-950: #fee8db;
+
+  /* Blue stays blue in the shop (panel.css turns it brand green for staff). Same
+     steps and jobs as the status families above. */
+  --color-blue-50: #16202e; --color-blue-100: #1a2a3f; --color-blue-200: #223a5b; --color-blue-300: #467bbd; --color-blue-400: #5b9bf0; --color-blue-500: #64a4f8; --color-blue-600: #74aefa; --color-blue-700: #a3caff; --color-blue-800: #b3d3ff; --color-blue-900: #cfe3ff; --color-blue-950: #e5f0ff;
+
   /* Page-level tokens declared at the top of this file. */
   --background: #0f1212;
   --foreground: #f2f5f4;
+  --field-line: #6f7c78;
+  --off-bg: #2a3331;
+  --off-ink: #9aa6a2;
+  /* The brand green as a button: white sits on it, as on the home page (--g in store.css). */
+  --brand-fill: #107a47;
+  --brand-fill-hover: #128550;
 
   /* Product-page tokens: the `.light` block above has a dark twin here so the
      product detail pages follow without touching their markup. */
@@ -530,6 +586,30 @@ textarea::placeholder {
   --product-card-bg: #171d1e;
 }
 
+/* Brand-green buttons (`bg-gold text-white`) in dark: the same deep green with
+   white words as the home page's buttons. `--color-gold` itself is the lighter
+   step that reads as TEXT on a card, and `--color-white` flips to near-black, so
+   the fill puts both right for what sits on it. The staff panel keeps its own. */
+[data-theme='dark'] :is(.bg-gold, .hover\:bg-gold:hover):where(:not(.panel-theme *, :disabled)) {
+  --color-white: #fff;
+  background-color: var(--brand-fill);
+}
+[data-theme='dark'] :is(a, button, label, summary).bg-gold:where(:not(.panel-theme *)):hover:not(:disabled) {
+  background-color: var(--brand-fill-hover);
+}
+/* Switched off, in both themes. Fading a green button to 50% left white words on
+   pale green (1.8:1); this says "not yet" and can still be read. */
+button.bg-gold:disabled:where(:not(.panel-theme *)) {
+  background-color: var(--off-bg);
+  color: var(--off-ink);
+  opacity: 1;
+}
+/* Every other switched-off control fades, but not into the page: 50% on top of
+   grey words measured 2.3:1. */
+[class*='disabled:opacity-']:disabled:not(.bg-gold):where(:not(.panel-theme *)) {
+  opacity: 0.76;
+}
+
 /* Set for one frame while the theme attribute changes — see applyTheme().
    A transitioned property that reads a custom property does not re-resolve
    when that property changes, so the old colour sticks until the next style
@@ -543,6 +623,8 @@ textarea::placeholder {
    rectangle on a dark page; this keeps the tile white so the product still
    reads, which is what every large retailer does in dark mode. */
 [data-theme='dark'] img:not([src$='.svg']) {
+  /* The name shown when a photo fails to load, on that white tile. */
+  color: #5f6363;
   /* No filter — altering product colour would misrepresent the goods. The tile
      behind the image is handled per-component instead. */
   background-color: transparent;

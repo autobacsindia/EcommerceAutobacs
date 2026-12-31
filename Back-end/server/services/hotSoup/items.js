@@ -27,6 +27,7 @@ import { orderSource } from '../followUp/orderSource.js';
 import { orderHref } from '../followUp/channels.js';
 import { subjectPath } from '../workspacePush/subjectPaths.js';
 import { SOUP_SOURCE_LIST } from './sources.js';
+import { currentSnapshot, setSnapshot, resetSoupSnapshot } from './snapshot.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const OFFICE_DAY = 540;
@@ -131,7 +132,7 @@ export async function collectOpenItems({ now = new Date(), cfg, people, sources 
         const limit = Math.min(cfg.pageSize, max - scanned);
         const page = await source.page({ after, limit, now, cfg });
         for (const doc of page) {
-          for (const step of source.steps(doc, cfg, now)) {
+          for (const step of source.steps(doc, cfg, now, people)) {
             const owner = resolveOwner(step, people);
             items.push(withSeed(view(step, doc, source, owner, now, cfg), step, doc, source, owner));
           }
@@ -191,10 +192,8 @@ export function heldBy(items, user) {
  * 17:30 summary never uses it — it always reads fresh.
  */
 const SNAPSHOT_MS = 60 * 1000;
-let snapshot = null; // { key, at: ms, promise }
-
-/** For tests (and anything that must see a write immediately). */
-export function resetSoupSnapshot() { snapshot = null; }
+/** For tests, and whatever finishes or moves an item (snapshot.js). */
+export { resetSoupSnapshot };
 
 /**
  * collectOpenItems through the snapshot. `key` must change whenever anything
@@ -203,12 +202,13 @@ export function resetSoupSnapshot() { snapshot = null; }
  */
 export function collectOpenItemsCached(args, key) {
   const now = (args.now || new Date()).getTime();
+  const snapshot = currentSnapshot();
   if (snapshot && snapshot.key === key && Math.abs(now - snapshot.at) < SNAPSHOT_MS) return snapshot.promise;
   const entry = { key, at: now, promise: null };
   entry.promise = collectOpenItems(args).catch((err) => {
-    if (snapshot === entry) snapshot = null; // never cache a failure
+    if (currentSnapshot() === entry) resetSoupSnapshot(); // never cache a failure
     throw err;
   });
-  snapshot = entry;
+  setSnapshot(entry);
   return entry.promise;
 }

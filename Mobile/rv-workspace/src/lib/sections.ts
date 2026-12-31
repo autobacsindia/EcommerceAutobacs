@@ -98,6 +98,7 @@ export function sectionsFor(access: Access, me: Who): Section[] {
     { id: 'pay-later', group: 'money', icon: 'hourglass-outline', label: 'B2B / B2C · Pay later', hint: 'Approve B2B / B2C, ship before payment, and what is owed', href: '/pay-later', show: access.payLater },
     // ── suppliers ──
     { id: 'suppliers', group: 'suppliers', icon: 'business-outline', label: 'Suppliers', hint: access.supplierEdit ? 'Add, edit and how we pay them' : 'Contacts and how we pay them', href: '/suppliers', show: access.suppliers },
+    { id: 'supplier-ratings', group: 'suppliers', icon: 'star-outline', label: 'Supplier ratings', hint: access.supplierRate ? 'Rate suppliers on past orders, see who does well' : 'How each supplier did on past orders', href: '/supplier-ratings', show: access.supplierRatings },
     { id: 'enquiries', group: 'suppliers', icon: 'chatbox-ellipses-outline', label: 'Supplier enquiries', hint: 'Ask suppliers for prices, see replies, close', href: '/enquiries', show: access.enquiries },
     { id: 'partners', group: 'suppliers', icon: 'people-circle-outline', label: 'Supplier partners', hint: 'Partner sign-ups, their products, stock and price changes', href: '/partners', show: access.partners },
     // ── ops parity: couriers, installers, set up training ──

@@ -116,6 +116,44 @@ describe('notices of changes', () => {
     expect(heard(joe)).toEqual(['Cancelled for one date: Review']);
     expect(web[0].body).toMatch(/is cancelled\. The other dates stay\./);
   });
+  it('cancelled and put back at once is no message; put back later says it is on again', async () => {
+    const [owner, joe] = [await h.admin('Owner'), await h.member('accounts', 'Joe')];
+    let e = await make(owner, { audience: people(joe) });
+    await runCompanyNotices(noon()); clear();
+    const cancel = async (body = {}) => { e = (await h.call(owner, 'post', `${CAL}/events/${e.id}/cancel`, { rev: e.rev, ...body }).expect(200)).body.event; };
+    const back = async (body = {}) => { e = (await h.call(owner, 'post', `${CAL}/events/${e.id}/restore`, { rev: e.rev, ...body }).expect(200)).body.event; };
+    await cancel(); await back();
+    await runCompanyNotices(noon());
+    expect(heard(joe)).toEqual([]);
+    await cancel(); await runCompanyNotices(noon());
+    await back(); await runCompanyNotices(noon());
+    expect(heard(joe)).toEqual(['Cancelled: Review', 'Back on: Review']);
+    clear();
+    await back(); await cancel(); await runCompanyNotices(noon()); clear();
+    await back(); await cancel(); await runCompanyNotices(noon());
+    expect(heard(joe)).toEqual([]); // told it was off, and it still is
+  });
+
+  it('a change to this and following dates is one message, about the change', async () => {
+    const [owner, joe] = [await h.admin('Owner'), await h.member('accounts', 'Joe')];
+    const e = await make(owner, { audience: people(joe), repeat: 'weekly' });
+    await runCompanyNotices(noon()); clear();
+    const onDay = new Date(Date.parse(e.day) + 7 * 86_400_000).toISOString().slice(0, 10);
+    await edit(owner, e, { onDay, following: true, startTime: '15:00', endTime: '16:00' });
+    await runCompanyNotices(noon());
+    expect(heard(joe)).toEqual(['New time: Review']);
+  });
+
+  it('a personal reminder reaches its owner only, once for each time chosen', async () => {
+    const [joe, owner] = [await h.member('accounts', 'Joe'), await h.admin('Owner')];
+    const day = workDay(5);
+    await make(joe, { kind: 'personal', title: 'Dentist', day, startTime: '15:00', endTime: '', audience: undefined, reminders: [30, 120] });
+    const at = (time) => new Date(`${day}T${time}:00+05:30`);
+    for (const t of ['13:01', '13:02', '14:31', '14:32']) await runCompanyReminders(at(t));
+    expect(heard(joe)).toEqual(['Reminder: Dentist', 'Reminder: Dentist']);
+    expect(heard(owner)).toEqual([]);
+  });
+
   it('a second person\'s edit is told to the first', async () => {
     const [a, b] = [await h.admin('A'), await h.admin('B')];
     const e = await make(a);

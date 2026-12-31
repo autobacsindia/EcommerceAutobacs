@@ -65,7 +65,7 @@ export default function VehicleCards({ vehicles, yearLabels }: VehicleCardsProps
                 className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
               />
 
-              <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-green-600/90 px-3 py-1 text-xs font-bold text-white backdrop-blur-sm">
+              <div className="absolute right-3 top-3 flex items-center gap-1 rounded-full bg-green-700 px-3 py-1 text-xs font-bold text-white backdrop-blur-sm">
                 <Check className="h-3 w-3" aria-hidden="true" />
                 Compatible
               </div>

@@ -48,7 +48,7 @@ const dbHandler = await import('./db-handler.js');
 const { default: User } = await import('../models/User.js');
 const { default: Order } = await import('../models/Order.js');
 const { default: PaymentRequest } = await import('../models/PaymentRequest.js');
-const { default: AuditLog } = await import('../models/AuditLog.js');
+const { auditRows } = await import('./helpers/auditRows.js');
 const { default: orderStatusService } = await import('../services/orderStatusService.js');
 const { default: SupplierLedgerEntry } = await import('../models/SupplierLedgerEntry.js');
 const { default: supplierLedgerRepository } = await import('../repositories/supplierLedgerRepository.js');
@@ -341,7 +341,7 @@ describe('Procurement records, accounts approves', () => {
       })]]);
       expect((await pendingList()).changes).toEqual([]);
       expect((await Order.findById(id).lean()).workflow.reviewPendingAt).toBeUndefined();
-      const audit = await AuditLog.findOne({ 'details.change': 'supplier_change_rejected' }).lean();
+      const [audit] = await auditRows({ 'details.change': 'supplier_change_rejected' });
       expect(audit?.details).toMatchObject({ partId: was.id, note: 'Ask GS first — they deliver next week' });
     });
 

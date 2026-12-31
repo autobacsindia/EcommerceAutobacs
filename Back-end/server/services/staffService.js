@@ -267,6 +267,10 @@ export async function deactivateMember(actor, userId, req) {
   auditLogger.logAction(req, 'UPDATE', 'User', target._id, {
     change: 'staff_access_removed', team: target.staff.team, wasHead: target.staff.isHead,
   });
+  // Their open tasks go to whoever takes over now, not at the next hourly check (which
+  // retries anything that fails here). Loaded when needed: the tasks side is large.
+  await import('./staffLeaverTasks.js').then((m) => m.releaseLeaverTasks())
+    .catch((err) => console.error('[Staff] moving a leaver’s tasks failed (the hourly check retries):', err.message));
   return publicMember(target);
 }
 

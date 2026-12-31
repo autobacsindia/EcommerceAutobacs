@@ -283,8 +283,8 @@ export function NewDatePanel({ task, askNonce = 0 }: {
         )}
         {task.can.askNewDate ? (
           <div className={`rounded-md p-2 ${dark ? 'bg-white text-gray-900' : ''}`}><AskForm task={task} kind="late" /></div>
-        ) : (
-          <p>Waiting for {task.assignees.map((p) => p.name).join(', ') || 'the person doing it'} to give a reason and a new date.</p>
+        ) : task.orphaned ? null : (
+          <p>Waiting for {task.assignees.filter((p) => !p.left).map((p) => p.name).join(', ') || 'the person doing it'} to give a reason and a new date.</p>
         )}
       </div>
     );

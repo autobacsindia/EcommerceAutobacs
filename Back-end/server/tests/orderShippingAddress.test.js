@@ -19,7 +19,7 @@ const { app, cronService, adaptiveThrottlingService } = await import('../app.js'
 const dbHandler = await import('./db-handler.js');
 const { default: User } = await import('../models/User.js');
 const { default: Order } = await import('../models/Order.js');
-const { default: AuditLog } = await import('../models/AuditLog.js');
+const { auditRows } = await import('./helpers/auditRows.js');
 const svc = await import('../services/orderAddressService.js');
 
 const BASE = '/api/v1';
@@ -89,9 +89,7 @@ describe('PATCH /orders/:id/shipping-address', () => {
       after: expect.objectContaining({ addressLine1: '12B Marine Drive', phone: '9123456789' }),
     });
 
-    // Fire-and-forget audit row: allow it to land.
-    await new Promise((r) => setTimeout(r, 50));
-    const audit = await AuditLog.findOne({ resource: 'OrderShippingAddress', resourceId: String(order._id) }).lean();
+    const [audit] = await auditRows({ resource: 'OrderShippingAddress', resourceId: String(order._id) });
     expect(audit).toBeTruthy();
   });
 

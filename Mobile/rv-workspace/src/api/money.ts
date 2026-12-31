@@ -33,6 +33,7 @@
  * (`expectedAmount`, `rev`, `formKey`, `clientId`) so the server can refuse a
  * stale or repeated request — the same fields RV web sends, no more.
  */
+import type { SupplierRating } from './supplierFeedback';
 import { payeePayload, type PayeeDraft } from '../lib/payee';
 import type { Http } from './http';
 import type { Frame, WorkOrder } from './types';
@@ -240,6 +241,8 @@ export type PickedSupplier = {
   payment?: { method?: string; accountMasked?: string; upiId?: string; bankName?: string } | null;
   /** What they owe us, per currency — only for procurement, accounts and the admin (the server decides). */
   credit?: CreditBalance[];
+  /** Only for procurement and the admin. */
+  rating?: SupplierRating;
 };
 
 export type SupplierPaymentInput = {

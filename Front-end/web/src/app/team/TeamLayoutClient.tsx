@@ -164,6 +164,8 @@ export function navFor(team: string, isHead: boolean, canSell: boolean, installe
   // Procurement's own tools: ask suppliers for prices on WhatsApp; work out a price.
   if (team === 'procurement') {
     nav.push(
+      // How suppliers did on past orders.
+      { href: '/team/supplier-ratings', label: 'Supplier ratings', icon: Star },
       // Autobacs Partner: supplier sign-ups, their products, price changes, margin rules.
       { href: '/team/partners', label: 'Supplier partners', icon: Handshake },
       { href: '/team/supplier-enquiries', label: 'Supplier enquiries', icon: MessageSquareQuote },

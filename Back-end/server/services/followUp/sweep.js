@@ -223,7 +223,7 @@ export async function sweepSource(source, ctx, { max, started = Date.now() } = {
     const due = [];
     for (const doc of page) {
       scannedRefs.add(idOf(source.refOf(doc)));
-      for (const step of source.steps(doc, cfg, now)) {
+      for (const step of source.steps(doc, cfg, now, ctx.people)) {
         live.add(step.key);
         out.steps += 1;
         if (now.getTime() >= step.remindAt.getTime()) due.push({ step, doc });

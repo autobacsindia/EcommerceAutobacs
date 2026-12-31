@@ -275,7 +275,7 @@ export default function AffiliatesPage() {
           ) : (
             <Link
               href="/support"
-              className="inline-block mt-8 font-display text-sm text-gold hover:text-gold/80"
+              className="inline-block mt-8 font-display text-sm text-gold hover:text-gold"
             >
               Contact support
             </Link>
@@ -320,7 +320,7 @@ export default function AffiliatesPage() {
         {!isAuthenticated && (
           <p className="mt-4 rounded-lg border border-gold/30 bg-gold/5 px-4 py-3 text-sm text-ink-muted font-display">
             <strong className="text-ink">Already have an account?</strong>{' '}
-            <Link href={`/login?redirect=${encodeURIComponent('/affiliates')}`} className="text-gold hover:text-gold/80 underline">
+            <Link href={`/login?redirect=${encodeURIComponent('/affiliates')}`} className="text-gold hover:text-gold underline">
               Sign in first
             </Link>{' '}
             and we will link this application to it automatically — that is what puts your
@@ -399,7 +399,7 @@ export default function AffiliatesPage() {
               Your PAN and account number are <strong>encrypted</strong> the moment they
               reach us, are never shown back in full, and are <strong className="text-ink">deleted if your
               application is not approved</strong>. See our{' '}
-              <Link href="/privacy" className="text-gold hover:text-gold/80 underline">Privacy Policy</Link>.
+              <Link href="/privacy" className="text-gold hover:text-gold underline">Privacy Policy</Link>.
             </p>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -494,7 +494,7 @@ export default function AffiliatesPage() {
               />
               <span>
                 I agree to the{' '}
-                <Link href="/affiliates/terms" target="_blank" className="text-gold hover:text-gold/80 underline">
+                <Link href="/affiliates/terms" target="_blank" className="text-gold hover:text-gold underline">
                   Affiliate Programme Terms
                 </Link>{' '}
                 — including how commission is earned and paid, the monthly payout cycle,

@@ -170,6 +170,11 @@ export const listFilters = {
     { key: 'method', label: 'Paid by', allLabel: 'Bank or UPI', options: [{ value: 'bank', label: 'Bank account' }, { value: 'upi', label: 'UPI' }, { value: 'none', label: 'Not added yet' }] },
     { key: 'changed', label: 'Bank details', allLabel: 'Any bank details', options: [{ value: 'recent', label: 'Changed in the last 30 days' }] },
   ],
+  supplierRatings: (): FilterDef[] => [
+    { key: 'rating', label: 'Rating', allLabel: 'Any rating', options: [{ value: 'good', label: 'Consistently good' }, { value: 'mixed', label: 'Mixed' }, { value: 'poor', label: 'Often poor' }, { value: 'few', label: 'Too few ratings to judge' }, { value: 'none', label: 'No ratings yet' }] },
+    sort('Best rated first', { value: 'worst', label: 'Lowest rated first' }, { value: 'most', label: 'Most ratings first' }, { value: 'name', label: 'Name A–Z' }),
+  ],
+  supplierOrders: (): FilterDef[] => [dates('Order date')],
   /** Marketing: every website and sales order, to look at only. */
   /** `features`: the parts of the site this person's list covers (the server says). */
   siteErrors: (features: readonly FilterOption[] = []): FilterDef[] => [
