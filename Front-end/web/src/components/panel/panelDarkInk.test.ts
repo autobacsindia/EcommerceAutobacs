@@ -29,6 +29,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { tokens } from '@/components/theme/contrastTestKit';
 
 const SRC = path.join(__dirname, '..', '..');
 const PANEL_DIRS = [
@@ -50,12 +51,13 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
-/** `--color-<family>-<step>` names the dark panel theme redefines. */
+/** `--color-<family>-<step>` names the dark theme redefines on a panel: the shared status ramps + panel.css. */
 function darkRedefined(): Set<string> {
-  const css = fs.readFileSync(path.join(SRC, 'components/panel/panel.css'), 'utf8');
-  const start = css.indexOf("[data-theme='dark'] .panel-theme {");
-  const block = css.slice(start, css.indexOf('\n}', start));
-  return new Set([...block.matchAll(/--color-([a-z]+-\d+):/g)].map((m) => m[1]));
+  const names = [
+    ...Object.keys(tokens('app/globals.css', "[data-theme='dark']")),
+    ...Object.keys(tokens('components/panel/panel.css', "[data-theme='dark'] .panel-theme")),
+  ];
+  return new Set(names.flatMap((n) => n.match(/^color-([a-z]+-\d+)$/)?.[1] ?? []));
 }
 
 const STATUS = 'green|emerald|red|rose|amber|yellow|orange|sky|purple|indigo|teal|blue|pink|lime|cyan|violet|fuchsia';
@@ -121,7 +123,7 @@ export function offences(source: string, redefined: Set<string>): string[] {
 describe('panel dark theme — inks that flip with their surface', () => {
   const redefined = darkRedefined();
 
-  it('reads the redefined steps from panel.css', () => {
+  it('reads the redefined steps from the dark theme', () => {
     expect(redefined.has('amber-100')).toBe(true);
     expect(redefined.has('amber-900')).toBe(true);
     // Every step flips since 2026-12-29; panelDarkContrast.test.ts holds that.
