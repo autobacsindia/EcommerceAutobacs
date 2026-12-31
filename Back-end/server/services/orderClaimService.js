@@ -257,6 +257,13 @@ export async function ordersFor(actor, id, { search } = {}) {
   };
 }
 
+/** The claim, when it is already approved for this very order: a second click gets the same answer. */
+async function approvedAlready(claimId, orderId) {
+  const now = await repo.findById(claimId);
+  return now?.status === 'approved' && idOf(now.order) === String(orderId)
+    ? { claim: await shapeOne(now, { forDecider: true }), changed: false } : null;
+}
+
 /** Approve: link the order, credit it to the salesperson, then let the ledger add the points. */
 export async function approve(actor, id, { orderId } = {}, req) {
   const claim = await loadForDecision(actor, id);
@@ -268,7 +275,12 @@ export async function approve(actor, id, { orderId } = {}, req) {
   const [order] = await repo.ordersByIds([orderId]);
   if (!order) throw fail('Order not found.', 404);
   const block = blockOf(order, claim.submittedBy);
-  if (block) throw fail(block.text, 409);
+  if (block) {
+    // The other half of a double click may have credited the order after we read the claim.
+    const same = await approvedAlready(claim._id, orderId);
+    if (same) return same;
+    throw fail(block.text, 409);
+  }
   const seller = await repo.sellerById(claim.submittedBy);
   if (!canSell(seller)) throw fail(`${claim.submittedByName || 'This person'} is no longer an active GTM seller, so the order cannot be credited to them.`, 409);
 
@@ -289,10 +301,8 @@ export async function approve(actor, id, { orderId } = {}, req) {
     });
   } catch (err) {
     // The other half of a double click got there first: the same answer.
-    const now = err?.statusCode === 409 ? await repo.findById(claim._id) : null;
-    if (now?.status === 'approved' && idOf(now.order) === String(orderId)) {
-      return { claim: await shapeOne(now, { forDecider: true }), changed: false };
-    }
+    const same = err?.statusCode === 409 ? await approvedAlready(claim._id, orderId) : null;
+    if (same) return same;
     throw err;
   } finally {
     await session.endSession();
