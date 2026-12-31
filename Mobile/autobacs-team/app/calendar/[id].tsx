@@ -5,8 +5,10 @@ import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiError, calendarApi, errorMessage } from '../../src/api';
 import { conflictOf } from '../../src/api/calendar';
-import { eventKey, useCalendarChanged, useEvent, useHistory } from '../../src/calendar/hooks';
-import { ACTIONS, changeLine, dateOf, LAYERS, reminderLabel, repeatLabel, whenText } from '../../src/calendar/model';
+import { eventKey, useCalendarChanged, useEvent, useFeed, useHistory } from '../../src/calendar/hooks';
+import { ACTIONS, changeLine, dateOf, lookOfEvent, remindersText, whenText } from '../../src/calendar/model';
+import { Replies } from '../../src/calendar/Replies';
+import { repeatText } from '../../src/calendar/repeat';
 import { Fact, Note, Tile } from '../../src/calendar/ui';
 import { formatDay, formatTime, isRealDate, istDate } from '../../src/lib/dates';
 import { spacing } from '../../src/theme';
@@ -21,12 +23,15 @@ export default function CalendarEventScreen() {
   const q = useEvent(id);
   const qc = useQueryClient();
   const changed = useCalendarChanged();
+  const today = istDate();
+  // Who I am, and the names of the shared calendars.
+  const me = useFeed(today, today).data;
   const [mode, setMode] = useState<'view' | 'edit' | 'cancel'>('view');
   const [note, setNote] = useState('');
   const [problem, setProblem] = useState('');
   const cancel = useMutation({
     meta: { haptic: true },
-    mutationFn: (one: boolean) => calendarApi.cancel(id, { rev: q.data!.rev, note: note.trim(), ...(one ? { onDay } : {}) }),
+    mutationFn: (what: 'one' | 'following' | 'all') => calendarApi.cancel(id, { rev: q.data!.rev, note: note.trim(), ...(what === 'all' ? {} : { onDay }), ...(what === 'following' ? { following: true } : {}) }),
     onSuccess: () => { changed(); router.back(); },
     onError: (err) => {
       const now = conflictOf(err);
@@ -44,49 +49,61 @@ export default function CalendarEventScreen() {
       </Screen>
     );
   }
-  const look = LAYERS[e.category];
+  const look = lookOfEvent(e, me?.calendars);
+  const calendar = me?.calendars?.find((c) => c.id === e.calendar);
+  const personal = e.category === 'personal';
   const one = dateOf(e, onDay);
   const shown = one ?? e;
-  const edit = (only: boolean) => router.push({ pathname: '/calendar/edit', params: { id, ...(only ? { on: onDay } : {}) } } as unknown as Href);
-  const people = e.audience.people.length ? e.audience.people.map((v) => v.name).join(', ') : e.audience.mode === 'people' && !e.can.edit ? 'You' : e.audience.label;
+  const own = e.exceptions?.find((x) => x.day === onDay);
+  const location = own?.location ?? e.location;
+  const description = own?.description ?? e.description;
+  const edit = (what: 'one' | 'following' | 'all') => router.push({ pathname: '/calendar/edit', params: { id, ...(what === 'all' ? {} : { on: onDay }), ...(what === 'following' ? { following: '1' } : {}) } } as unknown as Href);
+  const people = personal ? 'Only you' : e.audience.people.length ? e.audience.people.map((v) => v.name).join(', ') : e.audience.mode === 'people' && !e.can.edit ? 'You' : e.audience.label;
+
+  const verb = personal ? 'Delete' : 'Cancel';
 
   return (
     <Screen edges={['bottom']} onRefresh={() => q.refetch()}>
       <Card style={{ gap: spacing.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}><Tile main={look.main} icon={look.icon} size={28} /><T kind="label">{look.one}</T></View>
-        <T kind="h1">{e.title}</T>
+        <T kind="h1">{own?.title ?? e.title}</T>
         {e.cancelled ? <Note tone="bad">{`This was cancelled${e.updatedByName ? ` by ${e.updatedByName}` : ''}.${e.cancelNote ? ` Reason: ${e.cancelNote}` : ''}`}</Note> : null}
         <Fact label="When">{whenText(shown)}{one && shown.day !== onDay ? ` (moved from ${formatDay(onDay)})` : ''}</Fact>
-        {e.repeat ? <Fact label="Repeats">{repeatLabel(e.repeat)}{e.repeatUntil ? `, until ${formatDay(e.repeatUntil)}` : ''}</Fact> : null}
+        {e.repeat ? <Fact label="Repeats">{repeatText(e)}</Fact> : null}
+        {calendar ? <Fact label="Calendar">{calendar.name}</Fact> : null}
+        {location ? <Fact label="Where">{location}</Fact> : null}
         <Fact label="For">{people}</Fact>
-        <Fact label="Reminder">{reminderLabel(e.reminderMin)}</Fact>
-        {e.description ? <Fact label="Details">{e.description}</Fact> : null}
-        <Fact label="Added by">{e.createdByName || 'Someone'}</Fact>
+        <Fact label="Reminder">{remindersText(e)}</Fact>
+        {description ? <Fact label="Details">{description}</Fact> : null}
+        {personal ? null : <Fact label="Added by">{e.createdByName || 'Someone'}</Fact>}
       </Card>
+      {personal || e.cancelled ? null : <Replies e={e} onDay={one ? onDay : ''} me={me?.you.id ?? ''} ask={!!e.asked && shown.endDay >= today} />}
       {problem ? <Note tone="bad">{problem}</Note> : null}
       {e.can.edit && !e.cancelled ? (
         mode === 'cancel' ? (
           <Card style={{ gap: spacing.md }}>
-            <T>Cancel “{e.title}”? It leaves the calendar for everyone on it.</T>
-            <Field label="Reason (optional, people on it can read this)" value={note} onChangeText={setNote} maxLength={300} />
-            {one ? <Button label={`Cancel only ${formatDay(shown.day)}`} variant="danger" disabled={cancel.isPending} onPress={() => cancel.mutate(true)} /> : null}
-            <Button label={e.repeat ? 'Cancel all coming dates' : 'Yes, cancel it'} variant="danger" disabled={cancel.isPending} loading={cancel.isPending} onPress={() => cancel.mutate(false)} />
+            <T>{personal ? `Delete “${e.title}”?` : `Cancel “${e.title}”? It leaves the calendar for everyone on it.`}</T>
+            {personal ? null : <Field label="Reason (optional, people on it can read this)" value={note} onChangeText={setNote} maxLength={300} />}
+            {one ? <Button label={`${verb} only ${formatDay(shown.day)}`} variant="danger" disabled={cancel.isPending} onPress={() => cancel.mutate('one')} /> : null}
+            {one ? <Button label={`${verb} this and later dates`} variant="danger" disabled={cancel.isPending} onPress={() => cancel.mutate('following')} /> : null}
+            <Button label={e.repeat ? `${verb} all coming dates` : `Yes, ${verb.toLowerCase()} it`} variant="danger" disabled={cancel.isPending} loading={cancel.isPending} onPress={() => cancel.mutate('all')} />
             <Button label="No, keep it" onPress={() => setMode('view')} />
           </Card>
         ) : mode === 'edit' ? (
           <Card style={{ gap: spacing.md }}>
             <T>This repeats. What do you want to change?</T>
-            <Button label={`Only ${formatDay(shown.day)}`} onPress={() => { setMode('view'); edit(true); }} />
-            <Button label="All dates" onPress={() => { setMode('view'); edit(false); }} />
+            <Button label={`Only ${formatDay(shown.day)}`} onPress={() => { setMode('view'); edit('one'); }} />
+            <Button label="This and later dates" onPress={() => { setMode('view'); edit('following'); }} />
+            <Button label="All dates" onPress={() => { setMode('view'); edit('all'); }} />
           </Card>
         ) : (
           <View style={{ gap: spacing.sm }}>
-            <Button label="Edit" variant="primary" onPress={() => { setProblem(''); if (one) setMode('edit'); else edit(false); }} />
-            <Button label="Cancel event" variant="danger" onPress={() => { setProblem(''); setMode('cancel'); }} />
+            <Button label="Edit" variant="primary" onPress={() => { setProblem(''); if (one) setMode('edit'); else edit('all'); }} />
+            <Button label={personal ? 'Delete' : 'Cancel event'} variant="danger" onPress={() => { setProblem(''); setMode('cancel'); }} />
           </View>
         )
       ) : null}
-      {e.can.edit ? <History id={id} /> : null}
+      {e.can.edit && !personal ? <History id={id} /> : null}
     </Screen>
   );
 }

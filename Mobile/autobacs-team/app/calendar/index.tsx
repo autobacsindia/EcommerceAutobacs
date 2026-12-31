@@ -8,7 +8,7 @@ import { router, Stack, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ApiError, errorMessage } from '../../src/api';
 import { useCalendarOpen, useFeed } from '../../src/calendar/hooks';
-import { dotsOf, groupByDay, layerOf, LAYERS, layersFor, sourcesText, step, viewDays, type CalendarView, type FeedItem, type HrItem, type Layer, type SalesItem } from '../../src/calendar/model';
+import { COLOURS, dotsOf, groupByDay, LAYERS, layersFor, shownItems, sourcesText, step, viewDays, type CalendarView, type FeedItem, type HrItem, type SalesItem, type Tick } from '../../src/calendar/model';
 import { useCalendarPrefs } from '../../src/calendar/prefs';
 import { ItemRow, Note, Pick } from '../../src/calendar/ui';
 import { ItemSheet } from '../../src/calendar/ItemSheet';
@@ -29,10 +29,10 @@ export default function CompanyCalendarScreen() {
   const days = useMemo(() => viewDays(view, day), [view, day]);
   const q = useFeed(days[0], days[days.length - 1], open);
   const feed = q.data;
-  const byDay = useMemo(() => groupByDay((feed?.items ?? []).filter((i) => !hidden.includes(layerOf(i))), days), [feed, hidden, days]);
+  const byDay = useMemo(() => groupByDay(shownItems(feed, hidden), days), [feed, hidden, days]);
   if (!open || (q.error instanceof ApiError && q.error.status === 403)) return <FeatureOff name="The company calendar" />;
 
-  const flip = (l: Layer) => savePrefs({ hidden: hidden.includes(l) ? hidden.filter((x) => x !== l) : [...hidden, l] });
+  const flip = (l: Tick) => savePrefs({ hidden: hidden.includes(l) ? hidden.filter((x) => x !== l) : [...hidden, l] });
   const openItem = (i: FeedItem) => {
     if (i.kind === 'company') router.push(`/calendar/${i.id}?on=${i.onDay}` as Href);
     else setSheet(i);
@@ -42,27 +42,32 @@ export default function CompanyCalendarScreen() {
     return items.length ? items.map((i, n) => <ItemRow key={i.key} item={i} last={n === items.length - 1} onPress={() => openItem(i)} />) : <T kind="small" style={{ paddingVertical: 10 }}>{empty}</T>;
   };
   const you = feed?.you;
-  const title = view === 'month' ? formatMonth(day.slice(0, 7)) : view === 'day' ? formatDay(day) : `${formatDay(days[0])} – ${formatDay(days[6])}`;
+  const title = view === 'month' ? formatMonth(day.slice(0, 7)) : view === 'day' ? formatDay(day) : `${formatDay(days[0])} – ${formatDay(days[days.length - 1])}`;
 
   return (
     <>
       <Stack.Screen options={{
-        headerRight: () => (you?.canAdd.length || you?.hr ? (
+        headerRight: () => (<View style={{ flexDirection: 'row' }}>
+          <Pressable onPress={() => { haptic.light(); router.push('/calendar/search' as Href); }} accessibilityRole="button" accessibilityLabel="Search the calendar" hitSlop={8} style={{ paddingHorizontal: spacing.sm }}>
+            <Ionicons name="search" size={24} color={colors.ink} />
+          </Pressable>
+          {you?.canAdd.length || you?.hr ? (
           <Pressable onPress={() => { haptic.light(); router.push(`/calendar/edit?day=${day}` as Href); }} accessibilityRole="button" accessibilityLabel="Add to the calendar" hitSlop={12} style={{ paddingHorizontal: spacing.sm }}>
             <Ionicons name="add-circle" size={28} color={colors.green} />
           </Pressable>
-        ) : null),
+        ) : null}</View>),
       }} />
       <Screen edges={['bottom']} onRefresh={() => q.refetch()}>
-        <Segmented value={view} onChange={(next: CalendarView) => savePrefs({ view: next })} options={[{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }]} />
+        <Segmented value={view} onChange={(next: CalendarView) => savePrefs({ view: next })} options={[{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }, { value: 'schedule', label: 'Coming' }]} />
         <Row>
-          <Arrow icon="chevron-back" label={`Previous ${view}`} onPress={() => setDay(step(view, day, -1, today))} />
+          <Arrow icon="chevron-back" label={view === 'schedule' ? 'Previous 4 weeks' : `Previous ${view}`} onPress={() => setDay(step(view, day, -1, today))} />
           <T kind="h2">{title}</T>
-          <Arrow icon="chevron-forward" label={`Next ${view}`} onPress={() => setDay(step(view, day, 1, today))} />
+          <Arrow icon="chevron-forward" label={view === 'schedule' ? 'Next 4 weeks' : `Next ${view}`} onPress={() => setDay(step(view, day, 1, today))} />
         </Row>
         {day !== today ? <Button label="Go to today" variant="ghost" onPress={() => setDay(today)} /> : null}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -spacing.lg, flexGrow: 0 }} contentContainerStyle={{ gap: spacing.sm, paddingHorizontal: spacing.lg }}>
           {layersFor(you).map((l) => <Pick key={l} box label={LAYERS[l].label} icon={LAYERS[l].icon} tint={LAYERS[l].main} on={!hidden.includes(l)} onPress={() => flip(l)} />)}
+          {(feed?.calendars ?? []).map((c) => <Pick key={c.id} box label={c.name} icon="albums" tint={COLOURS[c.colour]} on={!hidden.includes(`cal:${c.id}`)} onPress={() => flip(`cal:${c.id}`)} />)}
         </ScrollView>
         {!feed && q.isPending ? <SkeletonList rows={6} /> : !feed ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : (
           <>
@@ -74,12 +79,14 @@ export default function CompanyCalendarScreen() {
                 <Card style={{ padding: spacing.sm }}><MonthGrid days={days} month={day.slice(0, 7)} chosen={day} today={today} byDay={byDay} onPick={setDay} /></Card>
                 <Card style={{ paddingVertical: spacing.sm }}><T kind="label">{formatDay(day)}{day === today ? ' · Today' : ''}</T>{list(day, 'Nothing on this day.')}</Card>
               </>
-            ) : view === 'week' ? days.map((d) => (
+            ) : view === 'schedule' && !days.some((d) => byDay.get(d)?.length) ? (
+              <Card><EmptyState icon="calendar-outline" title="Nothing planned" message={hidden.length ? 'Some types are hidden above.' : 'Nothing in these four weeks.'} /></Card>
+            ) : view !== 'day' ? days.filter((d) => view === 'week' || byDay.get(d)?.length).map((d) => (
               <Card key={d} style={{ paddingVertical: spacing.sm, borderColor: d === today ? colors.green : colors.line }}><T kind="label">{formatDay(d)}{d === today ? ' · Today' : ''}</T>{list(d, 'Nothing planned.')}</Card>
             )) : (
               <Card style={{ paddingVertical: spacing.sm }}>{byDay.get(day)?.length ? list(day, '') : <EmptyState icon="calendar-outline" title="Nothing planned" message={hidden.length ? 'Some types are hidden above.' : undefined} />}</Card>
             )}
-            {you?.canAdd.length ? <Button label="History of changes" icon="time-outline" variant="ghost" onPress={() => router.push('/calendar/history' as Href)} /> : null}
+            {you?.canAdd.some((k) => k !== 'personal') ? <Button label="History of changes" icon="time-outline" variant="ghost" onPress={() => router.push('/calendar/history' as Href)} /> : null}
           </>
         )}
       </Screen>

@@ -22,6 +22,9 @@ export const useAllHistory = () => useInfiniteQuery({
   queryKey: [ROOT, 'history-all'], queryFn: ({ pageParam }) => calendarApi.allHistory(pageParam), initialPageParam: '', getNextPageParam: (last) => last.next ?? undefined, staleTime: 0,
 });
 export const usePickList = () => useQuery({ queryKey: [ROOT, 'people'], queryFn: () => calendarApi.people(), staleTime: 5 * 60_000 });
+export const useCalendarSearch = (q: string) => useQuery({ queryKey: [ROOT, 'search', q], queryFn: () => calendarApi.search(q), enabled: q.length >= 2, retry: false, staleTime: 30_000 });
+/** Asked for by a button, not while typing. */
+export const useFreeTimes = (ask: object, enabled: boolean) => useQuery({ queryKey: [ROOT, 'free', JSON.stringify(ask)], queryFn: () => calendarApi.freeTimes(ask), enabled, retry: false, staleTime: 60_000 });
 /** A failed check shows nothing: it is only a note. */
 export const useClashes = (ask: object | null) => useQuery({
   queryKey: [ROOT, 'clashes', JSON.stringify(ask)], queryFn: () => calendarApi.clashes(ask!), enabled: !!ask, retry: false, staleTime: 60_000,

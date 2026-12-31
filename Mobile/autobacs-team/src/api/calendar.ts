@@ -1,5 +1,5 @@
 /** The company calendar API (/staff/company-calendar), and the HR writes the calendar offers to HR. */
-import type { Change, Clashes, CompanyEvent, EventWrite, Feed, HistoryPage, PickList } from '../calendar/model';
+import type { Answer, Change, Clashes, CompanyEvent, EventWrite, Feed, Found, FreeTime, HistoryPage, PickList } from '../calendar/model';
 import type { DoneBody, SalesEventDetail } from '../calendar/sales';
 import { ApiError, type Http } from './http';
 import type { HolidayKind } from './types';
@@ -7,6 +7,8 @@ import type { HolidayKind } from './types';
 const BASE = '/staff/company-calendar';
 const SALES = '/staff/calendar';
 const enc = encodeURIComponent;
+/** Tells the server this app knows personal events and rules; without it, it hides them. */
+const V = 'v=2';
 
 /** kind work_from_home = a normal working day the whole company works from home. */
 export type HolidayInput = { date: string; name: string; kind: HolidayKind; optional: boolean; sites: string[] };
@@ -24,7 +26,12 @@ export interface CalendarApi {
   clashes(ask: object): Promise<Clashes>;
   create(body: object): Promise<EventWrite>;
   update(id: string, body: object): Promise<EventWrite>;
-  cancel(id: string, body: { rev: number; onDay?: string; note: string }): Promise<EventWrite>;
+  /** Am I coming? '' takes the answer back; without `onDay` it is for every date. */
+  reply(id: string, body: { answer: Answer | ''; onDay?: string; note?: string }): Promise<CompanyEvent>;
+  search(q: string): Promise<Found>;
+  /** The first times that suit everyone the event is for. */
+  freeTimes(ask: object): Promise<FreeTime[]>;
+  cancel(id: string, body: { rev: number; onDay?: string; following?: boolean; note: string }): Promise<EventWrite>;
   /** `was` = the date on screen, so two people cannot overwrite each other. null = back to the usual date. */
   setSalaryDate(month: string, date: string | null, was: string): Promise<void>;
   addHoliday(input: HolidayInput): Promise<HolidaySaved>;
@@ -39,8 +46,11 @@ export interface CalendarApi {
 
 export function createCalendarApi(http: Http): CalendarApi {
   return {
-    feed: (from, to) => http.get<Feed>(`${BASE}?from=${enc(from)}&to=${enc(to)}`),
-    event: async (id) => (await http.get<{ event: CompanyEvent }>(`${BASE}/events/${enc(id)}`)).event,
+    feed: (from, to) => http.get<Feed>(`${BASE}?from=${enc(from)}&to=${enc(to)}&${V}`),
+    event: async (id) => (await http.get<{ event: CompanyEvent }>(`${BASE}/events/${enc(id)}?${V}`)).event,
+    reply: async (id, body) => (await http.post<{ event: CompanyEvent }>(`${BASE}/events/${enc(id)}/reply?${V}`, body)).event,
+    search: (q) => http.get<Found>(`${BASE}/search?q=${enc(q)}&${V}`),
+    freeTimes: async (ask) => (await http.post<{ suggest: FreeTime[] }>(`${BASE}/availability`, ask)).suggest ?? [],
     history: async (id) => (await http.get<{ changes: Change[] }>(`${BASE}/events/${enc(id)}/history`)).changes ?? [],
     allHistory: (cursor) => http.get<HistoryPage>(`${BASE}/history${cursor ? `?cursor=${enc(cursor)}` : ''}`),
     people: () => http.get<PickList>(`${BASE}/people`),

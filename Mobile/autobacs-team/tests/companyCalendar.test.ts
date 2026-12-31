@@ -2,9 +2,10 @@
 import { conflictOf, createCalendarApi } from '../src/api/calendar';
 import { ApiError, type Http } from '../src/api/http';
 import {
-  aboutRow, changeLine, clashAsk, dateOf, detailText, dotsOf, firstTime, formBody, formOf, formProblem, groupByDay, holidayItem, layersFor, newForm, parsePrefs, step, viewDays, whenText, withKind,
-  type CompanyEvent, type CompanyItem, type HrItem, type You,
+  aboutRow, answersFor, changeLine, clashAsk, dateOf, detailText, dotsOf, firstTime, formBody, formOf, formProblem, groupByDay, holidayItem, isWaiting, layersFor, lookOf, newForm, parsePrefs, remindersText, shownItems, step, viewDays, whenText, withCalendar, withKind,
+  type CompanyEvent, type CompanyItem, type HrItem, type SharedCalendar, type You,
 } from '../src/calendar/model';
+import { repeatChoices, repeatForDay, repeatKeyOf, repeatSent, repeatText, type Rule } from '../src/calendar/repeat';
 import { asksOutcome, outcomeProblem } from '../src/calendar/sales';
 import { notificationLook } from '../src/notifications/inbox';
 import { pushTarget } from '../src/push/routes';
@@ -87,7 +88,7 @@ describe('the form', () => {
       kind: 'company', id: ID, title: 'T', category: 'event', description: 'D', repeat: 'weekly', repeatUntil: null, day: '2026-12-28', endDay: '2026-12-28', time: '11:00', endTime: null,
       audience: { mode: 'people', teams: [], label: '1 person', people: [{ id: 'p', name: 'P' }] }, reminderMin: null, rev: 3, can: { edit: true }, cancelled: false, cancelNote: '', createdByName: '', updatedByName: '',
     };
-    expect(formBody(formOf(e))).toEqual({ kind: 'event', title: 'T', description: 'D', reminderMin: null, day: '2026-12-28', endDay: '2026-12-28', startTime: '11:00', endTime: '', repeat: 'weekly', repeatUntil: '', audience: { mode: 'people', teams: [], people: ['p'] } });
+    expect(formBody(formOf(e))).toEqual({ kind: 'event', title: 'T', description: 'D', location: '', reminderMin: null, day: '2026-12-28', endDay: '2026-12-28', startTime: '11:00', endTime: '', repeat: 'weekly', repeatUntil: '', audience: { mode: 'people', teams: [], people: ['p'] } });
   });
   test('one date of a series: as it is, moved, or cancelled', () => {
     const e = { repeat: 'weekly', time: '11:00', endTime: null, exceptions: [
@@ -114,14 +115,20 @@ test('talks to the same routes as the website', async () => {
   await a.setSalaryDate('2027-01', null, '2027-01-08');
   await a.changeHoliday('h', 'then', { date: 'd', name: 'n', kind: 'work_from_home', optional: false, sites: [] });
   await a.addHomeDays({ batchId: 'b', employeeIds: ['e'], from: 'd', to: 'd', reason: 'r' });
+  await a.reply(ID, { answer: 'no', onDay: '2026-12-28', note: 'n' });
+  await a.search('stock count');
+  await a.freeTimes({ kind: 'meeting' });
   await a.salesEvent(ID);
   await a.salesDone(ID, { rev: 2, done: true, outcome: 'other', note: 'n' });
   expect(calls).toEqual([
-    ['GET', '/staff/company-calendar?from=2026-12-01&to=2026-12-31', undefined],
+    ['GET', '/staff/company-calendar?from=2026-12-01&to=2026-12-31&v=2', undefined],
     ['POST', `/staff/company-calendar/events/${ID}/cancel`, { rev: 1, onDay: '2026-12-28', note: '' }],
     ['PUT', '/staff/company-calendar/salary/2027-01', { date: null, was: '2027-01-08' }],
     ['PATCH', '/hr/holidays/h', { date: 'd', name: 'n', kind: 'work_from_home', optional: false, sites: [], updatedAt: 'then' }],
     ['POST', '/hr/on-duty/home-days', { batchId: 'b', employeeIds: ['e'], from: 'd', to: 'd', reason: 'r' }],
+    ['POST', `/staff/company-calendar/events/${ID}/reply?v=2`, { answer: 'no', onDay: '2026-12-28', note: 'n' }],
+    ['GET', '/staff/company-calendar/search?q=stock%20count&v=2', undefined],
+    ['POST', '/staff/company-calendar/availability', { kind: 'meeting' }],
     ['GET', `/staff/calendar/events/${ID}`, undefined],
     ['POST', `/staff/calendar/events/${ID}/done`, { rev: 2, done: true, outcome: 'other', note: 'n' }],
   ]);
@@ -154,4 +161,76 @@ test('a follow-up is done only with what came of it', () => {
   expect(outcomeProblem('', '')).toMatch(/Choose/);
   expect(outcomeProblem('other', ' ')).toMatch(/Write/);
   expect(outcomeProblem('responded', '')).toBe('');
+});
+
+describe('personal events, shared calendars and answers', () => {
+  const training: SharedCalendar = { id: 'c1', name: 'Training', colour: 'teal', kinds: ['meeting', 'event'], label: 'Everyone', can: { add: true, run: false } };
+  const full = (over: Partial<CompanyEvent> = {}): CompanyEvent => ({
+    kind: 'company', id: ID, title: 'T', category: 'meeting', description: '', repeat: '', repeatUntil: null, day: '2026-12-28', endDay: '2026-12-28', time: '11:00', endTime: '12:00',
+    audience: { mode: 'people', teams: [], label: '', people: [] }, reminderMin: 10, rev: 1, can: { edit: true }, cancelled: false, cancelNote: '', createdByName: '', updatedByName: '', ...over,
+  });
+  test('a type or colour this version does not know never breaks the screen', () => {
+    const odd = company({ category: 'party' as never, colour: 'gold' as never });
+    expect(lookOf(odd).label).toBe('Company events');
+    expect(dotsOf([odd])).toHaveLength(1);
+  });
+  test('a shared calendar has its own tick and colour; an event’s own colour wins', () => {
+    const feed = { calendars: [training], items: [company({ key: 'a', calendar: 'c1' }), company({ key: 'b', calendar: 'c1', colour: 'red' }), company({ key: 'c' })] };
+    expect(shownItems(feed, []).map((i) => lookOf(i).main)).toEqual(['#0b6b7a', '#b91c1c', '#6340bd']);
+    expect(shownItems(feed, ['cal:c1']).map((i) => i.key)).toEqual(['c']);
+    expect(shownItems(feed, ['meeting']).map((i) => i.key)).toEqual(['a', 'b']);
+    expect(shownItems(undefined, [])).toEqual([]);
+    expect(parsePrefs({ view: 'schedule', hidden: ['cal:c1', 'gone', 3] })).toEqual({ view: 'schedule', hidden: ['cal:c1'] });
+  });
+  test('a personal event names nobody; one in a shared calendar leaves that to the calendar', () => {
+    const joe = you({ role: 'employee', canAdd: ['personal'] });
+    const f = { ...newForm(joe, '2026-12-28', '10:00'), title: 'Dentist' };
+    expect(f.kind).toBe('personal');
+    expect(formProblem(f)).toBe('');
+    expect(formBody(f)).not.toHaveProperty('audience');
+    expect(clashAsk(f)).toBeNull();
+    const shared = withCalendar(f, 'c1', [training], joe);
+    expect(shared.kind).toBe('event');
+    expect(formBody(shared)).toMatchObject({ kind: 'event', calendar: 'c1' });
+    expect(formBody(shared)).not.toHaveProperty('audience');
+    expect(formBody(shared, undefined, true)).not.toHaveProperty('calendar');
+    expect(withCalendar(shared, '', [training], joe).kind).toBe('personal');
+  });
+  test('the answer for one date beats the one for all; a moved date is asked again', () => {
+    const e = full({ repeat: 'weekly', replies: [{ id: 'j', name: 'Joe', answer: 'yes', onDay: null }, { id: 'j', name: 'Joe', answer: 'no', onDay: '2027-01-04' }],
+      exceptions: [{ day: '2027-01-11', cancelled: false, toDay: '2027-01-12', time: '11:00', endTime: '12:00' }] });
+    expect(answersFor(e, '2026-12-28').map((r) => r.answer)).toEqual(['yes']);
+    expect(answersFor(e, '2027-01-04').map((r) => r.answer)).toEqual(['no']);
+    expect(answersFor(e, '2027-01-11')).toEqual([]);
+    expect(isWaiting(company({ asked: true, mine: true }))).toBe(true);
+    expect(isWaiting(company({ asked: true, mine: true, reply: 'maybe' }))).toBe(false);
+    expect(detailText(company({ mine: true, reply: 'no', location: 'Room 1' }))).toBe('11:00 am to 12:00 pm · Room 1 · You are not coming');
+  });
+  test('repeats: words, choices, and a rule made on the website stays as it is', () => {
+    const own: Rule = { freq: 'week', every: 2, weekdays: [1, 4], by: 'date', count: 6 };
+    const e = full({ repeat: 'custom', rule: own });
+    expect(repeatText(e)).toBe('Every 2 weeks on Monday and Thursday, 6 times');
+    expect(formOf(e).repeat).toBe('custom');
+    expect(formBody(formOf(e))).toMatchObject({ repeat: 'custom' });
+    expect(formBody(formOf(e))).not.toHaveProperty('rule');
+    expect(repeatChoices('2026-12-28', e).at(-1)).toEqual({ value: 'custom', label: 'As it is now: Every 2 weeks on Monday and Thursday, 6 times' });
+    expect(repeatChoices('2026-12-28').map((c) => c.value)).toEqual(['', 'daily', 'workdays', 'weekly', 'fortnightly', 'monthly', 'nth', 'last', 'yearly']);
+    expect(repeatKeyOf({ repeat: 'custom', rule: { freq: 'month', every: 1, weekdays: [], by: 'last', count: null } }, '2026-12-28')).toBe('last');
+    expect(repeatSent('yearly')).toMatchObject({ repeat: 'custom', rule: { freq: 'year', every: 1 } });
+    expect(repeatForDay('last', '2027-01-04')).toBe('monthly');
+    expect(repeatForDay('weekly', '2027-01-04')).toBe('weekly');
+    expect(repeatChoices('')).toHaveLength(1);
+  });
+  test('"this and later dates" opens on that date with the times of the series', () => {
+    const e = full({ repeat: 'weekly', exceptions: [{ day: '2027-01-04', cancelled: false, toDay: '2027-01-05', time: '15:00', endTime: null }] });
+    const only = { ...dateOf(e, '2027-01-04')!, onDay: '2027-01-04' };
+    expect(formOf(e, only)).toMatchObject({ day: '2027-01-05', startTime: '15:00' });
+    expect(formOf(e, only, true)).toMatchObject({ day: '2027-01-04', endDay: '2027-01-04', startTime: '11:00', repeat: 'weekly' });
+  });
+  test('the coming view is four weeks from the day; several reminders are all named', () => {
+    expect(viewDays('schedule', '2026-12-31')).toHaveLength(28);
+    expect(step('schedule', '2026-12-31', 1, '')).toBe('2027-01-28');
+    expect(remindersText({ reminderMin: 10, reminders: [10, 1440] })).toBe('10 minutes before, 1 day before');
+    expect(remindersText({ reminderMin: null })).toBe('No reminder');
+  });
 });
