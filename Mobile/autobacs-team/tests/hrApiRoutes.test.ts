@@ -84,6 +84,26 @@ describe('remove my face data', () => {
   });
 });
 
+describe('leave early', () => {
+  test('ask, cancel, inbox and decide hit the early-leave routes', async () => {
+    const { api, calls } = make({ request: { id: 'e1' }, items: [], options: { ok: true } });
+    expect(await api.earlyLeaveOptions('2027-01-04')).toEqual({ ok: true });
+    await api.applyEarlyLeave({ clientRequestId: 'c-12345678', date: '2027-01-04', leaveAt: '15:30', reason: 'Bank' });
+    await api.cancelEarlyLeave('a/b');
+    await api.earlyLeaveInbox();
+    await api.decideEarlyLeave('e1', 'rejected', 'Busy', 3);
+    await api.earlyLeaveRequest('e1');
+    expect(calls).toEqual([
+      { method: 'GET', path: '/hr/me/early-leave/options?date=2027-01-04', body: undefined },
+      { method: 'POST', path: '/hr/me/early-leave', body: { clientRequestId: 'c-12345678', date: '2027-01-04', leaveAt: '15:30', reason: 'Bank' } },
+      { method: 'POST', path: '/hr/me/early-leave/a%2Fb/cancel', body: undefined },
+      { method: 'GET', path: '/hr/early-leave/inbox?limit=50', body: undefined },
+      { method: 'POST', path: '/hr/early-leave/e1/decide', body: { decision: 'rejected', note: 'Busy', rev: 3 } },
+      { method: 'GET', path: '/hr/early-leave/e1', body: undefined },
+    ]);
+  });
+});
+
 describe('on-duty', () => {
   test('ask, cancel, inbox and decide hit the on-duty routes with the server words', async () => {
     const { api, calls } = make({ request: { id: 'od1' }, items: [] });

@@ -19,7 +19,7 @@ export type AnnouncementPath = `/announcements/${string}`;
 /** One company event (`/calendar/<24-hex>`), from a calendar notice or reminder. */
 export type CalendarPath = `/calendar/${string}`;
 /** One exact record: my day, a team member's day, a request, a payslip. */
-export type RecordPath = `/day/${string}` | `/staff-day/${string}/${string}` | `/request/leave/${string}` | `/request/on_duty/${string}` | `/payslip/${string}`;
+export type RecordPath = `/day/${string}` | `/staff-day/${string}/${string}` | `/request/leave/${string}` | `/request/on_duty/${string}` | `/request/early_leave/${string}` | `/payslip/${string}`;
 export type PushPath = (typeof PUSH_PATHS)[number] | MovedTaskPath | AlarmPath | AnnouncementPath | CalendarPath | RecordPath;
 
 const ALARM_KINDS = ['clock_in', 'clock_out', 'left_area', 'break_over'];
@@ -41,7 +41,7 @@ const CALENDAR_PATH = /^\/calendar\/([a-f\d]{24})$/i;
 const ANNOUNCEMENT_PATH = /^\/announcements\/([a-f\d]{24})$/i;
 
 const HEX = '[a-f\\d]{24}';
-const RECORD_PATH = new RegExp(`^/(?:day/\\d{4}-\\d{2}-\\d{2}|staff-day/${HEX}/\\d{4}-\\d{2}-\\d{2}|request/(?:leave|on_duty)/${HEX}|payslip/${HEX})$`, 'i');
+const RECORD_PATH = new RegExp(`^/(?:day/\\d{4}-\\d{2}-\\d{2}|staff-day/${HEX}/\\d{4}-\\d{2}-\\d{2}|request/(?:leave|on_duty|early_leave)/${HEX}|payslip/${HEX})$`, 'i');
 
 /** `openPath` (the exact record, newer servers) when this version knows it, else `path` (its list). */
 export function pushTarget(data: unknown): PushPath | null {

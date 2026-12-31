@@ -79,7 +79,7 @@ export function figureRows(d: DayDetail): { label: string; value: string }[] {
   if (day.workedMinutes) rows.push({ label: 'Hours worked', value: formatMinutes(day.workedMinutes) });
   if (day.breakMinutes) rows.push({ label: 'Breaks', value: formatMinutes(day.breakMinutes) });
   if (day.isLate && day.lateMinutes) rows.push({ label: 'Late by', value: formatMinutes(day.lateMinutes) });
-  if (day.isEarly && day.earlyMinutes) rows.push({ label: 'Left early by', value: formatMinutes(day.earlyMinutes) });
+  if (day.isEarly && day.earlyMinutes) rows.push({ label: 'Left early by', value: `${formatMinutes(day.earlyMinutes)}${day.earlyAllowed ? ' (approved)' : ''}` });
   return rows;
 }
 

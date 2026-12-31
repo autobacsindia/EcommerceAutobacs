@@ -12,6 +12,7 @@ export type HrSettings = {
   leaveHeadStep: boolean; includeIncentives: boolean; punchMovementCheck?: boolean; clockInReminder?: boolean; clockOutReminder?: boolean;
   alarmClockIn?: boolean; alarmClockOut?: boolean; alarmLeftArea?: boolean; alarmBreakOver?: boolean;
   alarmRepeatMinutes?: number; alarmRepeatTimes?: number; breaksPerDay?: number; breakMinutes?: number;
+  earlyLeaveMaxMinutes?: number; earlyLeavePerMonth?: number;
   marksPerHalfDayLop: number; punctualityBonusPaise: number; punctualityFullMaxMarks: number; punctualityHalfMaxMarks: number;
   rev: number;
 };

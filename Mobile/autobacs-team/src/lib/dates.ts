@@ -18,6 +18,8 @@ export function istDate(at: Date | number = Date.now()): string {
   return new Date(new Date(at).getTime() + IST_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** The IST wall clock now, 'HH:MM'. */
+export const istTime = (at: Date | number = Date.now()) => new Date(new Date(at).getTime() + IST_OFFSET_MS).toISOString().slice(11, 16);
 export const istMonth = (at: Date | number = Date.now()) => istDate(at).slice(0, 7);
 
 export function addDays(date: string, n: number): string {

@@ -18,6 +18,7 @@ import { canSeeStaff } from '../../src/lib/staff';
 import { formatDay, formatTime } from '../../src/lib/dates';
 import { halfDaysToDays } from '../../src/lib/format';
 import { conflictText, decisionError, reviewReasonText, SECTION_LABEL, visibleSections, type Section } from '../../src/lib/approvals';
+import { earlyWhen } from '../../src/lib/earlyLeave';
 import { AWAY_LABEL, awayKind, onDutyWhen } from '../../src/lib/onDutyForm';
 import { colors, spacing } from '../../src/theme';
 import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, Field, Row, Screen, Segmented, SkeletonList, T } from '../../src/ui';
@@ -65,6 +66,7 @@ function ApprovalsContent() {
       ) : null}
       {section === 'leave' ? (
         <>
+          <EarlyLeaveInboxList />
           <OnDutyInboxList />
           <LeaveList />
         </>
@@ -273,6 +275,36 @@ function OnDutyInboxList() {
           <T kind="caption">{awayKind(r) === 'work_from_home'
               ? 'If approved, they clock in and out from home on these days (no leave used).'
               : 'If approved, these days count as present (no leave used).'}</T>
+        </DecisionCard>
+      ))}
+      <ShowMore q={q} />
+    </>
+  );
+}
+
+/** Leave early: one answer decides it, and it is usually for today, so it comes first. */
+function EarlyLeaveInboxList() {
+  const q = usePages([...KEY('leave'), 'early'], (c) => api.earlyLeaveInbox(c));
+  const m = useDecide<{ id: string; rev?: number }>('leave', (x) => x.id, (r, d, note) => api.decideEarlyLeave(r.id, d, note, r.rev));
+  if (q.isPending || !q.rows.length) {
+    return q.error && !(q.error instanceof ApiError && q.error.notAvailable) ? (
+      <ErrorState message={`Could not load leave early requests. ${errorMessage(q.error)}`} onRetry={() => void q.refetch()} />
+    ) : null;
+  }
+  return (
+    <>
+      {q.rows.map((r) => (
+        <DecisionCard key={r.id} busy={m.busy(r.id)} error={m.error(r.id)} onDecide={(d, note) => void m.decide(r, d, note)}>
+          <Row>
+            <T kind="bodyBold" style={{ flex: 1 }}>
+              {r.employeeName ?? 'Employee'}
+              {r.employeeCode ? ` · ${r.employeeCode}` : ''}
+            </T>
+            <Chip label="Leave early" tone="info" />
+          </Row>
+          <T>{earlyWhen(r, formatDay)}</T>
+          {r.reason ? <T kind="small">“{r.reason}”</T> : null}
+          <T kind="caption">If approved, there is no early mark when they clock out at this time or later.</T>
         </DecisionCard>
       ))}
       <ShowMore q={q} />

@@ -72,7 +72,7 @@ export function dayDetail(d: AttendanceDay, time: (iso: string | null) => string
   if (d.firstIn || d.lastOut) parts.push(`${time(d.firstIn)} → ${time(d.lastOut)}`);
   if (d.workedMinutes) parts.push(formatMinutes(d.workedMinutes));
   if (d.isLate && d.lateMinutes) parts.push(`Late ${d.lateMinutes}m`);
-  if (d.isEarly && d.earlyMinutes) parts.push(`Early ${d.earlyMinutes}m`);
+  if (d.isEarly && d.earlyMinutes) parts.push(`Early ${d.earlyMinutes}m${d.earlyAllowed ? ' (approved)' : ''}`);
   if (d.autoClosed) parts.push('Auto clock-out');
   return parts.join(' · ');
 }

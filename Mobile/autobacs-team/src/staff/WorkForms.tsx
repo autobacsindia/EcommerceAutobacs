@@ -9,6 +9,7 @@ import { formatDay, istDate, istInstant } from '../lib/dates';
 import { useHoursOn } from '../hooks/useOfficeHours';
 import { newClientId } from '../lib/device';
 import { leaveChip } from '../lib/labels';
+import { earlyWhen } from '../lib/earlyLeave';
 import { AWAY_LABEL, awayKind, onDutyWhen } from '../lib/onDutyForm';
 import { usePages } from '../lib/usePages';
 import { spacing } from '../theme';
@@ -200,6 +201,40 @@ export function AwaySection({ id, readOnly }: { id: string; readOnly: boolean })
                   <Chip label={chip.label} tone={chip.tone} />
                 </Li>
                 {open ? <CancelBox id={id} label="Cancel these days" ask="Say why it is being cancelled." cancel={(why) => staffAdminApi.cancelAway(r.id, why)} /> : null}
+              </View>
+            );
+          })}
+        </Card>
+      )}
+      <ShowMore q={q} />
+    </>
+  );
+}
+
+/** One person's leave early requests. HR can cancel one; the early mark then counts again. Hidden on a server without them. */
+export function EarlyLeaveSection({ id, readOnly }: { id: string; readOnly: boolean }) {
+  const q = usePages(['staff', id, 'early-leave'], (c) => staffAdminApi.earlyLeave(id, c));
+  if ((q.error as { notAvailable?: boolean } | null)?.notAvailable) return null;
+  return (
+    <>
+      <T kind="h2">Leave early</T>
+      {q.isPending ? <SkeletonList rows={1} /> : q.error && !q.data ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : !q.rows.length ? (
+        <Card><T kind="small">None yet.</T></Card>
+      ) : (
+        <Card style={{ paddingVertical: 4 }}>
+          {q.rows.map((r, i) => {
+            const chip = leaveChip(r.status);
+            const open = !readOnly && canCancel(r.status);
+            return (
+              <View key={r.id}>
+                <Li last={i === q.rows.length - 1 || open}>
+                  <View style={{ flex: 1 }}>
+                    <T kind="bodyBold">{earlyWhen(r, formatDay)}</T>
+                    <T kind="caption">{r.reason}</T>
+                  </View>
+                  <Chip label={chip.label} tone={chip.tone} />
+                </Li>
+                {open ? <CancelBox id={id} label="Cancel this request" ask="Say why it is being cancelled." cancel={(why) => staffAdminApi.cancelEarlyLeave(r.id, why)} /> : null}
               </View>
             );
           })}

@@ -19,11 +19,13 @@ import { usePunchQueue } from '../../src/punch/PunchProvider';
 import { useFeature } from '../../src/featureFlags';
 import { formatClock, formatCounter, formatDay, formatMinutes, formatTime, formatTimeSeconds, formatWorked, greeting, istDate, istMonth } from '../../src/lib/dates';
 import { leaveChip, PUNCH_LABEL } from '../../src/lib/labels';
+import { earlyLeaveNote } from '../../src/lib/earlyLeave';
 import { awayKind, waitingFor } from '../../src/lib/onDutyForm';
 import { faceSetup } from '../../src/lib/faceSetup';
 import { workspaceTaskUrl } from '../../src/push/routes';
 import { fenceSign, fenceText, type FenceSign } from '../../src/lib/geofence';
 import { useLiveLocation } from '../../src/punch/useLiveLocation';
+import { EARLY_KEY, earlyOptionsKey } from '../../src/ui/EarlyLeavePanel';
 import { ON_DUTY_KEY } from '../../src/ui/OnDutyPanel';
 import { SiteMap } from '../../src/ui/SiteMap';
 import { colors, font, spacing, type } from '../../src/theme';
@@ -107,7 +109,7 @@ export default function Today() {
   const first = employee.name.split(/\s+/)[0];
 
   // Spins until the queued punches are sent and both cards are fresh.
-  const refresh = () => Promise.allSettled([syncNow(), status.refetch(), month.refetch(), qc.refetchQueries({ queryKey: ON_DUTY_KEY, type: 'active' })]);
+  const refresh = () => Promise.allSettled([syncNow(), status.refetch(), month.refetch(), qc.refetchQueries({ queryKey: ON_DUTY_KEY, type: 'active' }), qc.refetchQueries({ queryKey: EARLY_KEY, type: 'active' })]);
 
   return (
     <Screen onRefresh={refresh}>
@@ -132,6 +134,7 @@ export default function Today() {
         )}
       </Card>
 
+      {shown && !shown.manualAttendance ? <EarlyCard s={shown} /> : null}
       {shown && !shown.manualAttendance ? <AwayCard s={shown} /> : null}
 
       {items.length ? (
@@ -191,6 +194,36 @@ export default function Today() {
   );
 }
 
+/** Going home before closing: my request for today, or the button to ask. Nothing on a day off, after clock-out, or on a server without it. */
+function EarlyCard({ s }: { s: AttendanceStatus }) {
+  const leaveOn = useFeature('leave');
+  const { state } = s.today;
+  const q = useQuery({ queryKey: earlyOptionsKey(s.date), queryFn: () => api.earlyLeaveOptions(s.date), enabled: leaveOn && state !== 'out', retry: false });
+  const o = q.data;
+  if (!leaveOn || state === 'out' || !o) return null;
+  const note = earlyLeaveNote(o.request, state);
+  if (note) {
+    return (
+      <Card style={{ gap: 4 }}>
+        <Row>
+          <T kind="bodyBold" style={{ flex: 1 }}>{note.title}</T>
+          <Chip label={note.tone === 'ok' ? 'Approved' : 'Waiting'} tone={note.tone} />
+        </Row>
+        <T kind="small">{note.text}</T>
+        <Button label="See my request" variant="ghost" onPress={() => router.push(`/request/early_leave/${o.request?.id}`)} />
+      </Card>
+    );
+  }
+  // Used up for the month: the button stays, and the form says why.
+  if (!o.ok && !(o.perMonth > 0 && o.used >= o.perMonth)) return null;
+  return (
+    <Card style={{ gap: 8 }}>
+      <T kind="bodyBold">Need to go early today?</T>
+      <Button label="Leave early" icon="exit-outline" onPress={() => router.push({ pathname: '/leave', params: { early: '1', home: undefined, onDuty: undefined } })} />
+    </Card>
+  );
+}
+
 /**
  * Working from home, or at a customer or a supplier today? One tap to the right form
  * (Leave tab). An approved day says so instead: home from `workFromHome`, on-duty
@@ -240,7 +273,7 @@ function AwayCard({ s }: { s: AttendanceStatus }) {
           <Chip label={chip.label} tone={chip.tone} />
         </Row>
         <T kind="small">{home ? 'Not approved yet. You can clock in from home once it is.' : 'Not approved yet. The day counts as present once it is.'}</T>
-        <Button label="See my request" onPress={() => router.push({ pathname: '/leave', params: { home: undefined, onDuty: undefined } })} />
+        <Button label="See my request" onPress={() => router.push({ pathname: '/leave', params: { home: undefined, onDuty: undefined, early: undefined } })} />
       </Card>
     );
   }
@@ -248,8 +281,8 @@ function AwayCard({ s }: { s: AttendanceStatus }) {
     <Card style={{ gap: 8 }}>
       <T kind="bodyBold">Not at the office today?</T>
       <T kind="small">Ask first. Once it is approved you can clock in from home, or the on-duty day counts as present.</T>
-      <Button label="Work from home" icon="home-outline" onPress={() => router.push({ pathname: '/leave', params: { home: '1', onDuty: undefined } })} />
-      <Button label="On-duty (customer or supplier)" icon="briefcase-outline" onPress={() => router.push({ pathname: '/leave', params: { onDuty: '1', home: undefined } })} />
+      <Button label="Work from home" icon="home-outline" onPress={() => router.push({ pathname: '/leave', params: { home: '1', onDuty: undefined, early: undefined } })} />
+      <Button label="On-duty (customer or supplier)" icon="briefcase-outline" onPress={() => router.push({ pathname: '/leave', params: { onDuty: '1', home: undefined, early: undefined } })} />
     </Card>
   );
 }

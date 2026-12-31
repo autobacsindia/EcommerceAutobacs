@@ -8,7 +8,7 @@ import type { AttendanceDay, MonthSummary } from '../api/types';
 import { formatPaise } from './format';
 
 /** `marks` is what the server counted (lateMark/earlyMark); late/early minutes are shown as information. */
-export type MarkRow = { date: string; late: number; early: number; marks: number; };
+export type MarkRow = { date: string; late: number; early: number; marks: number; allowed: boolean };
 
 /** The server's mark flag; an older server without it → the late/early flag. */
 const marked = (flag: boolean | undefined, fallback: boolean | undefined) => (flag ?? fallback ?? false);
@@ -21,6 +21,7 @@ export function markRows(days: AttendanceDay[]): MarkRow[] {
       date: d.date,
       late: d.isLate ? d.lateMinutes : 0,
       early: d.isEarly ? d.earlyMinutes ?? 0 : 0,
+      allowed: !!d.earlyAllowed,
       marks: Number(marked(d.lateMark, d.isLate)) + Number(marked(d.earlyMark, d.isEarly)),
     }))
     .sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -56,6 +57,7 @@ export function ruleLines(s: MonthSummary): string[] {
   else lines.push('Coming in late = 1 mark.');
   if (r?.earlyGraceMinutes != null) lines.push(`Leaving more than ${r.earlyGraceMinutes} min before your shift ends = 1 mark.`);
   else lines.push('Leaving early = 1 mark.');
+  lines.push('Leaving early with an approved request is not a mark.');
   const perHalf = s.marksPerHalfDayLop ?? r?.marksPerHalfDayLop;
   if (perHalf) lines.push(`Every ${perHalf} marks in a month = ½ day of pay cut.`);
   else lines.push('Marks can cut pay at the end of the month.');

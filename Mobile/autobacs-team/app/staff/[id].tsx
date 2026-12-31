@@ -42,7 +42,7 @@ import { LeavingCard } from '../../src/staff/LeavingCard';
 import { ProfileCards } from '../../src/staff/ProfileCards';
 import { SalaryHistory } from '../../src/staff/SalaryHistory';
 import { UploadDocument } from '../../src/staff/UploadDocument';
-import { AddPunch, ApplyForThem, AwaySection, CancelBox, CorrectBalance, useLeaveTypes } from '../../src/staff/WorkForms';
+import { AddPunch, ApplyForThem, AwaySection, CancelBox, CorrectBalance, EarlyLeaveSection, useLeaveTypes } from '../../src/staff/WorkForms';
 import { ShowMore } from '../../src/ui/ShowMore';
 import { DocumentList } from '../../src/ui/DocumentList';
 import { Pressable } from '../../src/ui/selectable';
@@ -266,6 +266,7 @@ function LeaveTab({ id, canAdd }: { id: string; canAdd: boolean }) {
       )}
       <ShowMore q={list} />
       <AwaySection id={id} readOnly={!canAdd} />
+      <EarlyLeaveSection id={id} readOnly={!canAdd} />
     </>
   );
 }
