@@ -110,3 +110,18 @@ describe('MessageSearch', () => {
     expect(await screen.findByText(/still being set up/i)).toBeInTheDocument();
   });
 });
+
+describe('narrowing a search', () => {
+  it('sends the person, the days and "with a file", and Clear drops them', async () => {
+    get.mockResolvedValue({ messages: [hit()], nextBefore: null });
+    mount({ people: [{ id: 'u1', name: 'Sana', role: 'staff', team: 'sales', teamLabel: 'Sales', isHead: true }] });
+    const searches = () => get.mock.calls.map((c) => String(c[0])).filter((u) => u.startsWith('/chat/search'));
+    type('Search all messages', 'winch');
+    type('Sent by', 'u1'); type('From', '2026-10-01'); type('To', '2026-10-12');
+    fireEvent.click(screen.getByLabelText('With a file'));
+    await waitFor(() => expect(searches().at(-1)).toMatch(/q=winch.*from=u1&since=2026-10-01&until=2026-10-12&files=true/));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(screen.getByLabelText('Sent by')).toHaveValue(''));
+    expect(screen.getByLabelText('With a file')).not.toBeChecked();
+  });
+});

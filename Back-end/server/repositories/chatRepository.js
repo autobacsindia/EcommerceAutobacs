@@ -15,7 +15,7 @@ const SENDER_FIELDS = 'name role staff avatar.url';
 
 /** Leaves out what `user` deleted for themselves. Every per-person read uses it. */
 const notHidden = (user) => ({ hiddenFor: { $ne: user } });
-const CUSTOM_GROUP = { kind: 'space', audience: 'members', archived: false, system: { $ne: true } };
+const LIVE_SPACE = { kind: 'space', archived: false };
 
 const chatRepository = {
   // ── channels ──
@@ -29,15 +29,53 @@ const chatRepository = {
   spaceNameTaken: (key, exceptId = null) => ChatChannel.exists({
     kind: 'space',
     archived: false,
-    name: { $regex: `^[\\s_-]*${Array.from(key, escapeRegex).join('[\\s_-]*')}[\\s_-]*$`, $options: 'i' },
+    $or: ['name', 'customName'].map((f) => ({ [f]: { $regex: `^[\\s_-]*${Array.from(key, escapeRegex).join('[\\s_-]*')}[\\s_-]*$`, $options: 'i' } })),
     ...(exceptId ? { _id: { $ne: exceptId } } : {}),
   }),
   createChannel: async (doc) => (await ChatChannel.create(doc)).toObject(),
   /** Add / remove members of a custom space; returns the updated channel (null if not one). */
   addMembers: (id, userIds) => ChatChannel.findOneAndUpdate(
     { _id: id, kind: 'space', audience: 'members', archived: false },
-    { $addToSet: { members: { $each: userIds } } },
+    { $addToSet: { members: { $each: userIds } }, $pull: { joinRequests: { user: { $in: userIds } } } },
     { new: true },
+  ).lean(),
+  /**
+   * Automatic spaces: apply the admin's changes on top of the team (models/ChatChannel.js).
+   * `put` = extra people, `back` = no longer taken out, `drop` = no longer extra or
+   * group admin, `out` = taken out. One write, so a retry lands in the same state.
+   */
+  adjustAutoMembers: (id, { put = [], back = [], drop = [], out = [] }) => ChatChannel.findOneAndUpdate(
+    { _id: id, ...LIVE_SPACE, system: true },
+    {
+      ...(put.length || out.length ? { $addToSet: {
+        ...(put.length ? { members: { $each: put } } : {}), ...(out.length ? { removed: { $each: out } } : {}),
+      } } : {}),
+      ...(back.length || drop.length || put.length ? { $pull: {
+        ...(put.length ? { joinRequests: { user: { $in: put } } } : {}),
+        ...(back.length ? { removed: { $in: back } } : {}),
+        ...(drop.length ? { members: { $in: drop }, groupAdmins: { $in: drop } } : {}),
+      } } : {}),
+    },
+    { new: true },
+  ).lean(),
+  /** Groups listed for the whole company (whoJoins 'ask' or 'open'), newest talk first. */
+  findListedGroups: (limit) => ChatChannel.find({ ...LIVE_SPACE, whoJoins: { $in: ['ask', 'open'] } })
+    .sort({ lastMessageAt: -1, _id: 1 }).limit(limit)
+    .select('kind key name customName description customDescription audience team teams members removed system whoJoins joinRequests').lean(),
+  /** Let someone in: only while the group still lets anyone join, or (`asked`) while their request is still there. */
+  joinGroup: (id, userId, { asked = false } = {}) => ChatChannel.findOneAndUpdate(
+    { _id: id, ...LIVE_SPACE, removed: { $ne: userId }, ...(asked ? { 'joinRequests.user': userId } : { whoJoins: 'open' }) },
+    { $addToSet: { members: userId }, $pull: { joinRequests: { user: userId } } },
+    { new: true },
+  ).lean(),
+  /** Ask to be let in. Null = it no longer takes requests, too many wait, or this person already asked. */
+  askToJoin: (id, userId, { at, max }) => ChatChannel.findOneAndUpdate(
+    { _id: id, ...LIVE_SPACE, whoJoins: 'ask', removed: { $ne: userId }, 'joinRequests.user': { $ne: userId }, [`joinRequests.${max - 1}`]: { $exists: false } },
+    { $push: { joinRequests: { user: userId, at } } },
+    { new: true },
+  ).lean(),
+  dropJoinRequest: (id, userId) => ChatChannel.findOneAndUpdate(
+    { _id: id, ...LIVE_SPACE }, { $pull: { joinRequests: { user: userId } } }, { new: true },
   ).lean(),
   /** Delete (archive) a custom group: hidden from everyone, its messages kept as a record. */
   archiveGroup: (id, by) => ChatChannel.findOneAndUpdate(
@@ -47,17 +85,23 @@ const chatRepository = {
   ).lean(),
   removeMember: (id, userId) => ChatChannel.findOneAndUpdate(
     { _id: id, kind: 'space', audience: 'members', archived: false },
-    { $pull: { members: userId, groupAdmins: userId } },
+    { $pull: { members: userId, groupAdmins: userId, moderators: userId } },
     { new: true },
   ).lean(),
   /**
-   * Set who runs a custom group (and optionally take someone out of it), only if
+   * Set who runs a group (and optionally take someone out of it), only if
    * the list is still the one the decision was made on: two admins stepping down
    * at the same moment must not leave the group with nobody. Null = it changed.
    */
   setGroupAdmins: (id, { seen, admins, mustBeMember, leaving }) => ChatChannel.findOneAndUpdate(
-    { _id: id, ...CUSTOM_GROUP, groupAdmins: seen ?? { $exists: false }, ...(mustBeMember ? { members: mustBeMember } : {}) },
-    { $set: { groupAdmins: admins }, ...(leaving ? { $pull: { members: leaving } } : {}) },
+    { _id: id, ...LIVE_SPACE, groupAdmins: seen ?? { $exists: false }, ...(mustBeMember ? { members: mustBeMember } : {}) },
+    { $set: { groupAdmins: admins }, $pull: { moderators: { $in: admins }, ...(leaving ? { members: leaving } : {}) } },
+    { new: true },
+  ).lean(),
+  /** Make someone in a custom group a moderator of it, or step them down. Null = they are no longer in it. */
+  setModerator: (id, userId, on) => ChatChannel.findOneAndUpdate(
+    { _id: id, ...LIVE_SPACE, audience: 'members', system: { $ne: true }, ...(on ? { members: userId } : {}) },
+    on ? { $addToSet: { moderators: userId } } : { $pull: { moderators: userId } },
     { new: true },
   ).lean(),
   /** Groups that were deleted, newest first (the admin can bring one back). */
@@ -68,11 +112,19 @@ const chatRepository = {
     { $set: { archived: false, name }, $unset: { archivedAt: 1, archivedBy: 1 } },
     { new: true },
   ).lean(),
-  /** Rename / describe a custom group, or change its settings. */
-  updateGroup: (id, fields) => ChatChannel.findOneAndUpdate({ _id: id, ...CUSTOM_GROUP }, { $set: fields }, { new: true }).lean(),
+  /** Rename / describe a group, or change its settings. A field given as undefined is cleared. */
+  updateGroup: (id, fields) => {
+    const entries = Object.entries(fields);
+    const set = entries.filter(([, v]) => v !== undefined);
+    const unset = entries.filter(([, v]) => v === undefined);
+    return ChatChannel.findOneAndUpdate({ _id: id, ...LIVE_SPACE }, {
+      ...(set.length ? { $set: Object.fromEntries(set) } : {}),
+      ...(unset.length ? { $unset: Object.fromEntries(unset.map(([k]) => [k, 1])) } : {}),
+    }, { new: true }).lean();
+  },
   /** Set (or with null, remove) the group's photo. Returns the channel as it WAS, so the old file can be removed. */
   setGroupPhoto: (id, photo) => ChatChannel.findOneAndUpdate(
-    { _id: id, ...CUSTOM_GROUP },
+    { _id: id, ...LIVE_SPACE },
     photo ? { $set: { photo } } : { $unset: { photo: 1 } },
     { new: false },
   ).lean(),
@@ -166,13 +218,15 @@ const chatRepository = {
    * text is withheld by the API, so a hit the reader cannot be shown is a hit
    * that should never have been counted toward the page.
    */
-  searchMessages: (channels, q, { before, limit, user }) =>
+  searchMessages: (channels, q, { before, limit, user, from = null, since = null, files = false }) =>
     ChatMessage.find({
       channel: { $in: channels },
       deletedAt: null,
       ...notHidden(user),
       $text: { $search: q },
-      ...(before ? { createdAt: { $lt: before } } : {}),
+      ...(from ? { sender: from } : {}),
+      ...(files ? { 'attachments.0': { $exists: true } } : {}),
+      ...(before || since ? { createdAt: { ...(before ? { $lt: before } : {}), ...(since ? { $gte: since } : {}) } } : {}),
     })
       .sort({ createdAt: -1 })
       .limit(limit)

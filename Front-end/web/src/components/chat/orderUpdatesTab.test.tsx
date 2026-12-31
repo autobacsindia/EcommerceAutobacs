@@ -102,6 +102,16 @@ it('a group people created has no Order updates tab (nothing automatic is posted
   expect(screen.getByRole('button', { name: 'Group info and settings' })).toBeInTheDocument();
 });
 
+it.each([['team', 'team:sales'], ['teams', 'pair:accounts:sales'], ['all', 'company']] as const)(
+  'a chat the app made (%s) has a member count, Group info and Order updates',
+  (audience, key) => {
+    show(channel({ key, audience, memberCount: 4 }));
+    for (const name of ['Order updates', 'Files', 'Group info']) expect(screen.getByRole('tab', { name })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '4 members — open member list' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Group info and settings' })).toBeInTheDocument();
+  },
+);
+
 it('loads older pages by itself when a tab has too few messages to scroll', () => {
   hasNextPage = true;
   show(channel());

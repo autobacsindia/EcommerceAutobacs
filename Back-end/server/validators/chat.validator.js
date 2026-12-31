@@ -151,6 +151,7 @@ export const validateCreateSpace = [
   body('name').isString().isLength({ min: 2, max: 60 }).withMessage('Space name must be 2-60 characters'),
   body('description').optional().isString().isLength({ max: SPACE_DESCRIPTION_MAX })
     .withMessage(`The description is too long (max ${SPACE_DESCRIPTION_MAX.toLocaleString('en-IN')} characters).`),
+  body('whoJoins').optional().isIn(['invite', 'ask', 'open']).withMessage('Choose who can join'),
   body('memberIds').optional().isArray({ max: 200 }),
   body('memberIds.*').optional().custom(isObjectId).withMessage('Invalid member id'),
 ];
@@ -163,7 +164,8 @@ export const validateUpdateSpace = [
     .withMessage(`The description is too long (max ${SPACE_DESCRIPTION_MAX.toLocaleString('en-IN')} characters).`),
   body('whoPosts').optional().isIn(['everyone', 'admins']).withMessage('Choose everyone or admins'),
   body('whoEdits').optional().isIn(['everyone', 'admins']).withMessage('Choose everyone or admins'),
-  body().custom((b) => ['name', 'description', 'whoPosts', 'whoEdits'].some((k) => b?.[k] !== undefined)).withMessage('Nothing to change'),
+  body('whoJoins').optional().isIn(['invite', 'ask', 'open']).withMessage('Choose who can join'),
+  body().custom((b) => ['name', 'description', 'whoPosts', 'whoEdits', 'whoJoins'].some((k) => b?.[k] !== undefined)).withMessage('Nothing to change'),
 ];
 
 /** Make a member a group admin (default), or with on: false step them down. */
@@ -171,6 +173,13 @@ export const validateGroupAdmin = [
   param('id').custom(isObjectId).withMessage('Invalid channel id'),
   param('userId').custom(isObjectId).withMessage('Invalid person'),
   body('on').optional().isBoolean({ strict: true }).withMessage('on must be true or false'),
+];
+
+/** Let someone who asked into the group, or not. */
+export const validateJoinAnswer = [
+  param('id').custom(isObjectId).withMessage('Invalid channel id'),
+  param('userId').custom(isObjectId).withMessage('Invalid person'),
+  body('accept').isBoolean({ strict: true }).withMessage('accept must be true or false'),
 ];
 
 export const validateHandOver = [

@@ -54,6 +54,7 @@ export const chatKeys = {
   members: (channelId: string) => [...chatKeys.all, 'members', channelId] as const,
   /** `/chat/groups/deleted` — groups the company admin can bring back. */
   deletedGroups: () => [...chatKeys.all, 'deletedGroups'] as const,
+  companyGroups: () => [...chatKeys.all, 'companyGroups'] as const,
   /** `/chat/channels/:id/files` — everything shared in one channel. */
   files: (channelId: string) => [...chatKeys.all, 'files', channelId] as const,
   /** `/chat/messages/:id/thread` — one thread: its root and replies. */
