@@ -210,6 +210,28 @@ describe('Supplier directory and one-transfer payments', () => {
       expect((await procurement.session.get('/suppliers?status=inactive')).body.suppliers.map((x) => x.name)).toEqual(['ARB Supplies']);
     });
 
+    it.each(['procurement', 'accounts', 'admin'])('%s edits from the list with the account number left empty: the saved number is kept', async (who) => {
+      const s = await addSupplier();
+      const { session } = { procurement, accounts, admin }[who];
+      // The list never carries the full number, so the form sends an empty one.
+      const row = (await session.get('/suppliers')).body.suppliers[0];
+      expect(row.payment).toMatchObject({ accountNumber: '', accountMasked: 'XXXXXXXX9012' });
+      const res = await session.put(`/suppliers/${s.id}`, { ...ARB, address: 'Kochi', payment: { ...ARB.payment, accountNumber: '' }, reason: 'Location set' });
+      expect(res.status).toBe(200);
+      expect(res.body.supplier).toMatchObject({ address: 'Kochi', bankChangedAt: null });
+      expect((await procurement.session.get(`/suppliers/${s.id}`)).body.supplier.payment.accountNumber).toBe('123456789012');
+      // Another bank code is still a bank change, on the same number.
+      const moved = await session.put(`/suppliers/${s.id}`, { ...ARB, payment: { ...ARB.payment, accountNumber: ' ', ifsc: 'ICIC0000209' }, reason: 'Branch moved' });
+      expect(moved.body.supplier.bankChangedAt).toBeTruthy();
+    });
+
+    it('an empty account number is still refused when none is saved', async () => {
+      const noNumber = { ...ARB.payment, accountNumber: '' };
+      expect((await procurement.session.post('/suppliers', { ...ARB, payment: noNumber })).status).toBe(400);
+      const later = await addSupplier({ payment: { method: 'none' } });
+      expect((await procurement.session.put(`/suppliers/${later.id}`, { ...ARB, payment: noNumber })).status).toBe(400);
+    });
+
     it('changing where the money goes is stamped; other edits are not', async () => {
       const s = await addSupplier();
       const phone = await procurement.session.put(`/suppliers/${s.id}`, { ...ARB, phone: '9800000002' });

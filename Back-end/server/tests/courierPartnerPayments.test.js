@@ -170,6 +170,16 @@ describe('Courier partner payments', () => {
       expect((await procurement.session.get('/courier-partners/to-pay')).status).toBe(403);
     });
 
+    it.each(['procurement', 'operations', 'accounts', 'admin'])('%s edits from the list with the account number left empty: the saved number is kept', async (who) => {
+      const p = await addPartner();
+      const { session } = { procurement, operations, accounts, admin }[who];
+      const res = await session.put(`/courier-partners/${p.id}`, { ...DELHIVERY, contactPerson: 'Anil', payment: { ...DELHIVERY.payment, accountNumber: '' }, reason: 'New contact' });
+      expect(res.status).toBe(200);
+      expect(res.body.partner).toMatchObject({ contactPerson: 'Anil', bankChangedAt: null });
+      const r = await recordOk(operations, p.id, 850);
+      expect((await PaymentRequest.findById(r.id).lean()).payee.accountNumber).toBe('501000123456');
+    });
+
     it('a duplicate name is refused (any case or spacing)', async () => {
       await addPartner();
       const res = await operations.session.post('/courier-partners', { ...DELHIVERY, name: '  delhivery ' });
