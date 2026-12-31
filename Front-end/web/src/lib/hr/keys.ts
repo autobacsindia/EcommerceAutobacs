@@ -38,6 +38,7 @@ export const hrKeys = {
   leaveBadge: () => [...hrKeys.leave(), 'badge'] as const,
   onDutyBadge: () => [...hrKeys.leave(), 'onDutyBadge'] as const,
   /** On-duty requests waiting for HR (paged, useInfiniteQuery). */
+  earlyLeaveBadge: () => [...hrKeys.leave(), 'earlyLeaveBadge'] as const,
   earlyLeaveInbox: () => [...hrKeys.leave(), 'earlyLeaveInbox'] as const,
   onDutyInbox: () => [...hrKeys.leave(), 'onDutyInbox'] as const,
   payroll: () => [...hrKeys.all, 'payroll'] as const,

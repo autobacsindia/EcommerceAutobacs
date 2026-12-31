@@ -29,6 +29,7 @@ const refresh = (qc: ReturnType<typeof useQueryClient>) => {
   // The attendance day may have moved on the server.
   qc.invalidateQueries({ queryKey: hrKeys.employees() });
   qc.invalidateQueries({ queryKey: hrKeys.earlyLeaveInbox() });
+  qc.invalidateQueries({ queryKey: hrKeys.earlyLeaveBadge() });
 };
 
 /** A reason the employee sees, then the button that uses it. */
