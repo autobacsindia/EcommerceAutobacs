@@ -15,14 +15,22 @@ export interface CallRow {
   agent: CallPerson | null;
   /** The number Exotel rang when it matches nobody's panel login. */
   agentPhone: string | null;
+  /** How many phones were rung. Absent from an older server. */
+  rungCount?: number;
   usualAgent: CallPerson | null;
   callback: {
     needed: boolean;
     owner: CallPerson | null;
+    /** Call back by; absent from an older server. */
+    dueAt?: string | null;
+    late?: boolean;
+    attempts?: number;
     doneAt: string | null;
     doneByName: string;
-    how: 'button' | 'answered_later' | null;
+    how: 'button' | 'answered_later' | 'called_again' | null;
   };
+  /** Who follows this customer up, once somebody answered them. */
+  customerOwner?: CallPerson | null;
   hasRecording: boolean;
   canPlay: boolean;
   canMarkCalledBack: boolean;
@@ -63,15 +71,26 @@ export function talkTime(sec: number): string {
 export function whoLine(c: CallRow): string {
   if (c.agent) return c.status === 'answered' ? `Answered by ${c.agent.name}` : `Rang ${c.agent.name}`;
   if (c.agentPhone) return `Rang ${c.agentPhone} (no panel login has this number)`;
-  if (c.status === 'missed') return 'Hung up before anyone was rung';
+  if (c.status === 'answered') return 'Answered, but Exotel did not say by whom';
+  if (c.status === 'missed') {
+    return c.rungCount && c.rungCount > 1 ? `Rang ${c.rungCount} people, nobody answered` : 'Hung up before anyone was rung';
+  }
   return '';
 }
 
 /** How a missed call was closed, in words. */
 export function callbackDoneLine(c: CallRow): string {
   if (c.callback.needed || !c.callback.how) return '';
+  if (c.callback.how === 'called_again') return 'They rang again: see the newer missed call';
   const who = c.callback.doneByName ? ` by ${c.callback.doneByName}` : '';
   return c.callback.how === 'answered_later' ? `They got through later${who}` : `Called back${who}`;
 }
 
 export const recordingHref = (id: string) => `/api/v1/staff/calls/${encodeURIComponent(id)}/recording`;
+
+/** "They tried 3 times · call back is late", or ''. */
+export function urgencyLine(c: Pick<CallRow, 'callback'>): string {
+  const { needed, attempts, late } = c.callback;
+  if (!needed) return '';
+  return [attempts && attempts > 1 ? `They tried ${attempts} times` : '', late ? 'Call back is late' : ''].filter(Boolean).join(' · ');
+}

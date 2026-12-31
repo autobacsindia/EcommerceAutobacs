@@ -1,7 +1,7 @@
 /**
  * Hot soup, as RV web's page:
  *   Mine             the work I hold that is running late, hottest first (GET /staff/hot-soup/me).
- *                    The 5:30 pm summary push opens here. For each item I can say why it is
+ *                    The daily summary push opens here. For each item I can say why it is
  *                    late, what happens next and when (POST /staff/hot-soup/:id/reason).
  *   My team / all    the board, for a team head and the admin (src/work/SoupBoard.tsx).
  * The admin never holds soup, so they see the board only.
@@ -15,7 +15,8 @@ import { useAccess } from '../src/auth/session';
 import { SoupBoard } from '../src/work/SoupBoard';
 import { FALLBACK, routeFor } from '../src/push/routes';
 import { errorMessage, soupApi, type Heat, type SoupItem, type SoupReason } from '../src/api';
-import { formatWhen, istInstant } from '../src/lib/dates';
+import { useHoursOn } from '../src/hooks/useOfficeHours';
+import { formatWhen, istDate, istInstant } from '../src/lib/dates';
 import { heldLine, soupHolder, STAFF_TEAMS, summaryTime } from '../src/lib/delays';
 import { NO_WHEN, type When } from '../src/lib/marketingForms';
 import { SOUP_KEY } from '../src/work/keys';
@@ -40,10 +41,11 @@ function ReasonForm({ item, reasons, onDone }: { item: SoupItem; reasons: SoupRe
   const [code, setCode] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [next, setNext] = useState<When>(NO_WHEN);
+  const opens = useHoursOn(next.date || istDate())?.start ?? '09:00';
   const picked = reasons.find((r) => r.code === code);
   const save = useMutation({
     mutationFn: () => soupApi.giveReason(item.delayId!, {
-      code: code!, note: note.trim() || undefined, ...(next.date ? { nextAt: istInstant(next.date, next.time || '10:00') } : {}),
+      code: code!, note: note.trim() || undefined, ...(next.date ? { nextAt: istInstant(next.date, next.time || opens) } : {}),
     }),
     meta: { haptic: true },
     onSuccess: async () => {

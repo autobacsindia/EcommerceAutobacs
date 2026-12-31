@@ -277,16 +277,17 @@ textarea::placeholder {
 .animation-delay-200 { animation-delay: 200ms; }
 .animation-delay-300 { animation-delay: 300ms; }
 
-/* ── Article body typography (blog/news detail pages) ── */
+/* ── Article body typography (blog/news detail pages) ──
+   Theme colours only: fixed ones left every article near-black on black in dark mode. */
 .article-body {
-  color: #2b3030;
+  color: color-mix(in srgb, var(--color-ink) 88%, var(--color-obsidian));
   line-height: 1.8;
   font-size: 1rem;
 }
 .article-body h1, .article-body h2, .article-body h3,
 .article-body h4, .article-body h5, .article-body h6 {
   font-weight: 700;
-  color: #0f1111;
+  color: var(--color-ink);
   margin-top: 1.75em;
   margin-bottom: 0.6em;
   line-height: 1.3;
@@ -299,8 +300,8 @@ textarea::placeholder {
 .article-body ul { list-style-type: disc; }
 .article-body ol { list-style-type: decimal; }
 .article-body li { margin-bottom: 0.4em; }
-.article-body a  { color: #0a5c33; text-decoration: underline; }
-.article-body a:hover { color: #0b6b3c; }
+.article-body a  { color: var(--color-gold); text-decoration: underline; }
+.article-body a:hover { color: color-mix(in srgb, var(--color-gold) 80%, var(--color-ink)); }
 .article-body img {
   border-radius: 0.5rem;
   max-width: 100%;
@@ -308,13 +309,13 @@ textarea::placeholder {
   margin: 1.5em auto;
   display: block;
 }
-.article-body strong { font-weight: 700; color: #0f1111; }
+.article-body strong { font-weight: 700; color: var(--color-ink); }
 .article-body em     { font-style: italic; }
 
-/* Blockquote — styled as a dark CTA callout box */
+/* Blockquote — a tinted callout box */
 .article-body blockquote {
-  background: #e7f3ec;
-  border-left: 4px solid #0a5c33;
+  background: var(--color-gold-soft);
+  border-left: 4px solid var(--color-gold);
   border-radius: 0.5rem;
   padding: 1rem 1.5rem;
   margin: 2em 0;
@@ -322,10 +323,10 @@ textarea::placeholder {
   font-weight: 500;
   /* color on the element itself so it cascades to all children,
      regardless of whether the content is wrapped in <p> or not */
-  color: #0f1111;
+  color: var(--color-ink);
 }
 .article-body blockquote p {
-  color: #0f1111;
+  color: var(--color-ink);
   margin: 0;
   line-height: 1.7;
 }
@@ -333,26 +334,26 @@ textarea::placeholder {
   color: inherit;
 }
 .article-body blockquote a {
-  color: #0a5c33;
+  color: var(--color-gold);
   font-weight: 600;
   text-decoration: underline;
 }
-.article-body blockquote a:hover { color: #0b6b3c; }
+.article-body blockquote a:hover { color: color-mix(in srgb, var(--color-gold) 80%, var(--color-ink)); }
 
 /* Horizontal rule */
 .article-body hr {
   border: none;
-  border-top: 1px solid #dfe3e2;
+  border-top: 1px solid var(--color-hairline);
   margin: 2.5em 0;
 }
 
 /* Inline code + code blocks */
 .article-body code {
-  background: #e5eae8;
+  background: color-mix(in srgb, var(--color-ink) 9%, var(--color-obsidian));
   padding: 0.125em 0.375em;
   border-radius: 0.25em;
   font-size: 0.875em;
-  color: #0f1111;
+  color: var(--color-ink);
 }
 .article-body pre {
   background: #111827;
@@ -368,24 +369,10 @@ textarea::placeholder {
 .article-body table { width: 100%; border-collapse: collapse; margin-bottom: 1.5em; }
 .article-body th, .article-body td {
   padding: 0.5em 1em;
-  border: 1px solid #dfe3e2;
+  border: 1px solid var(--color-hairline);
   text-align: left;
 }
-.article-body th { background: #e5eae8; font-weight: 600; }
-
-/* ── Light-surface input reset (for form fields on white/light backgrounds) ── */
-.light-inputs input,
-.light-inputs textarea,
-.light-inputs select {
-  color: #111827;
-  background-color: #ffffff;
-  border-color: #d1d5db;
-}
-.light-inputs input::placeholder,
-.light-inputs textarea::placeholder {
-  color: #9ca3af;
-  opacity: 1;
-}
+.article-body th { background: color-mix(in srgb, var(--color-ink) 9%, var(--color-obsidian)); font-weight: 600; }
 
 /* ── Rich Text Editor (TipTap) content styles ── */
 .rte-content .ProseMirror { outline: none; min-height: 180px; padding: 12px; color: var(--color-ink); }
@@ -868,6 +855,25 @@ html[data-festival-style='christmas'] .st-h3::before {
 /* Card headings sit flush with the card edge, where the star would cover the first letter. */
 html[data-festival-style='christmas'] .st-h3::before { content: none; }
 
+/* ── New Year (festival style 'newyear') ── same switches and rules as the sets above. */
+.fx-ticker[data-fx-style='newyear'] { background: #060a1c; border-bottom: 1px solid rgba(233, 199, 123, 0.4); box-shadow: none; }
+.fx-ticker[data-fx-style='newyear'] .fx-ticker-item { font-size: 12px; font-weight: 600; letter-spacing: 0.02em; text-transform: none; color: #f6ead0; }
+.fx-ticker[data-fx-style='newyear'] .fx-ticker-dot { width: 34px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, #fff6e0, #e9c77b 50%, #ff4a45); box-shadow: none; }
+.fx-countdown[data-fx-style='newyear'] { background: #101a48; color: #f6ead0; font-size: 13px; }
+.fx-deal-badge[data-fx-style='newyear'] { background: linear-gradient(180deg, #f6dfa6, #dcb35c); color: #141a3a; box-shadow: none; }
+/* The visitor's own mouse pointer; the gold spark trail is the effect. */
+@media (hover: hover) and (pointer: fine) {
+  html[data-festival][data-festival-style='newyear'],
+  html[data-festival][data-festival-style='newyear'] [data-fx-cursor='base'] { cursor: auto; }
+  html[data-festival][data-festival-style='newyear'] :is(a[href], button:not(:disabled), [role='button']:not([aria-disabled='true']), summary, label[for], select:not(:disabled), input:is([type='checkbox'], [type='radio'], [type='submit'], [type='button']):not(:disabled), [data-fx-cursor='hand']:not(:disabled, [aria-disabled='true'])):not([class*='cursor-grab']) { cursor: pointer; }
+}
+/* Section headings: a short light trail instead of the rangoli. */
+html[data-festival-style='newyear'] .st-h2::before {
+  opacity: 1; left: 0; top: auto; bottom: -5px; width: 64px; height: 3px; margin-top: 0; border-radius: 3px; transform: none;
+  background: linear-gradient(90deg, #e9c77b, #ff4a45 80%, transparent); -webkit-mask: none; mask: none;
+}
+html[data-festival-style='newyear'] .st-h3::before { content: none; }
+
 /* Touch screens: iPhones zoom the whole page when a field smaller than 16px gets
    focus, and don't zoom back out. Larger display fields keep their own size. */
 @media (pointer: coarse) {
@@ -886,7 +892,7 @@ html[data-festival-style='christmas'] .st-h3::before { content: none; }
    top = C − H/2, right = C − W/2. */
 .zd-ribbon-box { position: absolute; inset: 0; z-index: 1; overflow: hidden; border-radius: inherit; pointer-events: none; container-type: inline-size; }
 .zd-ribbon { position: absolute; top: 16.5px; right: -27px; width: 100px; padding: 3px 0; transform: rotate(45deg);
-  background: linear-gradient(90deg, #15803d, #22c55e, #15803d); color: #fff; text-align: center;
+  background: linear-gradient(90deg, #166534, #15803d, #166534); color: #fff; text-align: center;
   font-size: 7px; font-weight: 900; line-height: 1; letter-spacing: 0.02em; text-transform: uppercase; white-space: nowrap;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35); }
 @container (min-width: 200px) {

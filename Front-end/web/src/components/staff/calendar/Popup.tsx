@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Dialog } from '@/components/tasks/Overlays';
+import Anchored from './Anchored';
 
+/** Narrower than this, a pop-up is a centred window. */
+const BESIDE_FROM_PX = 768;
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[contenteditable="true"],[tabindex="0"]';
 
-/** The calendar's pop-up: focus goes in, stays in, and returns to what opened it. */
-export default function Popup({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+/** The calendar's pop-up: focus goes in, stays in, and returns to what opened it. With `anchor` it opens beside that place on a wide screen. */
+export default function Popup({ title, anchor, onClose, children }: { title: string; anchor?: DOMRect | null; onClose: () => void; children: ReactNode }) {
   const box = useRef<HTMLDivElement | null>(null);
   const back = useRef<Element | null>(null);
   if (back.current === null && typeof document !== 'undefined') back.current = document.activeElement;
@@ -28,8 +31,8 @@ export default function Popup({ title, onClose, children }: { title: string; onC
     else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
   };
 
-  return (
-    <Dialog open seeThrough onClose={onClose} label={title}>
+  const beside = !!anchor && typeof window !== 'undefined' && window.innerWidth >= BESIDE_FROM_PX;
+  const content = (
       <div ref={setBox} tabIndex={-1} onKeyDown={trap} className="max-h-[84vh] overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl outline-none sm:p-5">
         <div className="mb-3 flex items-start justify-between gap-3">
           <h2 className="min-w-0 break-words text-lg font-semibold text-gray-900">{title}</h2>
@@ -37,8 +40,8 @@ export default function Popup({ title, onClose, children }: { title: string; onC
         </div>
         {children}
       </div>
-    </Dialog>
   );
+  return beside ? <Anchored anchor={anchor} label={title} onClose={onClose}>{content}</Anchored> : <Dialog open seeThrough onClose={onClose} label={title}>{content}</Dialog>;
 }
 
 export const BTN = 'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-50';

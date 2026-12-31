@@ -30,6 +30,12 @@ describe('events sent before PostHog has started', () => {
     expect(posthogMock.capture).toHaveBeenCalledTimes(1);
   });
 
+  it('identifies an account by its id only', () => {
+    posthogMock.__loaded = true;
+    identifyUser({ id: 'u1' });
+    expect(posthogMock.identify.mock.calls).toEqual([['u1']]);
+  });
+
   it('does nothing when PostHog is not set up', () => {
     delete process.env.NEXT_PUBLIC_POSTHOG_KEY;
     capture('search');

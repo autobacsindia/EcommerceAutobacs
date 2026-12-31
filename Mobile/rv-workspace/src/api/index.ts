@@ -72,6 +72,7 @@ import { createMockPayDeskApi } from './payDeskMock';
 import { createOpsApi, type OpsApi } from './ops';
 import { createMockOpsApi } from './opsMock';
 import { createCalendarApi, type CalendarApi } from './calendar';
+import { createMockOfficeHoursApi, createOfficeHoursApi, type OfficeHoursApi } from './officeHours';
 import { createMockScorecardApi, createScorecardApi, type ScorecardApi } from './scorecard';
 import { createMockCalendarApi } from './calendarMock';
 import { createFilterChoices, createMockFilterChoices } from './filterChoices';
@@ -215,6 +216,7 @@ export const opsApi: OpsApi = IS_MOCK ? createMockOpsApi() : createOpsApi({ http
 export const gtmApi: GtmApi = IS_MOCK ? createMockGtmApi() : createGtmApi(real().http, { baseUrl: real().API_URL, isWeb: Platform.OS === 'web' });
 
 /** The weekly scorecard: own week, a head's team, the admin's every team. */
+export const officeHoursApi: OfficeHoursApi = IS_MOCK ? createMockOfficeHoursApi() : createOfficeHoursApi(real().http);
 export const scorecardApi: ScorecardApi = IS_MOCK ? createMockScorecardApi() : createScorecardApi(real().http);
 
 /** The sales calendar: follow-ups, dues, meetings and tasks by date (the same one as RV web). */

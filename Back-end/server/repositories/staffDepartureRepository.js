@@ -13,6 +13,9 @@ const staffDepartureRepository = {
     .select('-note -reason -responsibilities').sort({ _id: -1 }).limit(limit).lean(),
   updateIfRev: (id, rev, set) => StaffDeparture.findOneAndUpdate({ _id: id, rev, status: 'open' }, { $set: set, $inc: { rev: 1 } }, { new: true, runValidators: true }).lean(),
   cancel: (id, by) => StaffDeparture.findOneAndUpdate({ _id: id, status: 'open' }, { $set: { status: 'cancelled', cancelledBy: by._id, cancelledByName: by.name || '', cancelledAt: new Date() }, $unset: { active: 1 }, $inc: { rev: 1 } }, { new: true }).lean(),
+  /** Who was named to take over from each of these people, oldest record first; closed records count too. */
+  successorsOf: (ids) => StaffDeparture.find({ active: { $in: [true, null] }, user: { $in: ids }, status: { $ne: 'cancelled' }, successor: { $ne: null } })
+    .select('user successor').sort({ _id: 1 }).limit(1000).lean(),
   dueBy: (filter, lastDay, limit) => StaffDeparture.find({ ...filter, active: true, lastDay: { $lte: lastDay } }).select('user').limit(limit).lean(),
   markLeft: (ids) => StaffDeparture.updateMany({ _id: { $in: ids }, status: 'open' }, { $set: { status: 'left' }, $unset: { active: 1 }, $inc: { rev: 1 } }),
   /** Of these people, the ones who still have staff access. */

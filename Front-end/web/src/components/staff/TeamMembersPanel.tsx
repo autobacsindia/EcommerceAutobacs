@@ -25,6 +25,8 @@ type Member = {
   roleLabel?: string | null;
   /** The admin (anyone) or this person's head may look their password up. */
   canViewPassword?: boolean;
+  /** Their last day (YYYY-MM-DD) once it has passed and access is still on. */
+  leftOn?: string | null;
 };
 
 /** Roles inside GTM (the 'sales' team) — what each new GTM login can do. */
@@ -606,7 +608,10 @@ export default function TeamMembersPanel({
               <tr><td colSpan={showAgents ? 8 : 7} className="px-4 py-6 text-center text-gray-500">Loading…</td></tr>
             ) : members.length ? members.map((m) => (
               <tr key={m.id}>
-                <td className="px-4 py-3 font-medium text-gray-900">{m.name}</td>
+                <td className="px-4 py-3 font-medium text-gray-900">
+                  {m.name}
+                  {m.leftOn && <span className="ml-2 whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">Left {formatDateIST(m.leftOn)}</span>}
+                </td>
                 <td className="px-4 py-3 text-gray-700">
                   {m.companyAccount ? (
                     <span className="inline-flex items-center gap-1.5">

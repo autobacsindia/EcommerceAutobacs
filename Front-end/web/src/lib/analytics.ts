@@ -10,6 +10,7 @@
  */
 import type { PostHog } from 'posthog-js';
 import { readyPostHog } from './posthogLoader';
+import { cleanText } from './trackingPrivacy';
 
 const enabled = () => typeof window !== 'undefined' && !!process.env.NEXT_PUBLIC_POSTHOG_KEY;
 
@@ -67,7 +68,7 @@ export const trackViewCart = (input: { value: number; itemCount: number; currenc
   });
 
 export const trackSearch = (query: string, resultCount?: number) =>
-  capture('search', { query, result_count: resultCount });
+  capture('search', { query: cleanText(query), result_count: resultCount });
 
 /** A product listing was viewed (browse funnel). */
 export const trackViewItemList = (input: {
@@ -76,7 +77,7 @@ export const trackViewItemList = (input: {
   itemCount: number;
 }) =>
   capture('view_item_list', {
-    list_type: input.listType, list_name: input.listName, item_count: input.itemCount,
+    list_type: input.listType, list_name: input.listName && cleanText(input.listName), item_count: input.itemCount,
   });
 
 export const trackAddToWishlist = (p: { id: string; name?: string; price?: number }) =>
@@ -200,9 +201,9 @@ export const trackCampaignOfferViewed = (input: {
     eligible: input.eligible ?? null,
   });
 
-/** Tie events to a user after login. */
-export const identifyUser = (user: { id: string; email?: string; name?: string }) => {
-  whenAnalyticsReady((ph) => ph.identify(user.id, { email: user.email, name: user.name }));
+/** Tie events to an account after login. The account id only: never a name, email or phone. */
+export const identifyUser = (user: { id: string }) => {
+  whenAnalyticsReady((ph) => ph.identify(user.id));
 };
 
 /** Clear identity on logout. */

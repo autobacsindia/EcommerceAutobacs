@@ -36,7 +36,7 @@
  *                                  office time only (the follow-up engine's office
  *                                  hours and STAFF_HOLIDAYS).
  */
-import { loadFollowUpConfig } from './followUp.js';
+import { loadFollowUpConfig, OFFICE_DAY_MIN } from './followUp.js';
 import { parseEtaDay } from '../utils/parcelEta.js';
 
 const DEFAULTS = Object.freeze({
@@ -61,7 +61,7 @@ const DEFAULTS = Object.freeze({
 });
 
 /** One office day in minutes, from the office hours in force. */
-const officeDayMinutes = (office) => Math.max(60, office.endMinute - office.startMinute);
+const officeDayMinutes = (office) => (office.startMinute == null ? OFFICE_DAY_MIN : Math.max(60, office.endMinute - office.startMinute));
 
 const num = (raw, min, max, fallback) => {
   if (raw == null || String(raw).trim() === '') return fallback;

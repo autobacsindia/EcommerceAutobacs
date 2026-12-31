@@ -11,7 +11,7 @@ import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import { noteCallTap } from '@/components/staff/salesActivity/salesActivity';
 import {
-  STATUS_TEXT, STATUS_TONE, callbackDoneLine, recordingHref, talkTime, whoLine,
+  STATUS_TEXT, STATUS_TONE, callbackDoneLine, recordingHref, talkTime, urgencyLine, whoLine,
   type CallPage, type CallRow, type CallSummary,
 } from './callTypes';
 
@@ -77,6 +77,8 @@ export function CallItem({ c, inAdmin, showUsual }: { c: CallRow; inAdmin: boole
             To call back{c.callback.owner ? ` — ${c.callback.owner.name}` : ' — anyone in sales'}
           </p>
         )}
+        {urgencyLine(c) && <p className="text-xs font-semibold text-red-800">{urgencyLine(c)}</p>}
+        {c.customerOwner && <p className="text-xs text-gray-600">Followed up by {c.customerOwner.name}</p>}
         {closed && <p className="text-xs text-gray-500">{closed}</p>}
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">

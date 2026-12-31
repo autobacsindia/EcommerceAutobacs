@@ -238,20 +238,23 @@ class UserRepository extends BaseRepository {
     const rows = await StaffDeparture.aggregate([
       { $match: { active: true, lastDay: { $lt: today } } },
       { $limit: 1000 },
-      { $project: { _id: 0, user: 1, lastDay: 1, successor: 1 } },
+      { $project: { _id: 0, user: 1, lastDay: 1, successor: 1, recordedAt: '$createdAt' } },
       { $unionWith: {
         coll: EmployeeProfile.collection.name,
         pipeline: [
           { $match: { status: { $in: ['notice', 'exited'] }, exitDate: { $type: 'string', $lt: today }, user: { $type: 'objectId' } } },
           { $limit: 1000 },
-          { $lookup: { from: User.collection.name, localField: 'user', foreignField: '_id', pipeline: [{ $project: { 'staff.addedAt': 1 } }], as: 'login' } },
-          { $project: { _id: 0, user: 1, lastDay: '$exitDate', addedAt: { $first: '$login.staff.addedAt' } } },
+          { $project: { _id: 0, user: 1, lastDay: '$exitDate' } },
         ],
       } },
+      { $lookup: { from: User.collection.name, localField: 'user', foreignField: '_id', pipeline: [{ $project: { 'staff.addedAt': 1 } }], as: 'login' } },
+      { $project: { user: 1, lastDay: 1, successor: 1, recordedAt: 1, addedAt: { $first: '$login.staff.addedAt' } } },
     ]);
     const seen = new Set();
     return rows.filter((d) => {
-      const back = d.addedAt && formatIsoDateIST(new Date(d.addedAt)) > d.lastDay;
+      // Given access again after that day (and after the resignation was recorded): they came back.
+      const back = d.addedAt && formatIsoDateIST(new Date(d.addedAt)) > d.lastDay
+        && !(d.recordedAt && d.addedAt <= d.recordedAt);
       if (back || seen.has(String(d.user))) return false;
       seen.add(String(d.user));
       return true;

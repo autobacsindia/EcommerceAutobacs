@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { InfiniteData } from '@tanstack/react-query';
 import { ArrowDown, ArrowLeft, Download, Search, Settings, Users, X } from 'lucide-react';
@@ -37,7 +37,7 @@ import { draftKey } from './chatDrafts';
 import { SeenByDialog, SeenLine } from './SeenBy';
 import { DropOverlay, useFileDrop } from './useFileDrop';
 import { ChatPhotos } from './ChatPhotoViewer';
-import MessageItem, { DaySeparator, messageDomId, startsNewDay } from './MessageItem';
+import MessageItem, { DaySeparator, groupByDay, messageDomId } from './MessageItem';
 import NotifyMenu from './NotifyMenu';
 import ForwardDialog from './ForwardDialog';
 import { PollDialog } from './Poll';
@@ -213,8 +213,10 @@ export default function Conversation({
   const composer = useRef<ComposerHandle>(null);
   const mayPost = channel.canPost !== false;
   const drop = useFileDrop((dropped, folders) => composer.current?.addFiles(dropped, folders), tab === 'messages' && mayPost);
-  // Custom groups have a member list; team spaces and DMs do not.
+  // A group people made. Team spaces and chats between teams are made by the app.
   const isGroup = channel.kind === 'space' && channel.audience === 'members';
+  // Every space has a member list and Group info (an older server gives only custom groups a count).
+  const hasInfo = channel.kind === 'space' && (isGroup || channel.memberCount != null);
   const [quote, setQuote] = useState<ChatMessage | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   /*
@@ -247,6 +249,7 @@ export default function Conversation({
     [messages],
   );
   const visible = tab === 'updates' ? updateMessages : chatMessages;
+  const days = useMemo(() => groupByDay(visible), [visible]);
   // My newest message, when it is the newest in the conversation: it carries "Seen" / "Seen by N".
   const lastMine = useMemo(() => {
     const last = chatMessages[chatMessages.length - 1];
@@ -498,7 +501,7 @@ export default function Conversation({
                 ? <DmCallButtons channelId={channel.id} name={title} />
                 : <CallButton channel={channel} onShare={(text) => doSend({ text, clientId: newClientId() })} />}
               <NotifyMenu channel={channel} />
-              {isGroup && (
+              {hasInfo && (
                 // On a phone the "Group info" tab just below does this; the row has no room for both.
                 <button type="button" onClick={() => setTab('members')} className="hidden rounded-full p-2 text-gray-600 hover:bg-gray-100 sm:block"
                   aria-label="Group info and settings" title="Group info and settings">
@@ -532,7 +535,7 @@ export default function Conversation({
               'messages',
               ...(hasUpdatesTab ? (['updates'] as const) : []),
               'files',
-              ...(isGroup ? (['members'] as const) : []),
+              ...(hasInfo ? (['members'] as const) : []),
             ] as const).map((key) => (
               <button
                 key={key}
@@ -547,10 +550,10 @@ export default function Conversation({
               >
                 {key === 'messages' ? 'Chat' : key === 'updates' ? 'Order updates' : key === 'files' ? 'Files' : 'Group info'}
                 {(() => {
-                  const n = key === 'messages' ? unreadChatOf(channel) : key === 'updates' ? unreadUpdatesOf(channel) : 0;
+                  const n = key === 'messages' ? unreadChatOf(channel) : key === 'updates' ? unreadUpdatesOf(channel) : key === 'members' ? channel.joinRequests ?? 0 : 0;
                   return n > 0 && (
                     // A quiet count: blue for people's messages, grey for automatic updates.
-                    <span className={`ml-1.5 text-xs font-bold ${key === 'updates' ? 'text-gray-500' : 'text-blue-700'}`} aria-label={`${n} unread`}>
+                    <span className={`ml-1.5 text-xs font-bold ${key === 'updates' ? 'text-gray-500' : 'text-blue-700'}`} aria-label={key === 'members' ? `${n} waiting to join` : `${n} unread`}>
                       {n > 99 ? '99+' : n}
                     </span>
                   );
@@ -561,7 +564,7 @@ export default function Conversation({
         </header>
         <PinnedStrip channelId={channel.id} onJump={(id) => { setTab('messages'); setTimeout(() => jumpTo(id), 0); }} />
 
-        {tab === 'members' && isGroup ? (
+        {tab === 'members' && hasInfo ? (
           <MembersPanel channel={channel} onDeleted={onBack} />
         ) : tab === 'files' ? (
           <FilesPanel channelId={channel.id} />
@@ -599,17 +602,18 @@ export default function Conversation({
                     <p className="text-[15px] font-medium text-gray-800">No messages yet</p>
                     <p className="text-sm text-gray-500">
                       {channel.audience === 'teams'
-                        ? `Only the ${channel.name} teams (and admin) can see this chat.`
+                        ? 'Only these two teams, the admin and anyone the admin adds can see this chat.'
                         : 'Say hello, share a photo, or link an order to get started.'}
                     </p>
                   </div>
                 )}
 
-                {visible.map((m, i) => (
-                  <Fragment key={m.id}>
-                  {/* The day line sits directly in the scrolling list so it can stay pinned at the top. */}
-                  {startsNewDay(m, visible[i - 1]) && <DaySeparator m={m} sticky />}
-                  <div>
+                {/* One block per day: its pill stays pinned while that day scrolls past, and leaves with it. */}
+                {days.map((day) => (
+                  <div key={day.key} className="relative">
+                  <DaySeparator m={day.items[0]} sticky />
+                  {day.items.map((m, n) => (
+                  <div key={m.id}>
                   {tab === 'messages' && m.id === firstNewId && (
                     <div data-new-messages role="separator" aria-label="New messages" className="gc-new my-3 flex items-center gap-2 text-[11px] font-semibold text-blue-700">
                       <span className="h-px flex-1 bg-blue-500" />
@@ -623,7 +627,7 @@ export default function Conversation({
                   )}
                   <MessageItem
                     message={m}
-                    previous={visible[i - 1]}
+                    previous={visible[day.from + n - 1]}
                     meId={meId}
                     meName={meName}
                     peopleById={peopleById}
@@ -645,7 +649,8 @@ export default function Conversation({
                     showDay={false}
                   />
                   </div>
-                  </Fragment>
+                  ))}
+                  </div>
                 ))}
                 {tab === 'updates' && isFetchingNextPage && <p className="py-2 text-center text-xs text-gray-500">Loading older updates…</p>}
                 {tab === 'updates' && !hasNextPage && !isLoading && visible.length > 0 && (

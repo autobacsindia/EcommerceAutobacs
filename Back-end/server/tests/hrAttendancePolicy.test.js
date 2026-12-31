@@ -149,7 +149,7 @@ describe('summariseAttendanceMonth (what payroll reads)', () => {
   });
 
   test('shift length: day and overnight shifts', () => {
-    expect(shiftLengthMinutes({ start: '10:00', end: '19:00' })).toBe(540);
-    expect(shiftLengthMinutes({ start: '22:00', end: '06:00' })).toBe(480);
+    expect(shiftLengthMinutes({ start: '10:00', end: '19:00' }, '2026-12')).toBe(540);
+    expect(shiftLengthMinutes({ start: '22:00', end: '06:00' }, '2026-12')).toBe(480);
   });
 });

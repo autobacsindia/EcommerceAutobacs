@@ -2,26 +2,42 @@
 
 import { useMemo, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Plus, X } from 'lucide-react';
 import DateField from '@/components/ui/DateField';
 import { errorMessage } from '@/components/staff/sales/types';
 import { firstTime } from '@/components/staff/calendar/EventForm';
+import { clock, hoursOn, useOfficeHours } from '@/hooks/queries/useOfficeHours';
 import { FIELD, LABEL, PLAIN, PRIMARY, Problem } from '@/components/staff/calendar/Popup';
-import { REMINDERS } from '@/components/staff/calendar/types';
-import { newClientId } from '@/components/tasks/types';
-import { dayLabel, longDayLabel } from '@/lib/monthGrid';
+import { newClientId, todayIST } from '@/components/tasks/types';
+import { addDays, dayLabel, longDayLabel } from '@/lib/monthGrid';
 import { conflictOf, createCompanyEvent, updateCompanyEvent, useClashes, usePickList } from './api';
-import { KIND_HINTS, LAYERS, REPEATS, type AudienceMode, type CompanyEvent, type CompanyFeed, type CompanyKind, type CompanyOccurrence, type EventWrite, type Repeat } from './types';
+import FindTime from './FindTime';
+import { repeatBody, repeatForDay, repeatForm, repeatProblem } from './recurrence';
+import type { Draft } from './QuickAdd';
+import RepeatFields from './RepeatFields';
+import { addMinutes, minutesBetween } from './timeLayout';
+import {
+  EVENT_COLOURS, KIND_HINTS, LAYERS, REMINDERS_MAX, REMINDER_CHOICES, remindersOf,
+  type AudienceMode, type ColourName, type CompanyEvent, type CompanyFeed, type CompanyKind, type CompanyOccurrence, type EventWrite, type SharedCalendar,
+} from './types';
 
 const DATE = 'w-40 rounded-lg border border-gray-300 px-3 py-2 text-sm';
 const TIME = 'rounded-lg border border-gray-300 bg-white px-2 py-2 text-sm';
 
+/** Which dates of a repeating event a change is for. */
+export type Scope = 'one' | 'following' | 'all';
+const NEW_EVENT_MIN = 60;
+export const USUAL_REMINDER_MIN = 30;
+/** Who a new event is for until something else is picked. */
+export const usualAudience = (you: CompanyFeed['you'], kind: CompanyKind) => (you.role === 'admin' || kind === 'hr_event'
+  ? { mode: 'all' as AudienceMode, teams: [] as string[], people: [] as string[] } : { mode: 'teams' as AudienceMode, teams: [you.team], people: [] as string[] });
+
 /**
- * Add or change a company event. `only` = just that date of a repeating one: day and time.
- * Nothing is shown as saved until the server says so.
+ * Add or change a company event. `on` with `scope` = that date of a repeating one, or that date
+ * and all later ones. `copyOf` fills in a new event. Nothing is shown as saved until the server says so.
  */
-export default function CompanyEventForm({ day, time, you, existing, only, onSaved, onDirty, onCancel }: {
-  day: string; time?: string; you: CompanyFeed['you']; existing?: CompanyEvent; only?: CompanyOccurrence;
+export default function CompanyEventForm({ day, time, draft, you, calendars = [], existing, copyOf, on, scope = 'all', onSaved, onDirty, onCancel }: {
+  day: string; time?: string; /** Typed in the quick box before. */ draft?: Draft; you: CompanyFeed['you']; calendars?: SharedCalendar[]; existing?: CompanyEvent; copyOf?: CompanyEvent; on?: CompanyOccurrence; scope?: Scope;
   onSaved: (res: EventWrite) => void; onDirty: () => void; onCancel: () => void;
 }) {
   // One id per form: a double tap, or a retry after a lost answer, makes one event.
@@ -29,26 +45,65 @@ export default function CompanyEventForm({ day, time, you, existing, only, onSav
   const [rev, setRev] = useState(existing?.rev ?? 0);
   const [theirs, setTheirs] = useState<CompanyEvent | null>(null);
   const picks = usePickList();
+  const hours = useOfficeHours();
   const everyone = you.role === 'admin' || you.role === 'hr';
-  const from = only ?? existing;
-  const [f, setF] = useState(() => ({
-    kind: existing?.category ?? you.canAdd[0],
-    title: existing?.title ?? '',
-    day: from?.day ?? day,
-    endDay: from?.endDay ?? day,
-    several: !!from && from.day !== from.endDay,
-    allDay: from ? !from.time : false,
-    startTime: from?.time ?? time ?? firstTime(day),
-    endTime: from?.endTime ?? '',
-    repeat: existing?.repeat ?? ('' as Repeat),
-    repeatUntil: existing?.repeatUntil ?? '',
-    mode: existing?.audience.mode ?? ((you.role === 'admin' || you.canAdd.every((k) => k === 'hr_event') ? 'all' : 'teams') as AudienceMode),
-    teams: existing?.audience.teams ?? (you.role === 'admin' ? [] : [you.team]),
-    people: existing?.audience.people.map((p) => p.id) ?? ([] as string[]),
-    reminderMin: existing ? existing.reminderMin : 30,
-    description: existing?.description ?? '',
-  }));
+  const only = scope === 'one' ? on : undefined;
+  const base = existing ?? copyOf;
+  const [openedAt] = useState(() => new Date());
+  // From this date on: the series as it stands, starting here.
+  const [startDay] = useState(copyOf ? day : scope === 'following' && on ? on.onDay : (only ?? base)?.day ?? day);
+  const usual = firstTime(startDay, openedAt, hoursOn(hours, startDay)?.start);
+  const [offered, setOffered] = useState(usual);
+  const [f, setF] = useState(() => {
+    const from = only ?? base;
+    const own = only && existing?.exceptions.find((x) => x.day === only.onDay);
+    const kind = base && (existing || you.canAdd.includes(base.category)) ? base.category : draft?.kind ?? you.canAdd[0];
+    const startTime = from?.time ?? time ?? usual;
+    const span = from && from.day !== from.endDay ? Math.round((Date.parse(from.endDay) - Date.parse(from.day)) / 86_400_000) : 0;
+    return {
+      kind,
+      calendar: base?.calendar && calendars.some((c) => c.id === base.calendar && (existing || c.can.add)) ? base.calendar : '',
+      title: only?.title ?? base?.title ?? draft?.title ?? '',
+      day: startDay,
+      endDay: addDays(startDay, span),
+      several: span > 0,
+      allDay: from ? !from.time : !!draft && !draft.time,
+      startTime,
+      endTime: from ? from.endTime ?? '' : draft?.endTime ?? addMinutes(startTime, NEW_EVENT_MIN),
+      repeat: repeatForm(startDay, base),
+      mode: base?.audience.mode ?? usualAudience(you, kind).mode,
+      teams: base?.audience.teams ?? (you.role === 'admin' ? [] : [you.team]),
+      people: base?.audience.people.map((p) => p.id) ?? ([] as string[]),
+      reminders: base ? remindersOf(base) : [USUAL_REMINDER_MIN],
+      location: only?.location ?? base?.location ?? '',
+      colour: base?.colour ?? ('' as ColourName | ''),
+      free: base?.free ?? false,
+      description: own?.description ?? base?.description ?? '',
+    };
+  });
+  const [first] = useState(f);
   const set = (change: Partial<typeof f>) => { setF((was) => ({ ...was, ...change })); onDirty(); };
+  // The end keeps its distance when the start moves, as people expect of a one-hour meeting.
+  const opens = hoursOn(hours, f.day)?.start;
+  // The office hours can arrive after the form: a time nobody has touched follows them.
+  if (offered !== usual) {
+    setOffered(usual);
+    if (!base && !time && f.startTime === offered) setF({ ...f, startTime: usual, endTime: f.endTime === addMinutes(offered, NEW_EVENT_MIN) ? addMinutes(usual, NEW_EVENT_MIN) : f.endTime });
+  }
+  const length = useRef(minutesBetween(f.startTime, f.endTime));
+  const setStart = (startTime: string) => set({ startTime, ...(startTime && length.current > 0 && !f.several ? { endTime: addMinutes(startTime, length.current) } : {}) });
+  const setEnd = (endTime: string) => { length.current = minutesBetween(f.startTime, endTime); set({ endTime }); };
+  const setDay = (v: string) => set({ day: v, repeat: repeatForDay(f.repeat, f.day, v), ...(f.endDay < v ? { endDay: v } : {}) });
+  const personal = f.kind === 'personal';
+  // In a shared calendar, who it is for is the calendar's; an event stays in the one it was made in.
+  const shared = existing ? !!existing.calendar : !!f.calendar;
+  const cal = calendars.find((c) => c.id === (existing ? existing.calendar : f.calendar));
+  const addTo = existing ? [] : calendars.filter((c) => c.can.add);
+  const pickCalendar = (id: string) => {
+    const next = calendars.find((c) => c.id === id);
+    const allowed = next?.kinds ?? you.canAdd;
+    set({ calendar: id, ...(allowed.includes(f.kind) && (next || f.kind !== 'personal') ? {} : { kind: allowed.includes('event') ? 'event' : allowed[0] }) });
+  };
   const [find, setFind] = useState('');
   // Only an admin, or HR for an HR event, reaches past their own team.
   const wide = you.role === 'admin' || (everyone && f.kind === 'hr_event');
@@ -56,8 +111,8 @@ export default function CompanyEventForm({ day, time, you, existing, only, onSav
   const choices = useMemo(() => {
     const list = (picks.data?.people ?? []).filter((p) => wide || p.team === you.team);
     const known = new Set(list.map((p) => p.id));
-    return [...list, ...(existing?.audience.people ?? []).filter((p) => !known.has(p.id)).map((p) => ({ ...p, team: '' }))];
-  }, [picks.data, existing, wide, you.team]);
+    return [...list, ...(base?.audience.people ?? []).filter((p) => !known.has(p.id)).map((p) => ({ ...p, team: '' }))];
+  }, [picks.data, base, wide, you.team]);
   const teams = (picks.data?.teams ?? []).filter((t) => wide || t.key === you.team);
   const shown = choices.filter((p) => f.people.includes(p.id) || p.name.toLowerCase().includes(find.trim().toLowerCase()));
   const pickKind = (kind: CompanyKind) => {
@@ -65,17 +120,23 @@ export default function CompanyEventForm({ day, time, you, existing, only, onSav
     set({ kind, ...(!reach && f.mode === 'all' ? { mode: 'teams', teams: [you.team] } : {}), ...(!reach && f.mode === 'teams' ? { teams: [you.team] } : {}) });
   };
 
+  const several = f.several && !f.repeat.key && !only;
   // A second tap in the same instant comes before `isPending` is drawn: stop it here.
   const sending = useRef(false);
   const save = useMutation({
     onSettled: () => { sending.current = false; },
     mutationFn: (useRev: number) => {
       const times = { day: f.day, startTime: f.allDay ? '' : f.startTime, endTime: f.allDay ? '' : f.endTime };
-      if (only && existing) return updateCompanyEvent(existing.id, { rev: useRev, onDay: only.onDay, ...times });
+      if (only && existing) {
+        const words = (['title', 'description', 'location'] as const).filter((k) => f[k] !== first[k]);
+        return updateCompanyEvent(existing.id, { rev: useRev, onDay: only.onDay, ...times, ...Object.fromEntries(words.map((k) => [k, f[k]])) });
+      }
       const body = {
-        ...times, kind: f.kind, title: f.title, description: f.description, reminderMin: f.reminderMin,
-        endDay: f.several && !f.repeat ? f.endDay : f.day, repeat: f.repeat, repeatUntil: f.repeat ? f.repeatUntil : '',
-        audience: { mode: f.mode, teams: f.mode === 'teams' ? f.teams : [], people: f.mode === 'people' ? f.people : [] },
+        ...times, kind: f.kind, title: f.title, description: f.description, location: f.location, colour: f.colour, free: f.free, reminders: f.reminders,
+        endDay: several ? f.endDay : f.day, ...repeatBody(several ? { ...f.repeat, key: '' } : f.repeat, f.day),
+        // A personal event is always for its maker alone; the server sets that.
+        ...(shared ? (existing ? {} : { calendar: f.calendar }) : personal ? {} : { audience: { mode: f.mode, teams: f.mode === 'teams' ? f.teams : [], people: f.mode === 'people' ? f.people : [] } }),
+        ...(existing && on && scope === 'following' ? { onDay: on.onDay, following: true } : {}),
       };
       return existing ? updateCompanyEvent(existing.id, { rev: useRev, ...body }) : createCompanyEvent({ clientId, ...body });
     },
@@ -84,19 +145,23 @@ export default function CompanyEventForm({ day, time, you, existing, only, onSav
   });
   const send = (useRev: number) => { if (!sending.current) { sending.current = true; save.mutate(useRev); } };
 
-  const several = f.several && !f.repeat && !only;
-  const problem = !only && !f.title.trim() ? 'Add a title.'
+  const problem = !f.title.trim() ? 'Add a title.'
     : !f.day ? 'Pick a date.'
     : several && (!f.endDay || f.endDay < f.day) ? 'The last day must be on or after the first day.'
     : !f.allDay && !f.startTime ? 'Pick a time, or tick All day.'
     : !f.allDay && several && !f.endTime ? 'Pick an end time for the last day, or tick All day.'
     : !f.allDay && !several && f.endTime && f.endTime <= f.startTime ? 'The end time must be after the start time.'
-    : !only && f.mode === 'teams' && !f.teams.length ? 'Pick at least one team.'
-    : !only && f.mode === 'people' && !f.people.length ? 'Pick at least one person.' : '';
+    : !only && !several && repeatProblem(f.repeat, f.day) ? repeatProblem(f.repeat, f.day)
+    : !only && !personal && !shared && f.mode === 'teams' && !f.teams.length ? 'Pick at least one team.'
+    : !only && !personal && !shared && f.mode === 'people' && !f.people.length ? 'Pick at least one person.' : '';
   // A changed form over an old event keeps people who have since left, which the check would refuse: it then says nothing.
   const audience = { mode: f.mode, teams: f.mode === 'teams' ? f.teams : [], people: f.mode === 'people' ? [...f.people].sort() : [] };
   const lastDay = several ? f.endDay : f.day;
-  const clash = useClashes(!f.day || lastDay < f.day || (f.mode === 'teams' && !f.teams.length) || (f.mode === 'people' && !f.people.length) ? null : { kind: f.kind, day: f.day, endDay: lastDay, audience }).data;
+  const clash = useClashes(personal || shared || !f.day || lastDay < f.day || (f.mode === 'teams' && !f.teams.length) || (f.mode === 'people' && !f.people.length) ? null : { kind: f.kind, day: f.day, endDay: lastDay, audience }).data;
+  // Private and shared do not turn into each other.
+  const kinds = shared ? cal?.kinds ?? [] : existing ? (personal ? [] : you.canAdd.filter((k) => k !== 'personal')) : you.canAdd;
+  const [finding, setFinding] = useState(false);
+  const canFind = !personal && !shared && f.kind !== 'deadline' && f.kind !== 'announcement' && !several && !!f.day && (f.mode === 'people' ? f.people.length > 0 : f.mode === 'teams' && f.teams.length > 0);
   const [tried, setTried] = useState(false);
   const flip = (list: string[], id: string, on: boolean) => (on ? [...list, id] : list.filter((x) => x !== id));
 
@@ -111,15 +176,26 @@ export default function CompanyEventForm({ day, time, you, existing, only, onSav
           </div>
         </div>
       )}
-      {only ? <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-800">You are changing {longDayLabel(only.day)} only. The other dates stay as they are.</p> : (
+      {only && <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-800">You are changing {longDayLabel(only.day)} only. The other dates stay as they are.</p>}
+      {existing && on && scope === 'following' && <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-800">You are changing {longDayLabel(on.onDay)} and every later date. Earlier dates stay as they are.</p>}
+      {existing?.repeat && scope === 'all' && on && existing.day < on.onDay && <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-800">You are changing every date, also the ones that have passed.</p>}
+      <div><label htmlFor="cc-title" className={LABEL}>Title</label>
+        <input id="cc-title" data-autofocus value={f.title} maxLength={120} onChange={(e) => set({ title: e.target.value })} placeholder={personal ? 'e.g. Dentist' : 'e.g. Monthly review'} className={FIELD} /></div>
+      {!only && addTo.length > 0 && (
+        <div><label htmlFor="cc-calendar" className={LABEL}>Calendar</label>
+          <select id="cc-calendar" value={f.calendar} onChange={(e) => pickCalendar(e.target.value)} className={FIELD}>
+            <option value="">{you.canAdd.length > 1 ? 'No shared calendar' : 'My own calendar'}</option>
+            {addTo.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select></div>
+      )}
+      {shared && cal && <p className="text-sm text-gray-700">In “{cal.name}”. Seen by: {cal.label}.</p>}
+      {!only && (
         <>
-          <div><label htmlFor="cc-title" className={LABEL}>Title</label>
-            <input id="cc-title" data-autofocus value={f.title} maxLength={120} onChange={(e) => set({ title: e.target.value })} placeholder="e.g. Monthly review" className={FIELD} /></div>
-          {you.canAdd.length > 1 && (
+          {kinds.length > 1 && (
             <fieldset>
               <legend className={LABEL}>Type</legend>
               <div role="radiogroup" aria-label="Type" className="mt-1.5 flex flex-wrap gap-2">
-                {you.canAdd.map((k) => {
+                {kinds.map((k) => {
                   const look = LAYERS[k];
                   const on = f.kind === k;
                   return (
@@ -137,32 +213,28 @@ export default function CompanyEventForm({ day, time, you, existing, only, onSav
       <fieldset className="space-y-2">
         <legend className={LABEL}>When</legend>
         <div className="flex flex-wrap items-start gap-3">
-          <DateField value={f.day} onChange={(v) => set({ day: v, ...(f.endDay < v ? { endDay: v } : {}) })} aria-label={several ? 'First day' : 'Date'} className={DATE} />
+          <DateField value={f.day} onChange={setDay} aria-label={several ? 'First day' : 'Date'} className={DATE} />
           {several && <DateField value={f.endDay} min={f.day} onChange={(v) => set({ endDay: v })} aria-label="Last day" className={DATE} />}
           {!f.allDay && (
             <div className="flex items-center gap-2">
-              <input type="time" aria-label="Start time" value={f.startTime} onChange={(e) => set({ startTime: e.target.value })} className={TIME} />
+              <input type="time" aria-label="Start time" value={f.startTime} onChange={(e) => setStart(e.target.value)} className={TIME} />
               <span className="text-sm text-gray-600">to</span>
-              <input type="time" aria-label={several ? 'End time' : 'End time (optional)'} value={f.endTime} onChange={(e) => set({ endTime: e.target.value })} className={TIME} />
+              <input type="time" aria-label={several ? 'End time' : 'End time (optional)'} value={f.endTime} onChange={(e) => setEnd(e.target.value)} className={TIME} />
             </div>
           )}
         </div>
         <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-gray-800">
           <label className="inline-flex items-center gap-2"><input type="checkbox" checked={f.allDay} onChange={(e) => set({ allDay: e.target.checked })} className="h-4 w-4" /> All day</label>
-          {!only && !f.repeat && <label className="inline-flex items-center gap-2"><input type="checkbox" checked={f.several} onChange={(e) => set({ several: e.target.checked })} className="h-4 w-4" /> Runs over several days</label>}
+          {!only && !f.repeat.key && <label className="inline-flex items-center gap-2"><input type="checkbox" checked={f.several} onChange={(e) => set({ several: e.target.checked })} className="h-4 w-4" /> Runs over several days</label>}
         </div>
       </fieldset>
 
       {!only && (
         <>
           {!f.several && (
-            <div className="flex flex-wrap items-end gap-3">
-              <div><label htmlFor="cc-repeat" className={LABEL}>Repeat</label>
-                <select id="cc-repeat" value={f.repeat} onChange={(e) => set({ repeat: e.target.value as Repeat })} className={`${FIELD} sm:w-64`}>{REPEATS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select></div>
-              {f.repeat && <div><span className={LABEL}>Until (optional)</span><DateField value={f.repeatUntil} min={f.day} onChange={(v) => set({ repeatUntil: v })} aria-label="Repeat until (optional)" className={`mt-1 ${DATE}`} /></div>}
-            </div>
+            <RepeatFields day={f.day || day} value={f.repeat} onChange={(repeat) => set({ repeat })} />
           )}
-          <fieldset>
+          {!personal && !shared && <fieldset>
             <legend className={LABEL}>Who is it for?</legend>
             <div role="radiogroup" aria-label="Who is it for?" className="mt-1.5 flex flex-wrap gap-2">
               {([['all', 'Everyone'], ['teams', wide ? 'Teams' : 'My team'], ['people', 'Chosen people']] as [AudienceMode, string][]).filter(([m]) => wide || m !== 'all').map(([m, label]) => (
@@ -186,12 +258,50 @@ export default function CompanyEventForm({ day, time, you, existing, only, onSav
                 </div>
               </div>
             )}
+          </fieldset>}
+          {canFind && (
+            <div className="space-y-2">
+              <button type="button" aria-expanded={finding} onClick={() => setFinding(!finding)} className="text-sm font-semibold text-green-800 hover:underline">{finding ? 'Hide who is free' : 'Find a time that suits them'}</button>
+              {finding && <FindTime ask={{ kind: f.kind, audience, ...(existing ? { ignore: existing.id } : {}) }} day={f.day} today={todayIST()} startTime={f.allDay ? '' : f.startTime} endTime={f.allDay ? '' : f.endTime}
+                onPick={(t) => { length.current = minutesBetween(t.startTime, t.endTime); set({ ...t, allDay: false, repeat: repeatForDay(f.repeat, f.day, t.day), endDay: t.day }); }} />}
+            </div>
+          )}
+        </>
+      )}
+      <div><label htmlFor="cc-place" className={LABEL}>Place or meeting link (optional)</label>
+        <input id="cc-place" value={f.location} maxLength={200} onChange={(e) => set({ location: e.target.value })} placeholder="e.g. Meeting room, or a video call link" className={FIELD} /></div>
+      {!only && (
+        <fieldset>
+          <legend className={LABEL}>Reminders</legend>
+          <ul className="mt-1 space-y-2">
+            {f.reminders.map((m, n) => (
+              <li key={m} className="flex items-center gap-1">
+                <select aria-label={`Reminder ${n + 1}`} value={m} onChange={(e) => set({ reminders: f.reminders.map((x) => (x === m ? Number(e.target.value) : x)) })} className="w-56 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900">
+                  {REMINDER_CHOICES.filter((c) => c.value === m || !f.reminders.includes(c.value)).map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}</select>
+                <button type="button" aria-label={`Remove reminder ${n + 1}`} onClick={() => set({ reminders: f.reminders.filter((x) => x !== m) })} className="rounded-lg p-2 text-gray-600 hover:bg-gray-100"><X aria-hidden className="h-4 w-4" /></button>
+              </li>
+            ))}
+          </ul>
+          {!f.reminders.length && <p className="text-sm text-gray-600">No reminder.</p>}
+          {f.reminders.length < REMINDERS_MAX && <button type="button" onClick={() => set({ reminders: [...f.reminders, REMINDER_CHOICES.find((c) => c.value >= 10 && !f.reminders.includes(c.value))!.value] })} className="mt-1 inline-flex items-center gap-1 rounded-lg py-1.5 text-sm font-semibold text-green-800 hover:underline"><Plus aria-hidden className="h-4 w-4" /> Add a reminder</button>}
+          {f.allDay && f.reminders.length > 0 && opens && <p className="mt-1 text-xs text-gray-600">An all-day event counts from {clock(opens)}.</p>}
+        </fieldset>
+      )}
+      <div><label htmlFor="cc-details" className={LABEL}>Details (optional)</label>
+        <textarea id="cc-details" rows={3} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} className={FIELD} /></div>
+      {!only && (
+        <>
+          <fieldset>
+            <legend className={LABEL}>Colour</legend>
+            <div role="radiogroup" aria-label="Colour" className="mt-1.5 flex flex-wrap items-center gap-2">
+              {(['', ...Object.keys(EVENT_COLOURS)] as (ColourName | '')[]).map((c) => {
+                const name = c ? EVENT_COLOURS[c].name : `Usual colour for ${LAYERS[f.kind].one.toLowerCase()}`;
+                return <button key={c || 'usual'} type="button" role="radio" aria-checked={f.colour === c} aria-label={name} title={name} onClick={() => set({ colour: c })}
+                  className="grid h-7 w-7 place-items-center rounded-full border-2 border-transparent aria-checked:border-gray-900"><span aria-hidden className={`rounded-full ${c ? 'h-5 w-5' : 'h-4 w-4 ring-2 ring-gray-300 ring-offset-1'}`} style={{ background: c ? EVENT_COLOURS[c].main : LAYERS[f.kind].main }} /></button>;
+              })}
+            </div>
           </fieldset>
-          <div><label htmlFor="cc-remind" className={LABEL}>Reminder</label>
-            <select id="cc-remind" value={String(f.reminderMin)} onChange={(e) => set({ reminderMin: e.target.value === 'null' ? null : Number(e.target.value) })} className={`${FIELD} sm:w-56`}>{REMINDERS.map((r) => <option key={String(r.value)} value={String(r.value)}>{r.label}</option>)}</select>
-            {f.allDay && f.reminderMin !== null && <p className="mt-1 text-xs text-gray-600">An all-day event counts from 10 am.</p>}</div>
-          <div><label htmlFor="cc-details" className={LABEL}>Details (optional)</label>
-            <textarea id="cc-details" rows={3} maxLength={2000} value={f.description} onChange={(e) => set({ description: e.target.value })} className={FIELD} /></div>
+          <label className="flex items-center gap-2 text-sm text-gray-800"><input type="checkbox" checked={f.free} onChange={(e) => set({ free: e.target.checked })} className="h-4 w-4" /> {personal ? 'I am still free at this time' : 'People are still free at this time'}</label>
         </>
       )}
       {!!clash && (clash.holidays.length > 0 || clash.away.length > 0) && (
@@ -202,7 +312,7 @@ export default function CompanyEventForm({ day, time, you, existing, only, onSav
         </div>
       )}
       <Problem>{(tried && problem) || (save.isError && !conflictOf(save.error) && errorMessage(save.error, 'Could not save. Check your internet and press Save again.'))}</Problem>
-      <div className="flex flex-wrap gap-2">
+      <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-wrap gap-2 border-t border-gray-200 bg-white px-4 py-3 sm:-mx-5 sm:-mb-5 sm:px-5">
         <button type="submit" disabled={save.isPending || !!theirs} className={PRIMARY}>{save.isPending && <Loader2 className="h-4 w-4 animate-spin" />} Save</button>
         <button type="button" onClick={onCancel} className={PLAIN}>Back</button>
       </div>

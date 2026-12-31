@@ -18,6 +18,7 @@ export const SOURCE_TYPES = [
   'instagram_comment',  // Commented a keyword on our Instagram reel/post and got the auto-DM (services/instagram)
   'instagram_dm',       // Wrote to us in an Instagram direct message (services/instagram/dmFollowUp.js)
   'qr_coupon',          // Scanned a campaign QR and got a personal coupon (services/qrCouponService.js)
+  'phone_call',         // Rang the business number and a salesperson answered (services/calls/callOwnership.js)
   'gift_coupon',        // A salesperson's one-customer coupon, picked for a follow-up (services/couponFollowUp)
 ];
 
@@ -128,6 +129,7 @@ export const SOURCE_PRIORITY = {
   backorder_waitlist: 3, // named a specific product they want — warm, on par with a consultation
   qr_coupon: 3,          // gave name, phone and email for a coupon — wants to buy, not yet in touch
   gift_coupon: 3,        // a salesperson made them a coupon, as warm as a QR one
+  phone_call: 4,         // rang us and spoke to a salesperson — as warm as a consultation
   instagram_dm: 4,       // wrote to us on Instagram and is waiting for an answer, like whatsapp_chat
   instagram_comment: 3,  // asked for details under a reel — interested, not yet talking to us
   cart_abandoned: 2,
@@ -149,6 +151,7 @@ export const SOURCE_INTENT_SCORE = {
   backorder_waitlist: 24,  // wants a specific out-of-stock product — warm buy intent
   qr_coupon: 25,           // holds a 7-day coupon and left a phone number — call while it is valid
   gift_coupon: 25,         // asked a salesperson, was given a coupon, did not buy
+  phone_call: 28,          // took the trouble to ring us
   instagram_dm: 26,        // asked us something on Instagram, as warm as a WhatsApp chat
   instagram_comment: 20,   // commented a keyword for the link — interest, no contact number yet
   cart_abandoned: 16,      // items in cart, never checked out
@@ -181,11 +184,10 @@ export const CONSULTATION_TO_LEAD = {
 /*
   Meta leads: next follow-up deadlines (services/metaLeadDeadlineService.js).
   Deadlines and reminders live inside office hours, India time: a follow-up set
-  for 9 pm moves to 10 am the next working day, and nobody is pinged at night.
+  for 9 pm moves to opening time the next working day, and nobody is pinged at night.
 */
 export const META_LEAD_OFFICE = Object.freeze({
-  startHour: 10,
-  endHour: 18, // office hours 10:00–18:00 (owner, 2026-12-03; was 19)
+  // No hours of its own: each day uses the company's (config/officeHours.js).
   // 0 = Sunday … 6 = Saturday
   days: Object.freeze([1, 2, 3, 4, 5, 6]),
 });
@@ -224,7 +226,7 @@ export const FOLLOW_UP_CLOSING = Object.freeze(['converted', 'not_interested']);
   Automatic lead hand-out (services/leadAutoAssign/, owner 2026-12-19). Every new
   Website lead and Meta lead goes to the next salesperson in turn; untouched after
   the time below (office minutes), it moves on once; missed again, the GTM head hears.
-  A lead that arrived outside office hours waits for 10 am and gets the longer window:
+  A lead that arrived outside office hours waits for opening time and gets the longer window:
   ~20 overnight leads land at once and nobody can call six in 15 minutes.
 */
 export const LEAD_AUTO_ASSIGN = Object.freeze({
@@ -243,4 +245,4 @@ export const LEAD_AUTO_ASSIGN = Object.freeze({
 // The website lead signals that are not auto-assigned: dormant sign-ups (a nurture
 // list, not someone asking), WhatsApp-only leads (their chat already has an owner) and
 // Instagram chats (owner 2026-12-24: GTM pick their own).
-export const NOT_AUTO_ASSIGNED_SOURCES = Object.freeze(['dormant_user', 'whatsapp_chat', 'instagram_dm']);
+export const NOT_AUTO_ASSIGNED_SOURCES = Object.freeze(['dormant_user', 'whatsapp_chat', 'instagram_dm', 'phone_call']);

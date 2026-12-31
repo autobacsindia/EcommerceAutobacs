@@ -17,7 +17,7 @@
  *   - everyone: hot soup (went late / close calls finished in time) and tasks
  *     (done this week; overdue right now, for the current week only).
  *
- * Times are OFFICE minutes (Mon–Sat 10:00–18:00 IST, the one office clock in
+ * Times are OFFICE minutes (Mon–Sat, the one office clock in
  * config/followUp.js), so a lead taken at 5:50 pm and answered at 10:05 next
  * morning waited 15 minutes, not 16 hours.
  *

@@ -20,7 +20,7 @@
 import teamOverviewRepository from '../../../repositories/hr/teamOverviewRepository.js';
 import { adminUserIds, isAdminEmployee } from '../attendance/adminExempt.js';
 import { getHrSettings } from '../settings.js';
-import { istDate, addDays } from '../attendance/time.js';
+import { istDate, addDays, shiftOn } from '../attendance/time.js';
 import { loadFacts } from '../team/facts.js';
 import { shiftOf, holidaysFor, reminderDue } from '../team/rules.js';
 import { notifyEmployee } from './index.js';
@@ -85,7 +85,7 @@ export async function sendClockReminders(now = new Date()) {
             type: t.type,
             key: `clock_${kind}:${id}:${date}`,
             title: t.title,
-            body: t.body(shift),
+            body: t.body(shiftOn(date, shift)),
             path: '/',
           });
           if (sent.status === 'queued') result.queued += 1;

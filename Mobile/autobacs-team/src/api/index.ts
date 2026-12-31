@@ -11,6 +11,7 @@ import { createCareersApi, createMockCareers, type CareersApi } from './careers'
 import { createStaffAdminApi, type StaffAdminApi } from './staffAdmin';
 import { createMockStaffAdmin } from './staffAdminMock';
 import { createExitsApi, createMockExits, type ExitsApi } from './exits';
+import { createMockOfficeHoursApi, createOfficeHoursApi, type OfficeHoursApi } from './officeHours';
 import { createHrSetupApi, createMockHrSetup, type HrSetupApi } from './hrSetup';
 import { createLeaveSetupApi, createMockLeaveSetup, type LeaveSetupApi } from './leaveSetup';
 import { createMockPayroll, createPayrollApi, type PayrollApi } from './payroll';
@@ -70,6 +71,11 @@ function realHrSetup(): HrSetupApi {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   return createHrSetupApi((require('./client') as typeof import('./client')).http);
 }
+function realOfficeHours(): OfficeHoursApi {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return createOfficeHoursApi((require('./client') as typeof import('./client')).http);
+}
+export const officeHoursApi: OfficeHoursApi = IS_MOCK ? createMockOfficeHoursApi() : realOfficeHours();
 export const hrSetupApi: HrSetupApi = IS_MOCK ? createMockHrSetup() : realHrSetup();
 
 /** Can the server be reached right now? (The offline banner's re-check.) */

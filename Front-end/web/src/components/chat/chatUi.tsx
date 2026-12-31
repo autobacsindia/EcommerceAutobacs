@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 import { ArrowLeftRight, Building2, FileSpreadsheet, FileText, File as FileIcon, Film, Hash, Image as ImageIcon, Lock, Users, X } from 'lucide-react';
 import type { ChatChannel, ChatPerson } from '@/hooks/queries/useTeamChat';
 import PersonFace from '@/components/profile/PersonFace';
@@ -172,6 +172,31 @@ function hueOfName(name: string): TileHue {
 }
 const teamHue = (team: string | undefined): TileHue => (team && TEAM_HUE[team]) || (team ? hueOfName(team) : 'slate');
 
+/** Wider (or taller) than this is a logo, not a photo: cropping it to a circle would cut its name off. */
+const LOGO_RATIO = 1.6;
+
+/** A group's picture. An ordinary photo fills the circle; a wide logo is shown whole on white. */
+function GroupFace({ name, photoUrl, box }: { name: string; photoUrl: string; box: string }) {
+  const [logo, setLogo] = useState<string | null>(null);
+  const [broken, setBroken] = useState<string | null>(null);
+  const shape = `${box} font-bold ${colourFor(name)}`;
+  if (broken === photoUrl) return <PersonFace name={name} className={shape} />;
+  const whole = logo === photoUrl;
+  return (
+    <span aria-hidden="true" data-logo={whole || undefined}
+      className={`grid shrink-0 place-items-center overflow-hidden rounded-full ${shape} ${whole ? 'gc-logo' : ''}`}>
+      {/* A plain <img>: group pictures live on more than one host and are tiny. */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={photoUrl} alt="" className={`h-full w-full ${whole ? 'object-contain p-[8%]' : 'object-cover'}`}
+        onError={() => setBroken(photoUrl)}
+        onLoad={(e) => {
+          const { naturalWidth: w, naturalHeight: h } = e.currentTarget;
+          if (w && h && Math.max(w / h, h / w) >= LOGO_RATIO) setLogo(photoUrl);
+        }} />
+    </span>
+  );
+}
+
 export function ChannelIcon({ channel, size = 'sm' }: { channel: ChatChannel; size?: 'xs' | 'sm' | 'md' | 'lg' }) {
   const box = size === 'lg' ? 'h-10 w-10 text-sm' : size === 'md' ? 'h-9 w-9 text-sm' : size === 'xs' ? 'h-6 w-6 text-[10px]' : 'h-7 w-7 text-[11px]';
   const glyph = size === 'xs' ? 'h-3 w-3' : size === 'sm' ? 'h-3.5 w-3.5' : 'h-[18px] w-[18px]';
@@ -195,13 +220,12 @@ export function ChannelIcon({ channel, size = 'sm' }: { channel: ChatChannel; si
         className={`${box} font-bold ${colourFor(channel.name)}`} />
     );
   }
-  if (channel.photoUrl) {
-    return <PersonFace name={channel.name} photoUrl={channel.photoUrl} className={`${box} font-bold ${colourFor(channel.name)}`} />;
-  }
+  if (channel.photoUrl) return <GroupFace name={channel.name} photoUrl={channel.photoUrl} box={box} />;
   const [kind, a, b] = (channel.key ?? '').split(':');
   if (channel.audience === 'teams') return tile(teamHue(kind === 'pair' ? a : undefined), ArrowLeftRight, teamHue(kind === 'pair' ? b : undefined));
   if (channel.audience === 'all') return tile('blue', Building2);
-  if (channel.audience === 'members') return tile(hueOfName(channel.name), Lock);
+  // A padlock only while the group is private; one anyone at work can find shows people.
+  if (channel.audience === 'members') return tile(hueOfName(channel.name), channel.whoJoins && channel.whoJoins !== 'invite' ? Users : Lock);
   if (kind === 'team') return tile(teamHue(a), Hash);
   return tile(hueOfName(channel.name), Hash);
 }

@@ -25,6 +25,11 @@ export const CALL_STATUSES = Object.freeze({
 });
 export const CALL_STATUS_VALUES = Object.freeze(Object.values(CALL_STATUSES));
 
+/** What an answered call did to who has the customer. */
+export const CALL_OWNERSHIP_OUTCOMES = Object.freeze([
+  'claimed', 'already_theirs', 'kept', 'closed', 'unknown_answerer', 'not_sales', 'no_customer',
+]);
+
 const personSnapshot = {
   type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null,
 };
@@ -50,10 +55,17 @@ const PhoneCallSchema = new mongoose.Schema(
     // The final report arrived (answered / missed are settled, not guessed).
     finalAt: { type: Date, default: null },
 
-    // The salesperson the provider rang last (matched by their phone to a panel login).
+    // One of our own people rang the business number (e.g. redialled it from their call
+    // history). Kept in the log, but never a customer: no lead, no call back, not counted.
+    internal: { type: Boolean, default: false },
+
+    // The salesperson who answered, or the one phone rung on a missed call (matched by
+    // their phone to a panel login). Null on an answered call = the report did not say.
     agent: personSnapshot,
     agentName: { type: String, default: '', maxlength: 100 },
     agentPhone: { type: String, default: null, maxlength: 20 },
+    // How many different phones were rung (0 = the caller hung up before anyone was).
+    rungCount: { type: Number, default: 0, min: 0 },
     // Who answered this caller's most recent earlier answered call — "their usual
     // salesperson", the same idea as the provider's sticky agent. Snapshot at write.
     usualAgent: personSnapshot,
@@ -74,11 +86,28 @@ const PhoneCallSchema = new mongoose.Schema(
       owner: personSnapshot,
       ownerName: { type: String, default: '', maxlength: 100 },
       doneAt: { type: Date, default: null },
+      // Call back by: CALLBACK_DUE_MIN office minutes after the miss. Past it, the GTM
+      // head is told once (`escalatedAt`).
+      dueAt: { type: Date, default: null },
+      escalatedAt: { type: Date, default: null },
+      // How many times this customer has tried since somebody last spoke to them.
+      attempts: { type: Number, default: 1, min: 0 },
       // When the person who should call back was told (services/leadAutoAssign/waitingAlerts.js).
       alertedAt: { type: Date, default: null },
       doneBy: personSnapshot,
       doneByName: { type: String, default: '', maxlength: 100 },
-      how: { type: String, enum: ['button', 'answered_later', null], default: null },
+      // 'called_again': they rang again and missed us again; the newer call carries on.
+      how: { type: String, enum: ['button', 'answered_later', 'called_again', null], default: null },
+    },
+
+    // Who has the customer after an answered call (services/calls/callOwnership.js).
+    ownership: {
+      claimedAt: { type: Date, default: null }, // a server is working on it
+      outcome: { type: String, enum: [...CALL_OWNERSHIP_OUTCOMES, null], default: null },
+      lead: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead', default: null },
+      owner: personSnapshot,
+      ownerName: { type: String, default: '', maxlength: 100 },
+      at: { type: Date, default: null },
     },
   },
   { timestamps: true, versionKey: false },

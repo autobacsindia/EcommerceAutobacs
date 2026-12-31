@@ -4,6 +4,14 @@
  * link, the waiting-list phone number, the recently-viewed list and the brand header.
  */
 
+/**
+ * Where to scroll so the option picker sits just under the pinned top bar. The bar covers
+ * the page, so without its height the option names end up behind it.
+ */
+export function pickerScrollY(pickerTop: number, topBar: number, gap: number): number {
+  return Math.max(0, pickerTop - topBar - gap);
+}
+
 // ── Sale ─────────────────────────────────────────────────────────────────────
 
 /**

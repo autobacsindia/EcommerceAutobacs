@@ -30,6 +30,15 @@ class AuditLogRepository {
       .lean();
   }
 
+  /** What happened to one record, newest first (index { resource }). `before` = the last row's createdAt. */
+  forRecord(resource, resourceId, { before = null, limit, withoutAction = null }) {
+    return AuditLog.find({
+      resource, resourceId: String(resourceId),
+      ...(withoutAction ? { action: { $ne: withoutAction } } : {}),
+      ...(before ? { createdAt: { $lt: before } } : {}),
+    }).sort({ createdAt: -1 }).limit(limit).select('user action details createdAt').lean();
+  }
+
   /**
    * Actions per person in [since, until) (index { user, createdAt }). `nDay` counts
    * the ones from `dayStart` on — the chosen day inside the same window, one read.

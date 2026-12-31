@@ -66,7 +66,7 @@ import { useDeliveryEstimates, useDeliveryFees, useFestivalOffer } from '../../s
 import { recordView } from '../../src/product/useRecentlyViewed';
 import { applyFestivalOffer, festivalPriceRange, resolveFestivalSetting, saleEventName } from '../../src/product/festivalOffer';
 import { shippingStatement } from '../../src/product/delivery';
-import { productShareUrl, shareTitle } from '../../src/product/productRules';
+import { pickerScrollY, productShareUrl, shareTitle } from '../../src/product/productRules';
 import { useFeatureFlags } from '../../src/featureFlags';
 import { Pressable, Text } from '../../src/ui/selectable';
 import { useDarkStatusBar } from '../../src/ui/BrandBackdrop';
@@ -218,8 +218,8 @@ export default function ProductScreen() {
   const askForOption = () => {
     haptic.warning();
     // pickerY is measured inside the body block, which starts under the gallery.
-    scrollRef.current?.scrollTo({ y: Math.max(0, galleryH + insets.top + pickerY - spacing.xl), animated: true });
-    toast.show({ message: `Choose a ${optionName} first`, icon: 'options-outline', duration: 2000 });
+    scrollRef.current?.scrollTo({ y: pickerScrollY(galleryH + insets.top + pickerY, insets.top + TOP_BAR_H, spacing.md), animated: true });
+    toast.show({ message: `Choose your ${optionName} first`, icon: 'options-outline', duration: 2000 });
   };
 
   const showAdded = () => {
@@ -403,7 +403,7 @@ export default function ProductScreen() {
             <FestivalTag offer={festivalOffer} label={festival.label} mrp={shownMrp} />
             {festivalRange?.anyOffer && (
               <Text style={s.festivalHint}>
-                {festival.label.icon} {festival.label.name.replace(/ offer$/, '')} prices — pick a {optionName} to see its saving
+                {festival.label.icon} {festival.label.name.replace(/ offer$/, '')} prices — pick your {optionName} to see its saving
               </Text>
             )}
             <Text style={s.taxNote}>

@@ -26,6 +26,10 @@ export function sortParams(key: string | undefined): { sortBy: string; order: 'a
   return { sortBy: field, order: key!.startsWith('-') ? 'desc' : 'asc' };
 }
 
+/** The filter sheet's button. The server's backup search sends no total: never call that 0. */
+export const showResultsLabel = (total: number | null | undefined): string =>
+  total == null ? 'Show results' : `Show ${total} ${total === 1 ? 'result' : 'results'}`;
+
 export interface Filters {
   sort: string;
   brands: string[];

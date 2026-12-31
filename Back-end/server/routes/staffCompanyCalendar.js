@@ -5,6 +5,8 @@
  *
  *   GET   /?from=&to=               everything this person may see, at most six weeks
  *   GET   /history?cursor=         every change to what this person may change, newest first
+ *   GET   /holidays?year=          this person's holidays in one year, for the year view
+ *   GET   /search?q=              events and holidays by their words, a year back and two ahead
  *   GET   /people                   who they may invite
  *   GET   /events/:id               one event, in full
  *   GET   /events/:id/history       every change, for those who can edit it
@@ -13,6 +15,11 @@
  *                                 `following: true` with onDay: that date and every later one
  *   POST  /events/:id/cancel { rev, onDay?, following?, note? }
  *   POST  /events/:id/restore { rev, onDay? }   put back what was cancelled
+ *
+ *   POST  /events/:id/reply { answer, onDay?, note? }   am I coming; '' takes it back
+ *   POST  /availability { kind, audience, from, to, length? }   busy or away, and times that suit all
+ *   POST  /calendars { clientId, name, colour, audience, editors }   a shared calendar
+ *   PATCH /calendars/:id { rev, … }   POST /calendars/:id/close|reopen { rev }
  *
  * `?v=2`: the caller knows personal events, rules and the rest of the 2027 calendar. Without it
  * (an RV Team app not updated yet) a personal event is an ordinary one that can only be read.
@@ -27,9 +34,14 @@ import { hrOrAdmin, isAdminUser } from '../middleware/hrAuth.js';
 import { setSalaryDate } from '../services/hr/salaryDate.js';
 import { isFeatureOn } from '../services/featureFlagService.js';
 import { companyFeed } from '../services/companyCalendar/feed.js';
+import { availabilityFor } from '../services/companyCalendar/availability.js';
+import { closeCalendar, createCalendar, reopenCalendar, updateCalendar } from '../services/companyCalendar/calendars.js';
 import { clashesFor } from '../services/companyCalendar/clashes.js';
+import { holidaysOf } from '../services/companyCalendar/hrFacts.js';
+import { searchCalendar } from '../services/companyCalendar/search.js';
 import { pickList } from '../services/companyCalendar/people.js';
 import { cancelEvent, createEvent, eventHistory, getEvent, restoreEvent, updateEvent } from '../services/companyCalendar/events.js';
+import { replyToEvent } from '../services/companyCalendar/respond.js';
 import { calendarHistory } from '../services/companyCalendar/history.js';
 import { fail } from '../services/companyCalendar/access.js';
 import { PERSONAL } from '../config/companyCalendar.js';
@@ -58,6 +70,13 @@ router.get('/', asyncHandler(async (req, res) => {
 router.get('/history', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await calendarHistory(req.user, { cursor: str(req.query.cursor) })) });
 }));
+router.get('/holidays', asyncHandler(async (req, res) => {
+  res.json({ success: true, holidays: await holidaysOf(req.user, str(req.query.year)) });
+}));
+router.get('/search', asyncHandler(async (req, res) => {
+  const found = await searchCalendar(req.user, str(req.query.q));
+  res.json({ success: true, ...found, items: found.items.map((i) => forCaller(req, i)) });
+}));
 router.get('/people', asyncHandler(async (req, res) => {
   res.json({ success: true, ...(await pickList(req.user)) });
 }));
@@ -80,8 +99,17 @@ router.post('/events/:id/cancel', asyncHandler(async (req, res) => {
 router.post('/events/:id/restore', asyncHandler(async (req, res) => {
   answer(res, await restoreEvent(req.user, req.params.id, req.body || {}));
 }));
-/** A read, sent as POST because of the list of people. */
+router.post('/events/:id/reply', asyncHandler(async (req, res) => {
+  res.json({ success: true, event: forCaller(req, await replyToEvent(req.user, req.params.id, req.body || {})) });
+}));
+const calendar = (fn, status = 200) => asyncHandler(async (req, res) => { res.status(status).json({ success: true, calendar: await fn(req) }); });
+router.post('/calendars', calendar((req) => createCalendar(req.user, req.body || {}), 201));
+router.patch('/calendars/:id', calendar((req) => updateCalendar(req.user, req.params.id, req.body || {})));
+router.post('/calendars/:id/close', calendar((req) => closeCalendar(req.user, req.params.id, req.body || {})));
+router.post('/calendars/:id/reopen', calendar((req) => reopenCalendar(req.user, req.params.id, req.body || {})));
+/** Reads, sent as POST because of the list of people. */
 router.post('/clashes', asyncHandler(async (req, res) => { res.json({ success: true, ...(await clashesFor(req.user, req.body || {})) }); }));
+router.post('/availability', asyncHandler(async (req, res) => { res.json({ success: true, ...(await availabilityFor(req.user, req.body || {})) }); }));
 router.put('/salary/:month', hrOrAdmin, asyncHandler(async (req, res) => {
   const { date, was } = req.body || {};
   res.json({ success: true, salary: await setSalaryDate(req.user, req.params.month, { date, was }, req) });

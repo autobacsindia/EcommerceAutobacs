@@ -9,7 +9,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import RoleScorecard, { dayText, minutesText, type ScoreCard, type ScorecardPage } from './RoleScorecard';
 
 const get = jest.fn();
-jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: (...a: unknown[]) => get(...a) } }));
+jest.mock('@/lib/api-client', () => ({ __esModule: true, default: {
+  get: (...a: unknown[]) => (a[0] === '/staff/office-hours' ? Promise.resolve({ officeHours: [{ from: '2000-01-01', start: '10:00', end: '18:00' }, { from: '2027-01-01', start: '09:00', end: '17:00' }] }) : get(...a)),
+} }));
 
 const wrap = (admin = false) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RoleScorecard admin={admin} /></QueryClientProvider>,
@@ -95,6 +97,7 @@ it('week arrows and the admin team picker ask the server again; Show more pages'
   expect(get).toHaveBeenLastCalledWith('/staff/scorecard?cursor=c1');
   fireEvent.click(screen.getByRole('button', { name: 'Previous week' }));
   await screen.findByText(/7 Dec – 13 Dec/);
+  expect(screen.getByText(/office hours only \(Mon–Sat, 10 am – 6 pm\)/)).toBeInTheDocument(); // the hours that week had
   expect(get).toHaveBeenLastCalledWith('/staff/scorecard?week=2026-12-07');
   fireEvent.change(screen.getByLabelText('Team'), { target: { value: 'sales' } });
   await screen.findByRole('article', { name: 'Asha' });

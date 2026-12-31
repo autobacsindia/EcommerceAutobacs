@@ -11,7 +11,7 @@
  */
 import AppError from '../../../utils/AppError.js';
 import teamOverviewRepository from '../../../repositories/hr/teamOverviewRepository.js';
-import { istDate } from '../attendance/time.js';
+import { istDate, shiftOn } from '../attendance/time.js';
 import { teamScope } from './scope.js';
 import { loadFacts } from './facts.js';
 import {
@@ -49,7 +49,7 @@ async function classify(actor, { team } = {}, now = new Date()) {
   const dayBy = new Map(days.map((d) => [String(d.employee), d]));
   const people = employees.map((e) => {
     const id = String(e._id);
-    const shift = shiftOf(e, facts.shifts, facts.defaultShift);
+    const shift = shiftOn(date, shiftOf(e, facts.shifts, facts.defaultShift));
     const punch = facts.punchBy.get(`${id}|${date}`) || null;
     const g = todayGroup({
       date,

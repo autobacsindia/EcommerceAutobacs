@@ -3,20 +3,23 @@
  *   1. leads whose time ran out move to the next person (reassignService.js)
  *   2. new leads go to the next person in turn (assignService.js)
  *   3. one alert per person for what 1–2 gave them; the GTM head for a lead missed
- *      twice; owners of WhatsApp customers waiting and of missed calls (alerts.js)
+ *      twice; owners of WhatsApp customers waiting (alerts.js)
+ *   3b. missed calls → whoever should call back, else the GTM head. In office hours, whether
+ *      or not the hand-out is on: turning lead hand-out off must not silence missed calls
  *   4. new leads nobody has → the team or the on-call person; the one reminder for a
  *      lead not opened in 15 office minutes (leadAlerts.js) — every minute, day and night
  * Who is available is read once per sweep and shared by the steps. Office hours only:
- * what arrives at night is handed out and told at 10 am, bundled.
+ * what arrives at night is handed out and told at opening time, bundled.
  */
 import * as Sentry from '@sentry/node';
 import { isOfficeTime } from '../../utils/officeHours.js';
 import { runAutoAssign, autoAssignOn } from './assignService.js';
 import { runReassign } from './reassignService.js';
 import { currentPool } from './rotation.js';
-import { claimWaiting } from './waitingAlerts.js';
+import { claimLateCallbacks, claimMissedCalls, claimWaitingChats } from './waitingAlerts.js';
 import { sendLeadAlerts, sendWaitingAlerts } from './alerts.js';
 import { alertUnassignedLeads, sendLeadReminders } from './leadAlerts.js';
+import { retryCallOwnership } from '../calls/callOwnership.js';
 import { alertWaitingDms } from '../instagram/dmWaitingAlerts.js';
 
 export { autoAssignOn };
@@ -30,11 +33,22 @@ export { autoAssignOn };
 export async function runLeadAutoAssignSweep(now = new Date(), deps = {}) {
   const out = { assigned: [], moved: [], missed: [], waiting: { chats: [], calls: [] }, skipped: null };
   const result = await handOut(now, deps, out);
+  await retryCallOwnership(now, deps); // off unless CALL_OWNERSHIP=on
+  result.waiting = { ...result.waiting, calls: await alertMissedCalls(now, deps) };
   // A lead the hand-out could not give (off, closed, nobody available) is told to the team now.
   await alertUnassignedLeads(now, { handOutRunning: result.skipped === null }, deps);
   await sendLeadReminders(now, deps);
   await alertWaitingDms(now, deps); // Instagram customers waiting: own rules, whether or not the hand-out is on
   return result;
+}
+
+/** Tell people about missed calls, each call once. A call that comes in at night is told at opening. */
+async function alertMissedCalls(now, deps) {
+  if (!isOfficeTime(now)) return [];
+  const calls = await claimMissedCalls(now);
+  const late = await claimLateCallbacks(now);
+  if (calls.length || late.length) await sendWaitingAlerts({ calls, late }, now, deps);
+  return calls;
 }
 
 async function handOut(now, deps, out) {
@@ -51,7 +65,7 @@ async function handOut(now, deps, out) {
   const { moved, missed } = await runReassign(now, ctx);
   const { assigned, skipped } = await runAutoAssign(now, ctx);
   await sendLeadAlerts({ assigned, moved, missed }, now, deps);
-  const waiting = await claimWaiting(now);
-  await sendWaitingAlerts(waiting, now, deps);
-  return { assigned, moved, missed, waiting, skipped };
+  const chats = await claimWaitingChats(now);
+  await sendWaitingAlerts({ chats }, now, deps);
+  return { assigned, moved, missed, waiting: { chats, calls: [] }, skipped };
 }

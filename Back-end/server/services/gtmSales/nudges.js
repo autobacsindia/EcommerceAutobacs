@@ -9,7 +9,7 @@
  *   target        once, to everyone, when the team reaches it
  *
  * Each one is claimed first (SalesNudge _id), so a repeat run, a second server or a restart
- * sends nothing more; a run missed at 10 am is caught up by the next. Someone on leave today
+ * sends nothing more; a run missed at opening time is caught up by the next. Someone on leave today
  * is not claimed: they hear when they are back. Staff only, never a customer.
  */
 import * as Sentry from '@sentry/node';

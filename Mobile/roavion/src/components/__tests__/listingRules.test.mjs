@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  EMPTY_FILTERS, SORTS, activeFilterCount, hubIsOn, pickMake, pickModel, sortParams, toggleChild, toggleHub, toggleMyCar, vehicleQuery,
+  EMPTY_FILTERS, SORTS, activeFilterCount, hubIsOn, pickMake, pickModel, showResultsLabel, sortParams, toggleChild, toggleHub, toggleMyCar, vehicleQuery,
 } from '../listingRules.ts';
 
 test('sort: the server reads sortBy + order, as the website sends them', () => {
@@ -63,4 +63,12 @@ test('categories: tapping a department that is on clears it and its sub-departme
 test('the badge counts every kind of filter once, not the sort', () => {
   assert.equal(activeFilterCount({ ...EMPTY_FILTERS, sort: 'price' }), 0);
   assert.equal(activeFilterCount({ ...pickModel(pickMake(EMPTY_FILTERS, 'BMW'), 'X5'), categories: ['a', 'b'], inStock: true, minPrice: 1, maxPrice: 2 }), 5);
+});
+
+test('the filter button never says 0 when the server sent no total', () => {
+  assert.equal(showResultsLabel(undefined), 'Show results');
+  assert.equal(showResultsLabel(null), 'Show results');
+  assert.equal(showResultsLabel(0), 'Show 0 results');
+  assert.equal(showResultsLabel(1), 'Show 1 result');
+  assert.equal(showResultsLabel(185), 'Show 185 results');
 });
