@@ -78,7 +78,7 @@ describe('RV web addresses', () => {
     expect(open('/team/company-calendar', staff('hr'))).toBeNull();
   });
   test('every team page a guide links to is either a screen or known to be on RV web only', () => {
-    const webOnly = ['/team/chat', '/team/company-calendar'];
+    const webOnly = ['/team/chat', '/team/company-calendar', '/team/roav-points/calculator'];
     const links = ALL_WORKFLOWS.flatMap((w) => w.steps.flatMap((s) => (s.link ? [s.link.href] : []))).filter((h) => h.startsWith('/team'));
     expect([...new Set(links)].filter((h) => !webOnly.includes(h) && !everyone.some((me) => open(h, me)))).toEqual([]);
   });
