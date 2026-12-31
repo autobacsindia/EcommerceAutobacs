@@ -4,6 +4,8 @@
  *   journey:e:<visit>  list   cleaned events, one JSON string each
  *   journey:m:<visit>  hash   first-seen facts (device, source, visitor id, account)
  *   journey:open       zset   visit → when to look at it next
+ *   journey:o:<order>  string the last visit that tried to pay for this order. One order
+ *                      can never make two visits "paid".
  *
  * Lists are append-only and events carry an id, so a batch sent twice, or by two tabs
  * through two servers, cannot be counted twice: repeats are dropped when the visit closes.
@@ -16,6 +18,7 @@ import {
 export const OPEN_KEY = 'journey:open';
 const eventsKey = (visit) => `journey:e:${visit}`;
 const metaKey = (visit) => `journey:m:${visit}`;
+const orderKey = (order) => `journey:o:${order}`;
 
 export class JourneyUnavailableError extends Error {}
 
@@ -48,6 +51,9 @@ export async function append(batch, { device }, now = Date.now()) {
   if (batch.visitor) multi.hset(metaKey(visit), 'visitor', batch.visitor);
   if (batch.returning) multi.hset(metaKey(visit), 'returning', '1');
   if (batch.signedIn) multi.hset(metaKey(visit), 'signedIn', '1');
+  for (const order of new Set(batch.events.map((e) => e.o).filter(Boolean))) {
+    multi.set(orderKey(order), visit, 'EX', BUFFER_TTL_SECONDS);
+  }
   multi.expire(metaKey(visit), BUFFER_TTL_SECONDS)
     .zadd(OPEN_KEY, now + VISIT_IDLE_MS + CLOSE_GRACE_MS, visit)
     .zremrangebyrank(OPEN_KEY, 0, -(MAX_OPEN_VISITS + 1));
@@ -72,6 +78,9 @@ export async function read(visit) {
   const [lines, meta] = await run(connection().multi().lrange(eventsKey(visit), 0, -1).hgetall(metaKey(visit)));
   return { events: lines.map((line) => JSON.parse(line)), meta: meta ?? {} };
 }
+
+/** Which visit each order belongs to, in the order asked. */
+export const ownersOf = (orders) => (orders.length ? connection().mget(...orders.map(orderKey)) : Promise.resolve([]));
 
 export const lookAgainAt = (visit, at) => connection().zadd(OPEN_KEY, 'XX', at, visit);
 

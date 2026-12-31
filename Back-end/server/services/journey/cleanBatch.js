@@ -47,7 +47,7 @@ function detail(kind, e) {
       return q ? { q, n: count(e.n) } : null;
     }
     case 'checkout': return { s: code(e.s, 20) };
-    case 'pay_open': case 'pay_close': return { o: objectId(e.o) };
+    case 'pay_open': case 'pay_close': case 'order': return { o: objectId(e.o) };
     case 'pay_fail': return { o: objectId(e.o), r: code(e.r) || 'unknown' };
     case 'login_fail': case 'signup_fail': return { r: code(e.r) || 'unknown' };
     case 'error': return { f: code(e.f, 20) || 'unknown', r: code(e.r) };

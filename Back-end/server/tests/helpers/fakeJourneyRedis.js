@@ -10,6 +10,8 @@ export class FakeJourneyRedis {
   ops = {
     exists: (key) => (this.data.has(key) ? 1 : 0),
     expire: () => 1,
+    set: (key, value) => { this.data.set(key, value); return 'OK'; },
+    mget: (...keys) => keys.map((k) => this.data.get(k) ?? null),
     rpush: (key, ...items) => this.#get(key, () => []).push(...items),
     ltrim: (key, start, stop) => { this.data.set(key, this.#get(key, () => []).slice(start, stop + 1)); return 'OK'; },
     lrange: (key) => [...(this.data.get(key) ?? [])],

@@ -12,6 +12,7 @@ import {
 } from '@/lib/authStorage';
 import { API_ENDPOINTS, AUTH_ERROR_MESSAGES } from '@/lib/constants';
 import { identifyUser, resetAnalytics, trackSignUp, trackLogin } from '@/lib/analytics';
+import { loginFailCode, note } from '@/lib/journey/notes';
 import type { StaffTeam } from '@/lib/staffTeams';
 import { disablePush } from '@/lib/push';
 
@@ -323,6 +324,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     } catch (err: any) {
       let errorMessage = err.message || AUTH_ERROR_MESSAGES.GENERIC_AUTH_ERROR;
+      note('login_fail', { r: loginFailCode(err) });
 
       if (err.status === 429 || errorMessage.includes('authentication attempts')) {
         const retryAfter = err.rateLimitInfo?.retryAfter || 900;
@@ -358,6 +360,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     } catch (err: any) {
       let errorMessage = err.message || AUTH_ERROR_MESSAGES.GENERIC_AUTH_ERROR;
+      note('signup_fail', { r: loginFailCode(err) });
 
       if (err.status === 429 || errorMessage.includes('authentication attempts')) {
         const retryAfter = err.rateLimitInfo?.retryAfter || 900;

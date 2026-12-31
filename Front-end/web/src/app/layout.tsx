@@ -12,6 +12,7 @@ import { QueryProvider } from "@/providers/QueryProvider";
 import { Toaster } from "react-hot-toast";
 import GlobalLoadingBar from "@/components/layout/GlobalLoadingBar";
 import LiveVisitorsLoader from "@/components/live/LiveVisitorsLoader";
+import JourneyLoader from "@/components/journey/JourneyLoader";
 import ConditionalHeader from "@/components/layout/ConditionalHeader";
 import StorefrontFeatureGate from "@/components/features/StorefrontFeatureGate";
 import CampaignBanner from "@/components/campaign/CampaignBanner";
@@ -386,6 +387,8 @@ export default async function RootLayout({
                       <ContactFab />
                       {/* Live visitor count (switch "Live visitor count"): loads after idle, only when on. */}
                       <LiveVisitorsLoader />
+                      {/* Customer behaviour (switch "Customer behaviour"): off = nothing loads. */}
+                      <JourneyLoader />
                       {/* Festival sparks/fireworks: loads its code only after the page is
                           idle, and only while a festival is live. Renders nothing. */}
                       <FestivalEffectsLoader />

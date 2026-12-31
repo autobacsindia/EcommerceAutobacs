@@ -34,7 +34,7 @@ const journeyVisitSchema = new mongoose.Schema({
   searches: { type: [searchSchema], default: [] },
   stage: { type: Number, min: 0, max: STAGES.length - 1, required: true },
   loginSeen: { type: Boolean, default: false },
-  login: { type: String, enum: ['no', 'already', 'here'], default: 'no' },
+  login: { type: String, enum: ['no', 'away', 'already', 'here'], default: 'no' },
   checkoutStep: { type: String, default: null },
   payClosed: { type: Boolean, default: false },
   outcome: { type: String, enum: [...OUTCOMES, null], default: null },

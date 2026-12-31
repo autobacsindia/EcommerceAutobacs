@@ -18,6 +18,8 @@ const push = (list, value, max) => { if (value && !list.includes(value) && list.
 
 /** Our fault, or a passing fault: evidence of a technical problem. */
 const TECHNICAL_LOGIN = /^(network|server_|timeout)/;
+/** `place-order.409`: our server refused for a reason it explained (sold out, bad address). */
+const REFUSED = /\.4(?!08|29)\d\d$/;
 
 export function foldVisit({ visit, events: raw, meta, order = null }) {
   // The same event twice (a retried batch) is one event.
@@ -41,6 +43,7 @@ export function foldVisit({ visit, events: raw, meta, order = null }) {
   let signedIn = meta.signedIn === '1';
   let sawLogin = false; // on the login or sign-up page with something in the cart
   let loggedInHere = false;
+  let wentAway = false; // left to log in with Google or Facebook, and has not come back
   let checkoutStep = null;
   let payOpened = false;
   let payClosed = false;
@@ -60,14 +63,15 @@ export function foldVisit({ visit, events: raw, meta, order = null }) {
         if (!same && searches.length < MAX_SEARCHES) searches.push({ q: e.q, n: e.n });
         break;
       }
-      case 'login_ok': case 'signup_ok': signedIn = true; loggedInHere = true; break;
+      case 'login_ok': case 'signup_ok': signedIn = true; loggedInHere = true; wentAway = false; break;
+      case 'login_away': wentAway = true; break;
       case 'login_fail': case 'signup_fail':
         problem('login', e.r, TECHNICAL_LOGIN.test(e.r)); break;
       case 'checkout': checkoutStep = e.s || checkoutStep || 'cart'; break;
-      case 'pay_open': payOpened = true; break;
+      case 'pay_open': case 'order': payOpened = true; break;
       case 'pay_close': payClosed = true; break;
       case 'pay_fail': payOpened = true; problem('payment', e.r, false); break;
-      case 'error': problem(e.f, e.r || 'unknown', true); break;
+      case 'error': problem(e.f, e.r || 'unknown', !REFUSED.test(e.r)); break;
       case 'contact': contacted = e.r || 'other'; break;
       default:
     }
@@ -111,7 +115,8 @@ export function foldVisit({ visit, events: raw, meta, order = null }) {
     searches,
     stage,
     loginSeen: sawLogin,
-    login: loggedInHere ? 'here' : signedIn ? 'already' : 'no',
+    // 'away': without a yes we cannot see whether they came back, so nothing is claimed.
+    login: loggedInHere ? 'here' : signedIn ? 'already' : wentAway ? 'away' : 'no',
     checkoutStep: stage >= STAGE.checkout ? checkoutStep : null,
     payClosed,
     outcome: paid ? 'paid' : order ? 'unpaid' : null,

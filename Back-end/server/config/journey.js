@@ -46,8 +46,8 @@ export const STAGE = Object.freeze(Object.fromEntries(STAGES.map((key, i) => [ke
 /** What a browser may send. Anything else is dropped. */
 export const EVENT_KINDS = Object.freeze([
   'page', 'product', 'search', 'cart_add', 'cart_remove', 'checkout',
-  'login_ok', 'login_fail', 'signup_ok', 'signup_fail',
-  'pay_open', 'pay_close', 'pay_fail', 'error', 'contact',
+  'login_away', 'login_ok', 'login_fail', 'signup_ok', 'signup_fail',
+  'pay_open', 'pay_close', 'pay_fail', 'order', 'error', 'contact',
 ]);
 
 export const DEVICES = Object.freeze(['mobile', 'tablet', 'desktop', 'unknown']);

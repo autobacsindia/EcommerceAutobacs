@@ -14,8 +14,10 @@ const RECHECK_MS = 10 * 60 * 1000;
 const orderIdsOf = (events) => [...new Set(events.map((e) => e.o).filter(Boolean))];
 
 /** The order that decides the visit: a paid one if there is one. Null when none is real. */
-function orderFor(ids, statuses) {
-  const known = ids.map((id) => statuses.get(id)).filter(Boolean);
+function orderFor(visit, ids, statuses, ownerOf) {
+  // Paid for in a later visit: here it is an order that was not paid.
+  const known = ids.filter((id) => statuses.has(id))
+    .map((id) => (ownerOf.get(id) === visit ? statuses.get(id) : 'expired'));
   if (!known.length) return null;
   return { paid: known.some((s) => PAID.has(s)), pending: known.includes('pending') };
 }
@@ -35,11 +37,13 @@ export async function closeVisits({ now = Date.now(), limit = CLOSE_BATCH } = {}
     }
   }
 
-  const statuses = await journeyVisitRepository.paymentStatusOf(open.flatMap(({ events }) => orderIdsOf(events)));
+  const orderIds = [...new Set(open.flatMap(({ events }) => orderIdsOf(events)))];
+  const [statuses, owners] = await Promise.all([journeyVisitRepository.paymentStatusOf(orderIds), store.ownersOf(orderIds)]);
+  const ownerOf = new Map(orderIds.map((id, i) => [id, owners[i]]));
   const ready = [];
   let waiting = 0;
   for (const item of open) {
-    const order = orderFor(orderIdsOf(item.events), statuses);
+    const order = orderFor(item.visit, orderIdsOf(item.events), statuses, ownerOf);
     const lastSeen = Number(item.meta.seen) || 0;
     // Payment confirmed by the bank can arrive after the shopper has gone.
     if (order?.pending && !order.paid && now - lastSeen < PAYMENT_WAIT_MS) {

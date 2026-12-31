@@ -226,6 +226,14 @@ describe('payment comes from the order', () => {
     expect(await saved(2)).toMatchObject({ stage: STAGE.payment, outcome: 'unpaid' });
   });
 
+  test('one order paid on a second visit is one sale, on that visit', async () => {
+    const id = await order('paid');
+    await send(paying(id));
+    await send({ ...paying(id), s: visitId(2) });
+    await close();
+    expect([(await saved(1)).outcome, (await saved(2)).outcome]).toEqual(['unpaid', 'paid']);
+  });
+
   test('no order id is stored', async () => {
     const id = await order('paid');
     await send(paying(id));
@@ -258,6 +266,17 @@ describe('the furthest step reached', () => {
         { kind: 'login', code: 'server_500', technical: true },
         { kind: 'checkout', code: 'quote', technical: true },
       ]);
+  });
+
+  test('our own refusal (sold out, wrong address) is not a technical fault', () => {
+    const codes = ['place-order.409', 'place-order.500', 'place-order.429', 'open'];
+    expect(fold(codes.map((r) => ({ k: 'error', f: 'checkout', r }))).problems.map((x) => x.technical)).toEqual([false, true, true, true]);
+  });
+
+  test('left to log in with Google: nothing is claimed unless they are seen coming back', () => {
+    const away = [{ k: 'cart_add', id: P1 }, { k: 'page', p: '/login' }, { k: 'login_away' }];
+    expect(fold(away).login).toBe('away');
+    expect(fold([...away, { k: 'login_ok' }])).toMatchObject({ login: 'here', stage: STAGE.login });
   });
 
   test('an item taken out again is not left in the cart', () => {
