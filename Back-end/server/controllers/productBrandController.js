@@ -81,9 +81,9 @@ export async function getBrandDetails(req, res) {
         id: brandDoc._id.toString(),
         name: brandDoc.name,
         slug: brandDoc.slug,
-        logo:
-          logoUrl(brandDoc.logo) ||
-          `https://via.placeholder.com/150?text=${encodeURIComponent(brandDoc.name)}`,
+        // null when there is none: every client draws its own fallback (the brand's
+        // initial). A made-up image URL is blocked by our CSP and only delays that.
+        logo: logoUrl(brandDoc.logo),
         description:
           brandDoc.description || 'Premium automotive accessories and performance parts',
         seo: brandDoc.seo || {},
@@ -122,7 +122,7 @@ export async function getBrandDetails(req, res) {
       id: null,
       name: actualBrandName,
       slug,
-      logo: `https://via.placeholder.com/150?text=${encodeURIComponent(actualBrandName)}`,
+      logo: null,
       description: 'Premium automotive accessories and performance parts',
     },
   });
