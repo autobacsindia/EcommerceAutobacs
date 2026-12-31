@@ -153,6 +153,9 @@ export type HrSettings = {
   /** Breaks a day (0 = no limit) and minutes each. */
   breaksPerDay?: number;
   breakMinutes?: number;
+  /** Leave early requests: minutes before closing at most, and times a month (0 = off). */
+  earlyLeaveMaxMinutes?: number;
+  earlyLeavePerMonth?: number;
   rev: number;
 };
 
@@ -165,7 +168,7 @@ export type HrSettingsInput = Partial<Pick<HrSettings,
   'maxFaceAttempts' | 'offlineMaxHours' | 'gpsMaxAccuracyM' | 'leaveHeadStep' | 'payday' | 'includeIncentives' | 'compOffExpiryDays'
   | 'punchMovementCheck' | 'clockInReminder' | 'clockOutReminder'
   | 'alarmClockIn' | 'alarmClockOut' | 'alarmLeftArea' | 'alarmBreakOver' | 'alarmRepeatMinutes' | 'alarmRepeatTimes'
-  | 'breaksPerDay' | 'breakMinutes' | 'officeHours'>>;
+  | 'breaksPerDay' | 'breakMinutes' | 'officeHours' | 'earlyLeaveMaxMinutes' | 'earlyLeavePerMonth'>>;
 
 // ── Attendance alarm answers (GET /hr/attendance-reasons) ────────────────────
 export type AlarmKind = 'clock_in' | 'clock_out' | 'left_area';
@@ -323,6 +326,16 @@ export type OnDutyRequest = {
   status: LeaveStatus;
   rev: number;
   createdAt: string;
+};
+
+/** Going home before closing (routes/hr/leave.js /early-leave). Approved = no early mark at that time or later. */
+export type EarlyLeaveRequest = {
+  id: string; number: string; employee: string; employeeName?: string; employeeCode?: string;
+  date: string;
+  /** IST 'HH:mm' */
+  leaveAt: string;
+  minutesEarly: number;
+  reason: string; status: LeaveStatus; rev: number; createdAt: string;
 };
 
 /** POST /hr/employees/:id/on-duty. HR adding work from home for someone else approves it. */
