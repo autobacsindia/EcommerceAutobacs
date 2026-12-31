@@ -17,9 +17,12 @@
  * - The optional footer (pay / next bar) rides up on top of the keyboard, and
  *   the focused field is kept clear of it as well. A footer pads itself for
  *   the home bar (`insets.bottom`); that strip tucks behind the keyboard.
+ *   It floats over the page, so leave room for it with `paddingBottom`. This page
+ *   places it: a footer that is `position: 'absolute'` itself measures as 0 high,
+ *   and the field being typed in then hides behind it.
  */
 import { useState, type ReactNode, type Ref } from 'react';
-import { View, type ScrollViewProps } from 'react-native';
+import { StyleSheet, View, type ScrollViewProps } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardStickyView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '../theme';
@@ -64,6 +67,7 @@ export function KeyboardPage({
       </KeyboardAwareScrollView>
       {footer ? (
         <KeyboardStickyView
+          style={s.footer}
           offset={{ closed: 0, opened: insets.bottom }}
           onLayout={(e) => setFooterHeight(Math.max(0, e.nativeEvent.layout.height - insets.bottom))}
         >
@@ -73,3 +77,7 @@ export function KeyboardPage({
     </View>
   );
 }
+
+const s = StyleSheet.create({
+  footer: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+});

@@ -614,7 +614,7 @@ export default function CheckoutScreen() {
               <Photo uri={i.image} style={s.sumImage} />
               <View style={{ flex: 1 }}>
                 <Text style={s.sumName} numberOfLines={2}>{i.name}</Text>
-                <Text style={s.sumQty}>Qty {i.quantity}{i.quantity > 1 ? ` · ${inr(i.price)} each` : ''}</Text>
+                <Text style={s.sumQty}>{i.variantLabel ? `${i.variantLabel} · ` : ''}Qty {i.quantity}{i.quantity > 1 ? ` · ${inr(i.price)} each` : ''}</Text>
               </View>
               {(i.lineTotal !== null || i.quantity === 1) && <Text style={s.sumValue}>{inr(i.lineTotal ?? i.price)}</Text>}
             </View>
@@ -848,7 +848,7 @@ const s = StyleSheet.create({
   error: { fontFamily: font.medium, fontSize: fs(13), color: colors.red, lineHeight: fs(19), flex: 1 },
 
   bar: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.card,
+    backgroundColor: colors.card,
     borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl,
     paddingHorizontal: spacing.lg, paddingTop: spacing.lg, gap: spacing.md, ...elevation.e3,
   },

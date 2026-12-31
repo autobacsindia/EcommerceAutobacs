@@ -466,7 +466,8 @@ export async function fetchTestimonials(limit = 8, signal?: AbortSignal): Promis
  * appears at all, so no filter can lead to an empty grid.
  */
 export interface Facets {
-  total: number;
+  /** Null when the server did not count (its backup search). */
+  total: number | null;
   brands: { value: string; count: number }[];
   /** Departments and their sub-departments with something in this list. */
   categories: { id: string; label: string; parentId: string | null; count: number }[];
@@ -515,7 +516,7 @@ export async function fetchFacets(q: ProductQuery = {}, signal?: AbortSignal): P
 
   const list = <T,>(v: T[] | undefined) => (Array.isArray(v) ? v : []);
   return {
-    total: res.total ?? 0,
+    total: res.total ?? null,
     brands: list(res.brands)
       .map((b) => ({ value: String(b.value ?? b.name ?? ''), count: Number(b.count ?? 0) }))
       .filter((b) => b.value),
