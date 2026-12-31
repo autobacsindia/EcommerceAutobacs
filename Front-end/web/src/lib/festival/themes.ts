@@ -280,7 +280,7 @@ export const FESTIVAL_THEMES: Record<string, FestivalThemeTokens> = {
       offerName: 'New Year offer',
       offerBefore: 'Before New Year',
     },
-    ticker: ['Start the year with a better drive', 'Happy New Year 2027', 'New Year offers on premium car upgrades'],
+    ticker: ['Start 2027 with a Better Drive', 'Exclusive New Year Deals', 'Offers on Premium Car Upgrades', 'Happy New Year 2027'],
     freeDeliverySeal: { top: 'New Year special', middle: '₹0 shipping & packing', bottom: 'No delivery charges' },
     // Same real fee lines as Black Friday and Christmas (word for word with checkout).
     perks: [
@@ -292,7 +292,7 @@ export const FESTIVAL_THEMES: Record<string, FestivalThemeTokens> = {
     ],
     home: {
       navLabel: 'New Year Deals',
-      heroEyebrow: 'Upgrade Your Ride This New Year',
+      heroEyebrow: 'Start the year with a better drive',
       heroTitle: ['Happy', 'New Year', '2027'],
       heroSubtitle: 'Exclusive offers on premium car parts, accessories & performance upgrades.',
       heroCta: 'Shop New Year Deals',

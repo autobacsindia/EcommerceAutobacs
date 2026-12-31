@@ -6,7 +6,6 @@ import Img from '../redesign/Img';
 import { useFestival, useOfferCountdown } from '@/components/festival/FestivalThemeContext';
 import { festivalVars } from '@/components/festival/festivalStyle';
 import type { FestivalThemeTokens } from '@/lib/festival/themes';
-import { GiftIcon } from '@/components/festival/ChristmasArt';
 import GenerateCouponButton from '@/components/gift/GenerateCouponButton';
 import type { HomeCouponOffer } from '@/lib/homeCoupon';
 import { useCardFeeWaivers } from '@/hooks/queries/useCardFeeWaivers';
@@ -15,11 +14,11 @@ import BlackFridayHeroCard from './BlackFridayHeroCard';
 import type { FestiveHeroPhoto } from './FestiveHome';
 import HeroBanners, { type BannerSlide } from './HeroBanners';
 import HeroRatingBadge from './HeroRatingBadge';
-import { ArrowIcon, GoldBow, HourglassIcon, NewYearScene } from './NewYearDecor';
+import { AlarmClockIcon, ArrowIcon, GoldGift, LaurelIcon, NewYearFeatures, NewYearScene, NewYearTruck, newYearPerkIcon } from './NewYearDecor';
 import type { StoreCategory, StoreReviewSummary } from './storeData';
 
 /**
- * The home page under the New Year theme, after the owner's green design (2026-12-31):
+ * The home page under the New Year theme, after the owner's design picture (2027-01-01):
  * hero, countdown bar, category tiles, three deal cards and six banners.
  *
  * Presentation only. Every number is the live catalogue's or the server's: a figure that
@@ -39,7 +38,7 @@ export function NewYearHero({
   tokens: FestivalThemeTokens;
   /** The home page's usual banners, shown after the New Year one. */
   slides: BannerSlide[];
-  /** Biggest real discount in the catalogue; 0 hides the tag. */
+  /** Biggest real discount in the catalogue; at 0 the tag shows no figure. */
   maxOff: number;
   /** Only when checkout really waives the delivery fees (server flag). */
   showPerks: boolean;
@@ -51,7 +50,7 @@ export function NewYearHero({
   return (
     <section className="bfh nyh" style={festivalVars(tokens)} aria-label={`${tokens.name} offers`} data-testid="festive-hero" data-fx-style={tokens.style}>
       {showPerks && tokens.perks?.length ? (
-        <PerksCarousel perks={tokens.perks} lead={tokens.perksLead ?? ['Zero', 'hidden fees']} label={`${tokens.name} delivery offer`} />
+        <PerksCarousel perks={tokens.perks} lead={tokens.perksLead ?? ['Zero', 'hidden fees']} label={`${tokens.name} delivery offer`} leadIcon={<LaurelIcon />} perkIcon={newYearPerkIcon} />
       ) : null}
       <HeroBanners
         // The New Year banner already carries the deals message.
@@ -61,24 +60,29 @@ export function NewYearHero({
         lead={
           <div className="nyh-lead">
             <NewYearScene />
+            {/* The words are drawn in the picture; this is the same text for screen readers and search. */}
+            <h2 className="nyh-sr">{happy} {newYear} {year}</h2>
+            <p className="nyh-sr">{copy.heroEyebrow}. {copy.heroSubtitle}</p>
             <div className="nyh-copy">
-              <h2 className="nyh-title">
-                <span>{happy} </span><span>{newYear} </span><b>{year}</b>
-              </h2>
-              <p className="nyh-tagline">{copy.heroEyebrow}</p>
-              <p className="nyh-sub">{copy.heroSubtitle}</p>
+              <NewYearFeatures />
               <div className="nyh-ctas">
                 <Link href="/offers" className="nyh-btn nyh-btn-main" data-festive-tap>{copy.heroCta} <ArrowIcon /></Link>
                 <GenerateCouponButton offer={couponOffer} className="nyh-btn nyh-btn-line" />
                 <HeroRatingBadge summary={rating} className="hrb-on-dark" />
               </div>
             </div>
-            {maxOff > 0 && (
+            <NewYearTruck />
+            {/* The red tag itself is in the picture, so it always carries words: the real figure, or none. */}
+            {maxOff > 0 ? (
               <Link href="/offers" className="nyh-tag" aria-label={`Up to ${maxOff}% off — shop the deals`}>
-                <GoldBow className="nyh-bow" />
                 <span className="nyh-tag-up">Up to</span>
                 <span className="nyh-tag-pct">{maxOff}%</span>
                 <span className="nyh-tag-off">OFF</span>
+              </Link>
+            ) : (
+              <Link href="/offers" className="nyh-tag nyh-tag-plain">
+                <span className="nyh-tag-up">New Year</span>
+                <span className="nyh-tag-off">Deals</span>
               </Link>
             )}
           </div>
@@ -88,7 +92,7 @@ export function NewYearHero({
   );
 }
 
-/** The mint bar under the hero: time left on the offer, and the real top saving. */
+/** The green and gold bar under the hero: time left on the offer, and the real top saving. */
 export function NewYearCountBar({ maxOff, dealsTotal }: { maxOff: number; dealsTotal: number }) {
   const festival = useFestival();
   const { end } = useOfferCountdown();
@@ -98,13 +102,13 @@ export function NewYearCountBar({ maxOff, dealsTotal }: { maxOff: number; dealsT
     <section className="nyb" aria-label={`${tokens.name} offer details`} data-testid="newyear-bar">
       {end !== null && (
         <div className="nyb-count">
-          <HourglassIcon className="nyb-ico" />
+          <AlarmClockIcon className="nyb-ico" />
           <HeroCountdown label={tokens.copy.countdownLabel} />
         </div>
       )}
       {maxOff > 0 && (
         <Link href="/offers" className="nyb-deal" data-festive-tap>
-          <GiftIcon className="nyb-ico" />
+          <GoldGift className="nyb-gift" />
           <span>
             <span className="nyb-kicker">{tokens.name} Special</span>
             <span className="nyb-big">Up to {maxOff}% off</span>
