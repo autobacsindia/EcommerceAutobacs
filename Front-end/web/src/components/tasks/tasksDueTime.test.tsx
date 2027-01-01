@@ -22,6 +22,12 @@ jest.mock('next/link', () => ({
   default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a>,
 }));
 
+/** Only the clock is fixed (waitFor still runs on real timers): a due day shows its year outside the current one. */
+const today = (iso: string) => jest.useFakeTimers({
+  now: new Date(iso),
+  doNotFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'queueMicrotask', 'nextTick', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback'],
+});
+
 const can = { edit: true, status: true, reassign: true, archive: true, restore: false, comment: true, checklist: true, files: true, follow: true, followers: true };
 const task = (over: Partial<Task> = {}): Task => ({
   id: 't1', number: 7, code: 'T-7', title: 'Call Bosch', summary: '', description: '',
@@ -48,9 +54,12 @@ const detail = (t: Task) => {
 };
 
 beforeEach(() => {
+  today('2026-11-04T06:30:00Z');
   get.mockReset(); patch.mockReset();
   jest.spyOn(window, 'confirm').mockReturnValue(true);
 });
+
+afterEach(() => jest.useRealTimers());
 
 describe('how a due time reads', () => {
   it('in 12-hour India style, dropping ":00"', () => {
@@ -60,6 +69,12 @@ describe('how a due time reads', () => {
     expect(formatDueTime('12:05')).toBe('12:05 PM');
     expect(formatDueKey('2026-11-06 17:30')).toBe('6 Nov, 5:30 PM');
     expect(formatDueKey('2026-11-06')).toBe('6 Nov');
+  });
+
+  it('adds the year once the due day is not in this year', () => {
+    today('2027-01-01T06:30:00Z');
+    expect(formatDueKey('2026-11-06 17:30')).toBe('6 Nov 2026, 5:30 PM');
+    expect(formatDueKey('2027-01-02')).toBe('2 Jan');
   });
 
   it('as a pill: today, late today, an earlier day, a later day, done', () => {
