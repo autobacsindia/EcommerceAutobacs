@@ -48,7 +48,7 @@ export type SharedCalendar = {
 };
 export type CompanyFeed = {
   from: string; to: string; today: string; items: FeedItem[]; calendars?: SharedCalendar[]; missing: string[]; capped: string[];
-  you: { id: string; name: string; team: string; role: 'admin' | 'hr' | 'head' | 'employee'; canAdd: CompanyKind[]; /** May make shared calendars. */ canShare?: boolean; hr?: boolean; sales: boolean };
+  you: { id: string; name: string; team: string; role: 'admin' | 'hr' | 'head' | 'employee'; canAdd: CompanyKind[]; /** What they may make for colleagues picked by name. */ invite?: CompanyKind[]; /** May make shared calendars. */ canShare?: boolean; hr?: boolean; sales: boolean };
 };
 export type CompanyEvent = Extras & {
   kind: 'company'; id: string; title: string; category: CompanyKind; kindLabel: string; description: string; repeat: Repeat; rule?: Rule | null; repeatUntil: string | null;
@@ -108,6 +108,14 @@ export const EVENT_COLOURS: Record<ColourName, Pick<Look, 'main' | 'soft' | 'ink
 const withColour = (look: Look, colour?: ColourName | ''): Look => (colour && EVENT_COLOURS[colour] ? { ...look, main: EVENT_COLOURS[colour].main, soft: EVENT_COLOURS[colour].soft, ink: EVENT_COLOURS[colour].ink } : look);
 export const lookOfEvent = (e: Pick<CompanyEvent, 'category' | 'colour'>) => withColour(LAYERS[e.category], e.colour);
 export const lookOf = (i: FeedItem) => (i.kind === 'company' ? lookOfEvent(i) : LAYERS[layerOf(i)]);
+
+type You = CompanyFeed['you'];
+/** Everything they may add: the types of their role, and those for colleagues they pick. */
+export const kindsOf = (you: You): CompanyKind[] => [...new Set([...you.canAdd, ...(you.invite ?? [])])];
+/** How far they reach with a type: everyone, their own team, or people picked by name. The server decides; this only shows what it allows. */
+export const reachOf = (you: You, kind: CompanyKind): 'all' | 'team' | 'named' => (you.role === 'admin' || (you.role === 'hr' && kind === 'hr_event') ? 'all' : you.canAdd.includes(kind) ? 'team' : 'named');
+/** May they pick anybody by name for it, or only people in their own team? */
+export const picksAnyone = (you: You, kind: CompanyKind) => reachOf(you, kind) === 'all' || !!you.invite?.includes(kind);
 
 export const KIND_HINTS: Partial<Record<CompanyKind, string>> = {
   hr_event: 'For example an induction or a policy talk. People on it do not see who else was invited.',

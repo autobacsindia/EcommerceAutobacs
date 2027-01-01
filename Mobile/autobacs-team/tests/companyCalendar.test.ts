@@ -2,7 +2,7 @@
 import { conflictOf, createCalendarApi } from '../src/api/calendar';
 import { ApiError, type Http } from '../src/api/http';
 import {
-  aboutRow, answersFor, changeLine, clashAsk, dateOf, detailText, dotsOf, firstTime, formBody, formOf, formProblem, groupByDay, holidayItem, isWaiting, layersFor, lookOf, newForm, parsePrefs, remindersText, shownItems, step, viewDays, whenText, withCalendar, withKind,
+  aboutRow, answersFor, changeLine, clashAsk, dateOf, detailText, dotsOf, firstTime, formBody, formOf, formProblem, groupByDay, holidayItem, isWaiting, kindsOf, layersFor, lookOf, modesOf, newForm, parsePrefs, picksAnyone, remindersText, shownItems, step, viewDays, whenText, withCalendar, withKind,
   type CompanyEvent, type CompanyItem, type HrItem, type SharedCalendar, type You,
 } from '../src/calendar/model';
 import { repeatChoices, repeatForDay, repeatKeyOf, repeatSent, repeatText, type Rule } from '../src/calendar/repeat';
@@ -66,6 +66,22 @@ describe('the form', () => {
     const f = { ...newForm(hr, '2026-12-28', '10:00'), kind: 'hr_event' as const, mode: 'all' as const, teams: [] };
     expect(withKind(f, 'meeting', hr)).toMatchObject({ kind: 'meeting', mode: 'teams', teams: ['hr'] });
     expect(withKind(f, 'meeting', you())).toMatchObject({ mode: 'all' });
+  });
+  test('an employee invites people by name, never a team; older servers offer nothing new', () => {
+    const joe = you({ role: 'employee', canAdd: ['personal'], invite: ['meeting', 'event'] });
+    expect(kindsOf(joe)).toEqual(['personal', 'meeting', 'event']);
+    expect(kindsOf(you({ role: 'employee', canAdd: ['personal'] }))).toEqual(['personal']);
+    const meeting = withKind({ ...newForm(joe, '2026-12-28', '10:00'), title: 'Invoice talk' }, 'meeting', joe);
+    expect(meeting).toMatchObject({ mode: 'people', people: ['u'] });
+    expect(modesOf(joe, 'meeting')).toEqual(['people']);
+    expect(formBody({ ...meeting, people: ['u', 'pia'] })).toMatchObject({ kind: 'meeting', audience: { mode: 'people', teams: [], people: ['pia', 'u'] } });
+  });
+  test('a head picks anyone for a meeting, and only their own people for a deadline', () => {
+    const head = you({ role: 'head', canAdd: ['meeting', 'deadline'], invite: ['meeting', 'event'] });
+    expect([picksAnyone(head, 'meeting'), picksAnyone(head, 'deadline')]).toEqual([true, false]);
+    const f = { ...newForm(head, '2026-12-28', '10:00'), mode: 'people' as const, people: ['joe', 'pia'] };
+    expect(withKind(f, 'event', head, ['joe']).people).toEqual(['joe', 'pia']);
+    expect(withKind(f, 'deadline', head, ['joe']).people).toEqual(['joe']);
   });
   test('problems are named before sending', () => {
     const f = { ...newForm(you(), '2026-12-28', '10:00'), title: 'X' };

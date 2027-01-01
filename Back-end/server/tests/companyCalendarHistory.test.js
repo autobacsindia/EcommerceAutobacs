@@ -32,7 +32,7 @@ beforeEach(async () => {
 afterEach(() => dbHandler.clearDatabase());
 afterAll(async () => { await dbHandler.closeDatabase(); cronService?.shutdown?.(); adaptiveThrottlingService?.shutdown?.(); });
 
-it('each sees the changes to what they may change, and an employee none', async () => {
+it('each sees the changes to what they may change, an employee only to what they made', async () => {
   const [owner, boss, other, hr, joe] = [await h.admin('Owner'), await head('accounts', 'Boss'), await head('procurement', 'Other'), await h.member('hr', 'Hema'), await h.member('accounts', 'Joe')];
   const e = await make(boss, { title: 'Accounts review' });
   await make(owner, { title: 'Owner talk', audience: { mode: 'all' } });
@@ -49,7 +49,10 @@ it('each sees the changes to what they may change, and an employee none', async 
   expect((await history(other)).changes).toEqual([]);
   expect((await history(hr)).changes.map((c) => c.title)).toEqual(['Holi', 'Induction']);
   expect((await history(owner)).changes).toHaveLength(6);
-  await h.call(joe, 'get', `${CAL}/history`).expect(403);
+  expect((await history(joe)).changes).toEqual([]);
+  await make(joe, { title: 'Joe asks', audience: { mode: 'people', people: [other.id] } });
+  expect((await history(joe)).changes.map((c) => c.title)).toEqual(['Joe asks']);
+  expect((await history(boss)).changes.map((c) => c.title)).not.toContain('Joe asks');
 });
 
 it('HR\'s side: holidays, the salary date and home days, with no reason, place or amount', async () => {

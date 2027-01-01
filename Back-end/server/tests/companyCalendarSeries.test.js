@@ -74,7 +74,8 @@ describe('a personal event', () => {
     expect(await list(pia)).toEqual([]);
     const kept = (await patch(joe, e, { title: 'Still mine', audience: { mode: 'people', people: [pia.id] } }).expect(200)).body.event;
     expect(await list(pia)).toEqual([]);
-    await patch(joe, kept, { kind: 'meeting' }).expect(403);
+    await patch(joe, kept, { kind: 'meeting' }).expect(400);
+    await patch(joe, kept, { kind: 'deadline' }).expect(403);
     await patch(owner, await made(owner), { kind: 'personal' }).expect(400);
     await patch(owner, await made(owner, mine), { kind: 'meeting' }).expect(400);
   });

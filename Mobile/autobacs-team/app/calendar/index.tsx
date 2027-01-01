@@ -8,7 +8,7 @@ import { router, Stack, type Href } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { ApiError, errorMessage } from '../../src/api';
 import { useCalendarOpen, useFeed } from '../../src/calendar/hooks';
-import { COLOURS, dotsOf, groupByDay, LAYERS, layersFor, shownItems, sourcesText, step, viewDays, type CalendarView, type FeedItem, type HrItem, type SalesItem, type Tick } from '../../src/calendar/model';
+import { COLOURS, dotsOf, groupByDay, kindsOf, LAYERS, layersFor, shownItems, sourcesText, step, viewDays, type CalendarView, type FeedItem, type HrItem, type SalesItem, type Tick } from '../../src/calendar/model';
 import { useCalendarPrefs } from '../../src/calendar/prefs';
 import { ItemRow, Note, Pick } from '../../src/calendar/ui';
 import { ItemSheet } from '../../src/calendar/ItemSheet';
@@ -53,7 +53,7 @@ export default function CompanyCalendarScreen() {
           <Pressable onPress={() => { haptic.light(); router.push('/calendar/search' as Href); }} accessibilityRole="button" accessibilityLabel="Search the calendar" hitSlop={8} style={{ paddingHorizontal: spacing.sm }}>
             <Ionicons name="search" size={24} color={colors.ink} />
           </Pressable>
-          {you?.canAdd.length || you?.hr ? (
+          {(you && kindsOf(you).length) || you?.hr ? (
           <Pressable onPress={() => { haptic.light(); router.push(`/calendar/edit?day=${day}` as Href); }} accessibilityRole="button" accessibilityLabel="Add to the calendar" hitSlop={12} style={{ paddingHorizontal: spacing.sm }}>
             <Ionicons name="add-circle" size={28} color={colors.green} />
           </Pressable>

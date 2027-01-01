@@ -39,7 +39,7 @@ export default function CalendarForm({ you, existing, onSaved, onDirty, onCancel
   }));
   const set = (c: Partial<typeof f>) => { setF((was) => ({ ...was, ...c })); onDirty(); };
   const picks = usePickList();
-  const known = new Map([...(existing?.audience?.people ?? []), ...(existing?.editors ?? []), ...(picks.data?.people ?? [])].map((p) => [p.id, p]));
+  const known = new Map([...(existing?.audience?.people ?? []), ...(existing?.editors ?? []), ...(picks.data?.people ?? []).filter((p) => wide || p.team === you.team)].map((p) => [p.id, p]));
   const list = [...known.values()];
   const [tried, setTried] = useState(false);
   const [closing, setClosing] = useState(false);

@@ -10,11 +10,11 @@ import { SPAN_DAYS_MAX } from '../../config/companyCalendar.js';
 import { CURRENT } from '../hr/team/scope.js';
 import { MAX_SCOPE } from '../hr/team/calendar.js';
 import { addDays, isValidDate as isDay } from '../hr/leave/calendar.js';
-import { fail, idOf, kindsFor } from './access.js';
+import { fail, idOf, mayInvite } from './access.js';
 import { readAudience } from './people.js';
 
 export async function clashesFor(actor, { kind, day, endDay, audience } = {}) {
-  if (!kindsFor(actor).includes(kind)) throw fail('You cannot add this kind of event.', 403);
+  if (!mayInvite(actor, kind)) throw fail('You cannot add this kind of event.', 403);
   const last = endDay || day;
   if (!isDay(day) || !isDay(last) || last < day || last > addDays(day, SPAN_DAYS_MAX)) throw fail('Pick a real date.');
   const to = await readAudience(actor, kind, audience);

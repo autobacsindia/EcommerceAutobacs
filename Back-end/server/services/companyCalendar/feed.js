@@ -10,7 +10,7 @@
  * A source that fails is named in `missing` and the rest still shows.
  */
 import repo from '../../repositories/companyEventRepository.js';
-import { EVENTS_CAP } from '../../config/companyCalendar.js';
+import { EVENTS_CAP, INVITE_KINDS } from '../../config/companyCalendar.js';
 import { isAdminUser, isHrOrAdmin, isHrUser } from '../../middleware/hrAuth.js';
 import { calendarRole } from '../salesCalendar/access.js';
 import { byWhen, calendarFeed, taskItems } from '../salesCalendar/feed.js';
@@ -70,7 +70,8 @@ export async function companyFeed(actor, params = {}) {
     you: {
       id: idOf(actor._id), name: actor.name || '', team: teamOf(actor),
       role: isAdminUser(actor) ? 'admin' : isHrUser(actor) ? 'hr' : isHeadUser(actor) ? 'head' : 'employee',
-      canAdd: kindsFor(actor), canShare: mayMakeCalendar(actor), hr: isHrOrAdmin(actor), sales: !!calendarRole(actor),
+      // `invite`: for colleagues picked by name. Apart from canAdd, which older apps read as "for my whole team".
+      canAdd: kindsFor(actor), invite: [...INVITE_KINDS], canShare: mayMakeCalendar(actor), hr: isHrOrAdmin(actor), sales: !!calendarRole(actor),
     },
   };
 }
