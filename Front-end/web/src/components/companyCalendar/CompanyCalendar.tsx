@@ -31,7 +31,7 @@ import Snack, { type SnackMessage } from './Snack';
 import TimeView from './TimeView';
 import YearView from './YearView';
 import CalendarForm from './CalendarForm';
-import { EVENT_COLOURS, LAYERS, LAYER_KEYS, groupByDay, layerOf, sourcesText, type CompanyEvent, type CompanyFeed, type CompanyOccurrence, type EventWrite, type FeedItem, type HrItem, type Layer, type SalesItem, type SharedCalendar } from './types';
+import { EVENT_COLOURS, LAYERS, LAYER_KEYS, groupByDay, kindsOf, layerOf, sourcesText, type CompanyEvent, type CompanyFeed, type CompanyOccurrence, type EventWrite, type FeedItem, type HrItem, type Layer, type SalesItem, type SharedCalendar } from './types';
 
 /**
  * The company calendar, for every team, in the staff, admin and HR panels. The server decides
@@ -122,7 +122,7 @@ export default function CompanyCalendar() {
   const refresh = useRefreshCalendar();
   const today = q.data?.today ?? todayIST();
   const you = q.data?.you;
-  const canAdd = !!you?.canAdd.length;
+  const canAdd = !!you && kindsOf(you).length > 0;
   // Someone with only their own events has nothing in the shared history.
   const runs = !!you?.canAdd.some((k) => k !== 'personal');
 

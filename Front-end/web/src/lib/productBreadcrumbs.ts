@@ -13,6 +13,8 @@
 interface CategoryLike {
   name?: string | null;
   slug?: string | null;
+  /** False when the category is hidden. Its page is then a 404. */
+  isActive?: boolean | null;
 }
 
 interface ProductLike {
@@ -27,10 +29,10 @@ export interface ProductCrumb {
   href?: string;
 }
 
-/** First category with both a name and a slug: it is the only one we can link. */
+/** First visible category with both a name and a slug: the only one we can link. */
 export function primaryCategory(product: ProductLike): { name: string; slug: string } | null {
   for (const category of product.categories ?? []) {
-    if (category && typeof category === 'object' && category.name?.trim() && category.slug?.trim()) {
+    if (category && typeof category === 'object' && category.isActive !== false && category.name?.trim() && category.slug?.trim()) {
       return { name: category.name.trim(), slug: category.slug.trim() };
     }
   }

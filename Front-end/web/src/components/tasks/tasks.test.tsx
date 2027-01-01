@@ -889,6 +889,7 @@ describe('helpers', () => {
 void act;
 
 describe('the board card', () => {
+  afterEach(() => jest.useRealTimers());
   const board = async (list: Task[], done: Task[] = []) => {
     serve({ list, done });
     localStorage.setItem('tasks-view-mode', 'board');
@@ -897,6 +898,11 @@ describe('the board card', () => {
   };
 
   it('shows the person, the date, the T-number, comments and a Late badge', async () => {
+    // In the due day's own year, or the title reads "Due 21 Oct 2026" (this failed from 1 Jan 2027).
+    jest.useFakeTimers({
+      now: new Date('2026-10-28T06:30:00Z'),
+      doNotFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'queueMicrotask', 'nextTick', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback'],
+    });
     const card = await board([task({ commentCount: 3, overdue: true, dueToday: false, dueOn: '2026-10-21' })]);
     expect(within(card).getByRole('img', { name: 'Arun' })).toBeInTheDocument();
     expect(within(card).getByText('T-7')).toBeInTheDocument();

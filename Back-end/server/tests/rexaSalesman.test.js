@@ -537,6 +537,58 @@ describe('small talk while the chat waits for the team', () => {
   });
 });
 
+describe('no waiting line when nobody is waiting (live 2026-12-31)', () => {
+  // A customer sent 👍 to "your order has shipped" on a closed chat, six days after a
+  // hand-over, and was told "Sachin from our team will reply here shortly". The chat was
+  // Nevin's; Waplify had given it to Sachin when the 👍 reopened it.
+  beforeEach(liveEnv);
+  const DAY = 24 * 60 * MIN;
+  const handOver = async (set = {}) => {
+    api.script.push(useTool('hand_to_team', { reason: 'fitting_or_custom', summary: 'Shock fit' }));
+    api.script.push(text('A team member will reply to you here shortly.'));
+    await say(RAVI, 'Will these shocks fit my Bolero?');
+    await reply(RAVI);
+    await WhatsAppConversation.updateOne({ _id: RAVI }, { $set: { ownerName: 'Nevin P Vinu', 'handoff.at': NOW, ...set } });
+  };
+  const later = async (ms, content) => {
+    await rexa.acceptInbound(inbound(RAVI, content), at(ms));
+    return reply(RAVI, { now: at(ms) });
+  };
+
+  it('a bare 👍 gets nothing, even while the chat waits', async () => {
+    await handOver();
+    expect(await later(MIN, '👍🏻👍🏻')).toEqual({ status: 'paused' });
+    expect(waplify.sent).toHaveLength(1);
+  });
+
+  it('"thanks" more than a day after the hand-over gets nothing; "any update?" still does', async () => {
+    await handOver();
+    expect(await later(2 * DAY, 'Thank you so much')).toEqual({ status: 'paused' });
+    expect(await later(2 * DAY + MIN, 'any update?')).toEqual({ status: 'waiting_note' });
+  });
+
+  it.each([
+    ['in Waplify', { closedAt: at(5 * MIN) }],
+    ['in the sales panel', { resolutionLog: [{ type: 'resolve', at: at(5 * MIN), byName: 'Nevin', reason: 'won' }] }],
+  ])('a chat closed %s since the hand-over gets nothing', async (_where, set) => {
+    await handOver(set);
+    expect(await later(10 * MIN, 'ok thanks')).toEqual({ status: 'paused' });
+    expect(await later(11 * MIN, 'hello?')).toEqual({ status: 'paused' });
+    expect(waplify.sent).toHaveLength(1);
+  });
+
+  it('a hand-over after the chat was closed waits as usual', async () => {
+    await handOver({ closedAt: at(-MIN) });
+    expect(await later(MIN, 'ok thanks')).toEqual({ status: 'waiting_note' });
+  });
+
+  it('a salesperson given the chat only as the customer wrote is not named', async () => {
+    await handOver({ ownerName: 'Sachin', ownerAssignedAt: at(5 * MIN) });
+    await later(5 * MIN, 'ok thanks');
+    expect(waplify.sent.at(-1).body.message).toBe('Anytime! 😊 Our team will reply here shortly.');
+  });
+});
+
 describe('isSmallTalk / isNudge', () => {
   it('spots wind-ups and nudges, not questions with content', async () => {
     const { isSmallTalk, isNudge } = await import('../services/rexa/smallTalk.js');

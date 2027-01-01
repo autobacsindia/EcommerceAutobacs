@@ -102,6 +102,21 @@ describe('release alerts → developer phones (no email)', () => {
     expect(second.written).toBe(1);
   });
 
+  test('skipped jobs have no log on GitHub (404): they are not read, and the alert still goes out', async () => {
+    const { f: base } = fakeGitHub({ runs: [{ id: 7, event: 'schedule' }], logs: { 7: line(NEEDS) } });
+    const f = jest.fn(async (url, init) => {
+      if (url.includes('/runs/7/jobs')) {
+        return { ok: true, status: 200, json: async () => ({ jobs: [{ id: 70, conclusion: 'success' }, { id: 71, conclusion: 'skipped' }] }) };
+      }
+      if (url.includes('/jobs/71/logs')) return { ok: false, status: 404, json: async () => ({}), text: async () => '' };
+      return base(url, init);
+    });
+    const notify = jest.fn(async (rows) => ({ written: rows.length }));
+    const r = await watchOnce({ config, fetch: f, redis: fakeRedis(), developers: async () => ['d1'], notify });
+    expect(r).toEqual({ runs: 1, alerts: 1, written: 1 });
+    expect(f.mock.calls.some(([url]) => url.includes('/jobs/71/'))).toBe(false);
+  });
+
   test('no developer on the team → nothing sent, no crash', async () => {
     const { f } = fakeGitHub({ runs: [{ id: 7, event: 'schedule' }], logs: { 7: line(NEEDS) } });
     const notify = jest.fn();

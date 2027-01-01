@@ -14,6 +14,10 @@ export const PERSONAL = 'personal';
 export const ALL_KINDS = Object.freeze([...COMPANY_KINDS, PERSONAL]);
 /** What a team head may put on their own team's calendar. */
 export const HEAD_KINDS = Object.freeze(['meeting', 'event', 'deadline']);
+/** What anyone on the staff may make for colleagues they pick by name (owner decision 2027-01-01). */
+export const INVITE_KINDS = Object.freeze(['meeting', 'event']);
+/** Most colleagues on one of those. More than this is a team or the company, which a head, HR or an admin invites. */
+export const INVITE_MAX = 30;
 
 /** 'workdays' = Monday to Saturday, the office week. 'custom' = the event's own `rule`. */
 export const REPEATS = Object.freeze(['', 'workdays', 'weekly', 'fortnightly', 'monthly', 'custom']);

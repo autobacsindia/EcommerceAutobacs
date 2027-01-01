@@ -14,7 +14,7 @@ import { officeHoursOn } from '../../config/officeHours.js';
 import { MAX_SCOPE } from '../hr/team/calendar.js';
 import { CURRENT } from '../hr/team/scope.js';
 import { addDays, daysBetween, readDay, timeIST, todayIST } from '../salesCalendar/when.js';
-import { fail, idOf, isInvited, kindsFor, same, teamOf } from './access.js';
+import { fail, idOf, isInvited, mayInvite, same, teamOf } from './access.js';
 import { occurrences, weekday } from './occurrences.js';
 import { readAudience } from './people.js';
 import { replyFor } from './replies.js';
@@ -88,7 +88,7 @@ async function awayDays(ids, from, to) {
 }
 
 export async function availabilityFor(actor, { kind, audience, from, to, length = 60, ignore = '' } = {}, now = new Date()) {
-  if (!kindsFor(actor).includes(kind)) throw fail('You cannot add this kind of event.', 403);
+  if (!mayInvite(actor, kind)) throw fail('You cannot add this kind of event.', 403);
   const [first, last] = [readDay(from, 'Pick the days to look at.'), readDay(to, 'Pick the days to look at.')];
   const count = daysBetween(first, last) + 1;
   if (count < 1 || count > AVAILABILITY_DAYS_MAX) throw fail(`Look at 1 to ${AVAILABILITY_DAYS_MAX} days.`);

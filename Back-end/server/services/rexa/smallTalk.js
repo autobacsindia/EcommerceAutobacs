@@ -6,6 +6,11 @@
  * Short wind-up / nudge messages like these now get ONE short, fixed line (no model
  * call): the team has their message and will reply. Anything with real content stays
  * for the salesperson.
+ *
+ * Only while the chat really is waiting (owner 2026-12-31): a customer sent 👍 to
+ * "your order has shipped" six days after a hand-over, on a chat already closed, and was
+ * told a salesperson "will reply here shortly". So: nothing for a bare emoji, nothing on
+ * a chat closed since the hand-over, and no sign-off line once the hand-over is a day old.
  */
 
 // Words compared after squeezing repeated letters ("bruhhh" → "bruh", "okkk" → "ok",
@@ -37,6 +42,22 @@ export function isSmallTalk(text) {
 export function isNudge(text) {
   const t = String(text || '').toLowerCase();
   return t.includes('?') || words(t).some((w) => NUDGE.test(w));
+}
+
+/** Only emoji / punctuation: a reaction, not a message to answer ("??" is a nudge). */
+export const isReactionOnly = (text) => words(text).length === 0 && !isNudge(text);
+
+/** After this long, "thanks" is about something else, not about the wait. */
+export const SIGN_OFF_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Is the chat still waiting for the team after the hand-over at `handoffAt`? Not when it
+ * was closed since, in Waplify (`closedAt`) or in the panel (`resolutionLog`).
+ */
+export function stillWaiting({ closedAt, resolutionLog } = {}, handoffAt) {
+  const from = new Date(handoffAt).getTime();
+  const closes = [closedAt, ...(resolutionLog || []).filter((e) => e.type === 'resolve').map((e) => e.at)];
+  return !closes.some((at) => at && new Date(at).getTime() >= from);
 }
 
 /** The one line we send. `name` is the salesperson's first name, or ''. */

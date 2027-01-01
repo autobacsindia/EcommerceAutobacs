@@ -20,7 +20,8 @@ import { STAFF_TEAM_VALUES } from '../config/staff.js';
  *              the person chose; repeatUntil holds the day it works out to.
  *   firstDay,  the days it can appear on, moved dates included; every list is read by these.
  *   lastDay
- *   ownerTeam  whose event it is: '' = made by an admin, else the team whose head (or HR) made
+ *   ownerTeam  whose event it is: '' = made by an admin, or by anyone for colleagues they
+ *              picked (theirs to change, access.js isMakersOwn), else the team whose head (or HR) made
  *              it. The CURRENT head of that team can change it, whoever made it.
  *   calendar   the shared calendar it is in, if any. Then audience, ownerTeam and editors are that
  *              calendar's, kept the same by repositories/companyCalendarRepository.js, and

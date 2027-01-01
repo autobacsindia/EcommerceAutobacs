@@ -110,6 +110,10 @@ export default async function waplifyWebhook(req, res, next) {
         }
       } else if (ASSIGNMENT_EVENTS.has(event)) {
         const conv = payload?.conversation || {};
+        if (event === 'conversation.resolved') {
+          const closedPhone = toE164India(conv.contact_phone);
+          if (closedPhone) await conversations.noteClosed(closedPhone, parseDate(payload.timestamp));
+        }
         if (conv.contact_phone && Object.prototype.hasOwnProperty.call(conv, 'assigned_to')) {
           await applyWaplifyAssignment({
             phone: String(conv.contact_phone),

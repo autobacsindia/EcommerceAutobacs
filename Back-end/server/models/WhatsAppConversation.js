@@ -145,6 +145,9 @@ export const WhatsAppConversationSchema = new mongoose.Schema(
     // Time of the newest assignment applied, from either side. A late or retried Waplify
     // event older than this is ignored, so an old assignment never overwrites a newer one.
     ownerSyncedAt: { type: Date, default: null },
+    // Last time the chat was closed in Waplify (conversation.resolved). A hand-over from
+    // before it is over: the assistant no longer says the team will reply (smallTalk.js).
+    closedAt: { type: Date, default: null },
 
     /*
       The one automatic welcome reply for this chat (AI_REPLY_STYLE=first_reply,
