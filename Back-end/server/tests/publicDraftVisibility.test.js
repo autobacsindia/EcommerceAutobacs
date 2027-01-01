@@ -23,6 +23,7 @@ import * as dbHandler from './db-handler.js';
 const { default: request } = await import('supertest');
 const { app } = await import('../app.js');
 const { default: Product } = await import('../models/Product.js');
+const { default: Category } = await import('../models/Category.js');
 
 const base = {
   description: 'x'.repeat(30),
@@ -124,5 +125,30 @@ describe('GET /products/slug/:slug — unchanged, and still correct', () => {
     const res = await request(app).get('/api/v1/products/slug/live-product');
     expect(res.status).toBe(200);
     expect(res.body.product?.name).toBe('Live Product');
+  });
+});
+
+describe('GET /products/slug/:slug — hidden categories are flagged, not dropped', () => {
+  it('says which categories are hidden, and keeps them for the admin editor', async () => {
+    const [hidden, visible] = await Category.create([
+      { name: 'Electronics', slug: 'electronics', isActive: false },
+      { name: 'Dash cam', slug: 'dash-cam', isActive: true },
+    ]);
+    await Product.create({
+      ...base,
+      name: 'Dashcam',
+      slug: 'dashcam',
+      sku: 'SKU-DASHCAM',
+      isActive: true,
+      categories: [hidden._id, visible._id],
+    });
+
+    const res = await request(app).get('/api/v1/products/slug/dashcam');
+
+    expect(res.status).toBe(200);
+    expect(res.body.product.categories.map((c) => [c.slug, c.isActive])).toEqual([
+      ['electronics', false],
+      ['dash-cam', true],
+    ]);
   });
 });
