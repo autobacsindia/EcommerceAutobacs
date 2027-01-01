@@ -30,14 +30,21 @@ import metaLeadRepository from '../../repositories/metaLeadRepository.js';
 import userRepository from '../../repositories/userRepository.js';
 import { STAFF_TEAMS, gtmRoleOf } from '../../config/staff.js';
 import { LEAD_AUTO_ASSIGN, NOT_AUTO_ASSIGNED_SOURCES } from '../../config/leadConstants.js';
-import { addOfficeMinutes, isOfficeTime } from '../../utils/officeHours.js';
+import { addOfficeMinutes, isOfficeTime, lastOfficeClose } from '../../utils/officeHours.js';
 import { sendToUsers } from '../pushService.js';
 import { notifyWorkspace } from '../workspacePush/index.js';
 import { REMINDER_MIN, deliver, leadPath, leadUrl, whoAndWhat } from './alerts.js';
 
 const HOUR_MS = 3_600_000;
-/** A lead older than this when first seen is not "new" (and never floods a restart). */
+/**
+ * A lead older than this when first seen is not "new" (and never floods a restart). After
+ * days off it reaches back to when the office last closed: with nobody on call, those leads
+ * are still waiting for their alert at reopening.
+ */
 export const UNASSIGNED_LOOKBACK_HOURS = 24;
+/** Leads per source per sweep. Oldest first and including those already alerted, so it must
+ *  hold a whole holiday weekend, or old ones would hide new ones. */
+const UNASSIGNED_BATCH = 500;
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const fail = (message, status) => new AppError(message, status, { expose: true });
@@ -124,10 +131,11 @@ export async function alertUnassignedLeads(now, { handOutRunning = false } = {},
   if (handOutRunning) return out;
   try {
     const started = await leadAlertRepository.since(now);
-    const from = new Date(Math.max(new Date(started).getTime(), now.getTime() - UNASSIGNED_LOOKBACK_HOURS * HOUR_MS));
+    const lookback = Math.min(now.getTime() - UNASSIGNED_LOOKBACK_HOURS * HOUR_MS, lastOfficeClose(now).getTime());
+    const from = new Date(Math.max(new Date(started).getTime(), lookback));
     const [meta, web] = await Promise.all([
-      metaLeadRepository.findAutoAssignCandidates(from, LEAD_AUTO_ASSIGN.batch),
-      leadRepository.findAutoAssignCandidates(from, LEAD_AUTO_ASSIGN.batch, NOT_AUTO_ASSIGNED_SOURCES),
+      metaLeadRepository.findAutoAssignCandidates(from, UNASSIGNED_BATCH),
+      leadRepository.findAutoAssignCandidates(from, UNASSIGNED_BATCH, NOT_AUTO_ASSIGNED_SOURCES),
     ]);
     const leads = [
       ...meta.map((l) => ({ source: 'meta', leadId: idOf(l._id), name: l.name, product: l.product, tab: l.tab })),
