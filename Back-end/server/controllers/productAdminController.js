@@ -4,6 +4,11 @@ import { attachContentIds } from '../utils/metaCatalogId.js';
 import { revalidateFrontendTags } from '../services/frontendRevalidator.js';
 import { productTags } from '../utils/nextTags.js';
 
+// isActive lets the storefront skip links to hidden categories, whose pages 404.
+// They are flagged, not removed: the admin editor reads the same response and
+// would drop them from the product on save.
+const CATEGORY_FIELDS = 'name slug description isActive';
+
 // @route   GET /products/:id
 // @desc    Get product by ID
 // @access  Public
@@ -11,7 +16,7 @@ export async function getProduct(req, res) {
   const id = req.params.id; // Sanitised by validateProductIdParam middleware
 
   const product = await Product.findById(id)
-    .populate('categories', 'name slug description')
+    .populate('categories', CATEGORY_FIELDS)
     .populate('compatibleVehicles', 'make model slug image');
 
   if (!product) {
@@ -28,7 +33,7 @@ export async function getProductBySlug(req, res) {
   const { slug } = req.params;
 
   const product = await Product.findOne({ slug, isActive: true })
-    .populate('categories', 'name slug description')
+    .populate('categories', CATEGORY_FIELDS)
     .populate('compatibleVehicles', 'make model slug image');
 
   if (!product) {

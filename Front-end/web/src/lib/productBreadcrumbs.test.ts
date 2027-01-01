@@ -16,6 +16,12 @@ describe('primaryCategory', () => {
     expect(primaryCategory({ ...product, categories })).toEqual(exterior);
   });
 
+  it('skips a hidden category, whose page is a 404', () => {
+    const hidden = { name: 'Electronics', slug: 'electronics', isActive: false };
+    expect(primaryCategory({ ...product, categories: [hidden, { ...exterior, isActive: true }] })).toEqual(exterior);
+    expect(primaryCategory({ ...product, categories: [hidden] })).toBeNull();
+  });
+
   it.each([[undefined], [null], [[]], [['69aec43b981d9f26abdfa859']]])('returns null for %j', (categories) => {
     expect(primaryCategory({ ...product, categories })).toBeNull();
   });
