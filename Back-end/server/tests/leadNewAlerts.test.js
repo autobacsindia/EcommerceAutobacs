@@ -20,6 +20,7 @@ const {
   alertLeadGiven, alertUnassignedLeads, sendLeadReminders, markLeadOpened, getOnCall, setOnCall,
   unassignedBundle, reminderBundle,
 } = await import('../services/leadAutoAssign/leadAlerts.js');
+const { setCompanyDays } = await import('../config/companyHolidays.js');
 const { firstName } = await import('../services/leadAutoAssign/alerts.js');
 const { getMetaLead } = await import('../services/metaLeadService.js');
 
@@ -223,6 +224,39 @@ describe('nobody has the lead yet (hand-out off)', () => {
     const r = recorder();
     await alertUnassignedLeads(at('12:00'), {}, r.deps);
     expect(r.pops).toHaveLength(0);
+  });
+});
+
+describe('after days off with nobody on call', () => {
+  // New Year 2027: no GTM head and no on-call person, so leads waited through the holiday.
+  // Those from the first evening were over 24 hours old at reopening and never alerted anyone.
+  const HOLIDAY = '2026-11-17'; // Tuesday
+  const BACK = '2026-11-18';
+  beforeEach(async () => {
+    setCompanyDays({ holidays: [{ date: HOLIDAY, name: 'Test holiday' }] });
+    await User.updateOne({ _id: headUser._id }, { $set: { 'staff.active': false } });
+  });
+  afterEach(() => setCompanyDays());
+
+  it('every lead since the office last closed reaches the GTM leads at opening, in one alert, once', async () => {
+    await metaLead(at('15:00', '2026-11-16'), 'Before'); // in office hours, already over 24 h: as before
+    await metaLead(at('21:00', '2026-11-16'), 'Evening');
+    await instagramLead(at('23:00', '2026-11-16'));
+    await metaLead(at('12:00', HOLIDAY), 'Holiday');
+    const r = recorder();
+    expect(await alertUnassignedLeads(at('12:00', HOLIDAY), {}, r.deps)).toEqual({ leads: 0, people: 0 });
+    expect(await alertUnassignedLeads(at('11:00', BACK), {}, r.deps)).toEqual({ leads: 3, people: 1 });
+    await alertUnassignedLeads(at('11:01', BACK), {}, r.deps);
+    expect(to(r.pops)).toEqual(ids(gtmLead));
+    expect(r.pops[0].title).toBe('3 new leads: nobody has them yet');
+  });
+
+  it('a long list of leads already alerted does not hide a new one', async () => {
+    for (let i = 0; i < 101; i += 1) await metaLead(at('21:00', '2026-11-16'));
+    const r = recorder();
+    await alertUnassignedLeads(at('11:00', BACK), {}, r.deps);
+    await metaLead(at('11:30', BACK), 'Newest');
+    expect((await alertUnassignedLeads(at('11:31', BACK), {}, r.deps)).leads).toBe(1);
   });
 });
 

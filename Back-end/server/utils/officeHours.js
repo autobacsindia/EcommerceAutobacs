@@ -43,6 +43,16 @@ export function snapToOffice(date, office = META_LEAD_OFFICE, closed = staffHoli
   return new Date(midnight + windowOf(midnight, office).startMinute * MIN_MS);
 }
 
+/** When the office last closed before `date`, across nights and days off. */
+export function lastOfficeClose(date, office = META_LEAD_OFFICE, closed = staffHolidays()) {
+  const { midnight, minutes } = istParts(date);
+  const closing = (day) => new Date(day + windowOf(day, office).endMinute * MIN_MS);
+  if (isWorkday(midnight, office, closed) && minutes >= windowOf(midnight, office).endMinute) return closing(midnight);
+  let day = midnight - DAY_MS;
+  for (let i = 0; i < MAX_DAYS_OFF && !isWorkday(day, office, closed); i += 1) day -= DAY_MS;
+  return closing(day);
+}
+
 /** `minutes` of office time after `date` (nights and days off do not count). */
 export function addOfficeMinutes(date, minutes, office = META_LEAD_OFFICE, closed = staffHolidays()) {
   let at = snapToOffice(date, office, closed);
