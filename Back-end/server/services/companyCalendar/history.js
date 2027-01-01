@@ -6,7 +6,7 @@
  *   admin       everything
  *   HR          HR events and HR's own records
  *   team head   their team's events
- *   others      403: they see an event's current state, not who edited it
+ *   everyone    the meetings and events they made for colleagues; of others, only the current state
  *
  * Reasons and places of leave are never sent; for those, HR opens the person's page.
  */
@@ -98,10 +98,8 @@ async function shapeHr(rows) {
 
 export async function calendarHistory(actor, { cursor } = {}) {
   assertStaff(actor);
-  const scope = editQuery(actor);
-  if (!scope) throw fail('Only the people who run the calendar can see its history.', 403);
   const after = decode(cursor);
-  const events = isAdminUser(actor) ? null : await repo.idsIn(scope, EVENTS_MAX);
+  const events = isAdminUser(actor) ? null : await repo.idsIn(editQuery(actor), EVENTS_MAX);
   const [mine, hr] = await Promise.all([
     repo.changesAcross(events, after.e, PAGE + 1),
     isHrOrAdmin(actor) ? hrAuditRepository.calendarChanges(after.h, PAGE + 1) : [],

@@ -178,16 +178,19 @@ describe('find a time', () => {
     const again = await free(owner, { audience: people(joe), ignore: off.id }).expect(200);
     expect(again.body.people).toHaveLength(1);
   });
-  it('a head asks about their own team only, others not at all', async () => {
+  it('anyone asks about colleagues they pick, a whole team is for its head', async () => {
     const [head, joe, pia, hr] = [await h.member('accounts'), await h.member('accounts'), await h.member('procurement'), await h.member('hr')];
     await User.updateOne({ _id: head.id }, { $set: { 'staff.isHead': true } });
     await free(head, { audience: people(joe) }).expect(200);
     await free(head, { audience: { mode: 'teams', teams: ['accounts'] } }).expect(200);
-    await free(head, { audience: people(pia) }).expect(403);
+    await free(head, { audience: people(pia) }).expect(200);
+    await free(head, { kind: 'deadline', audience: people(pia) }).expect(403);
     await free(head, { audience: { mode: 'teams', teams: ['procurement'] } }).expect(403);
-    await free(joe, { audience: people(head) }).expect(403);
+    await free(joe, { audience: people(head) }).expect(200);
+    await free(joe, { audience: { mode: 'teams', teams: ['accounts'] } }).expect(403);
+    await free(joe, { kind: 'hr_event', audience: people(head) }).expect(403);
     await free(joe, { kind: 'personal', audience: people(head) }).expect(403);
-    await free(hr, { audience: people(joe) }).expect(403);
+    await free(hr, { audience: people(joe) }).expect(200);
     await free(hr, { kind: 'hr_event', audience: people(joe) }).expect(200);
     await free(head, { audience: people(joe), to: dayFrom(40) }).expect(400);
     await free(head, { audience: people(joe), length: 5 }).expect(400);

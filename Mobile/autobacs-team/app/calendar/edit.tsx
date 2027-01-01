@@ -10,7 +10,7 @@ import { calendarApi, errorMessage } from '../../src/api';
 import { conflictOf } from '../../src/api/calendar';
 import { eventKey, useCalendarChanged, useClashes, useEvent, useFeed, usePickList } from '../../src/calendar/hooks';
 import {
-  clashAsk, dateOf, firstTime, formBody, formOf, formProblem, LAYERS, newForm, reachesAll, REMINDERS, withCalendar, withKind,
+  clashAsk, dateOf, firstTime, formBody, formOf, formProblem, kindsOf, LAYERS, modesOf, newForm, picksAnyone, reachesAll, REMINDERS, withCalendar, withKind,
   type AudienceMode, type CompanyEvent, type EventForm, type SharedCalendar, type You,
 } from '../../src/calendar/model';
 import { OptionField } from '../../src/calendar/OptionField';
@@ -68,11 +68,13 @@ function Form({ you, calendars, day, today, existing, only, later }: { you: You;
   const changed = useCalendarChanged();
   const picks = usePickList();
   const wide = reachesAll(you, f.kind);
+  const anyone = picksAnyone(you, f.kind);
+  const mayAdd = kindsOf(you);
   const people = useMemo(() => {
-    const list = (picks.data?.people ?? []).filter((x) => wide || x.team === you.team);
+    const list = (picks.data?.people ?? []).filter((x) => anyone || x.team === you.team);
     const known = new Set(list.map((x) => x.id));
     return [...list, ...(existing?.audience.people ?? []).filter((x) => !known.has(x.id))];
-  }, [picks.data, wide, you.team, existing]);
+  }, [picks.data, anyone, you.team, existing]);
   const shown = people.filter((x) => f.people.includes(x.id) || x.name.toLowerCase().includes(find.trim().toLowerCase()));
   const clash = useClashes(clashAsk(f, !!only)).data;
 
@@ -96,10 +98,10 @@ function Form({ you, calendars, day, today, existing, only, later }: { you: You;
   const calendar = calendars.find((c) => c.id === f.calendar);
   const addTo = existing ? [] : calendars.filter((c) => c.can.add);
   // Private and shared do not turn into each other, and an event stays in its calendar.
-  const kinds = f.calendar ? calendar?.kinds ?? [] : existing ? (personal ? [] : you.canAdd.filter((k) => k !== 'personal')) : you.canAdd;
+  const kinds = f.calendar ? calendar?.kinds ?? [] : existing ? (personal ? [] : mayAdd.filter((k) => k !== 'personal')) : mayAdd;
   const free = clashAsk(f, !!only);
   const several = f.several && !f.repeat && !only;
-  const modes = ([['all', 'Everyone'], ['teams', wide ? 'Teams' : 'My team'], ['people', 'Chosen people']] as [AudienceMode, string][]).filter(([m]) => wide || m !== 'all');
+  const modes = ([['all', 'Everyone'], ['teams', wide ? 'Teams' : 'My team'], ['people', 'Chosen people']] as [AudienceMode, string][]).filter(([m]) => modesOf(you, f.kind).includes(m));
   const hr = (what: string) => router.replace(`/calendar/hr?add=${what}&day=${f.day || day}` as Href);
 
   return (
@@ -117,12 +119,12 @@ function Form({ you, calendars, day, today, existing, only, later }: { you: You;
           {!existing && you.hr ? <Picks><Pick label="Meeting or event" on onPress={() => {}} /><Pick label="Holiday" on={false} onPress={() => hr('holiday')} /><Pick label="Work from home" on={false} onPress={() => hr('home')} /></Picks> : null}
           {later ? <Note tone="info">{`You are changing ${formatDay(later.onDay)} and every later date. Earlier dates stay as they are.`}</Note> : null}
           <Field label="Title" value={f.title} onChangeText={(title) => set({ title })} maxLength={120} placeholder="e.g. Monthly review" />
-          {addTo.length ? <OptionField label="Calendar" value={f.calendar} options={[{ value: '', label: you.canAdd.length > 1 ? 'No shared calendar' : 'My own calendar' }, ...addTo.map((c) => ({ value: c.id, label: c.name }))]} onChange={(id) => setF((was) => withCalendar(was, id, calendars, you))} /> : null}
+          {addTo.length ? <OptionField label="Calendar" value={f.calendar} options={[{ value: '', label: mayAdd.length > 1 ? 'No shared calendar' : 'My own calendar' }, ...addTo.map((c) => ({ value: c.id, label: c.name }))]} onChange={(id) => setF((was) => withCalendar(was, id, calendars, you))} /> : null}
           {calendar ? <T kind="small">In “{calendar.name}”. Seen by: {calendar.label}.</T> : null}
           {kinds.length > 1 ? (
             <View style={{ gap: 4 }}>
               <T kind="small">Type</T>
-              <Picks>{kinds.map((k) => <Pick key={k} label={LAYERS[k].one} icon={LAYERS[k].icon} tint={LAYERS[k].main} on={f.kind === k} onPress={() => setF((was) => withKind(was, k, you))} />)}</Picks>
+              <Picks>{kinds.map((k) => <Pick key={k} label={LAYERS[k].one} icon={LAYERS[k].icon} tint={LAYERS[k].main} on={f.kind === k} onPress={() => setF((was) => withKind(was, k, you, picks.data?.people.filter((x) => x.team === you.team).map((x) => x.id)))} />)}</Picks>
             </View>
           ) : null}
           {f.kind === 'hr_event' ? <T kind="small">People on it do not see who else was invited.</T> : f.kind === 'deadline' ? <T kind="small">Shows on the day. It is not a task, so nobody is marked late.</T> : personal ? <T kind="small">Only you see it. Not your team, not HR, not an admin.</T> : null}
@@ -157,7 +159,7 @@ function Form({ you, calendars, day, today, existing, only, later }: { you: You;
           {personal || f.calendar ? null : (
             <>
           <T kind="small">Who is it for?</T>
-          <Picks>{modes.map(([m, label]) => <Pick key={m} label={label} on={f.mode === m} onPress={() => set({ mode: m, ...(m === 'teams' && !wide ? { teams: [you.team] } : {}) })} />)}</Picks>
+          {modes.length > 1 ? <Picks>{modes.map(([m, label]) => <Pick key={m} label={label} on={f.mode === m} onPress={() => set({ mode: m, ...(m === 'teams' && !wide ? { teams: [you.team] } : {}) })} />)}</Picks> : <T kind="small">Pick the colleagues to invite. They get a message and can answer. Admins can see it too.</T>}
           {f.mode !== 'all' && picks.isError ? <View style={{ gap: spacing.sm }}><Note tone="bad">Could not load the staff list.</Note><Button label="Try again" onPress={() => void picks.refetch()} /></View> : null}
           {f.mode === 'teams' && wide ? <Picks>{(picks.data?.teams ?? []).map((t) => <Pick key={t.key} box label={t.label} on={f.teams.includes(t.key)} onPress={() => set({ teams: flip(f.teams, t.key) })} />)}</Picks> : null}
           {f.mode === 'people' ? (

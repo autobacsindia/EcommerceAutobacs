@@ -63,7 +63,7 @@ const readColour = (raw) => oneOf(raw, COMPANY_COLOURS, 'Pick one of the colours
 const kindToShare = (ownerTeam) => (ownerTeam === STAFF_TEAMS.HR ? 'hr_event' : 'event');
 async function readEditors(actor, kind, raw, current = []) {
   if (!Array.isArray(raw)) throw fail('Pick who else may add to it.');
-  return raw.length ? (await readAudience(actor, kind, { mode: 'people', people: raw }, { audience: { people: current } })).people : [];
+  return raw.length ? (await readAudience(actor, kind, { mode: 'people', people: raw }, { audience: { people: current } }, { teamOnly: true })).people : [];
 }
 /** Whoever adds to a calendar for chosen people is one of them. */
 const withEditors = (audience, editors) => (audience.mode !== 'people' ? audience
@@ -82,7 +82,7 @@ export async function createCalendar(actor, body = {}) {
   const kind = kindToShare(ownerTeam);
   const [name, colour] = [readName(body.name), readColour(body.colour)];
   const editors = await readEditors(actor, kind, body.editors ?? []);
-  const audience = withEditors(await readAudience(actor, kind, body.audience), editors);
+  const audience = withEditors(await readAudience(actor, kind, body.audience, null, { teamOnly: true }), editors);
   if (await repo.countOpen() >= CALENDARS_MAX) throw fail(`There are already ${CALENDARS_MAX} shared calendars. Close one first.`);
   try {
     return shapeCalendar(await repo.create({ _id, name, colour, audience, editors, ownerTeam, createdBy: actor._id, createdByName: actor.name || '', log: [entry(actor, 'made')] }), actor);
@@ -109,7 +109,7 @@ export const updateCalendar = (actor, id, body = {}) => change(actor, id, body.r
   if (c.closedAt) throw gone();
   const kind = kindToShare(c.ownerTeam);
   const editors = body.editors === undefined ? c.editors : await readEditors(actor, kind, body.editors, c.editors);
-  const audience = withEditors(body.audience === undefined ? c.audience : await readAudience(actor, kind, body.audience, c), editors);
+  const audience = withEditors(body.audience === undefined ? c.audience : await readAudience(actor, kind, body.audience, c, { teamOnly: true }), editors);
   const set = { name: body.name === undefined ? c.name : readName(body.name), colour: body.colour === undefined ? c.colour : readColour(body.colour), audience, editors };
   return { set, what: `${set.name}: ${audienceLabel(audience)}; ${editors.map((p) => p.name).join(', ') || 'nobody else'} may add`.slice(0, 500) };
 });

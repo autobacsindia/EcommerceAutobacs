@@ -42,7 +42,7 @@ export type SalesItem = Timed & {
   wholeTeam?: boolean; people?: Person[]; customerName?: string;
 };
 export type FeedItem = CompanyItem | HrItem | SalesItem;
-export type You = { id: string; name: string; team: string; role: 'admin' | 'hr' | 'head' | 'employee'; canAdd: CompanyKind[]; hr?: boolean; sales: boolean };
+export type You = { id: string; name: string; team: string; role: 'admin' | 'hr' | 'head' | 'employee'; canAdd: CompanyKind[]; /** What they may make for colleagues picked by name. */ invite?: CompanyKind[]; hr?: boolean; sales: boolean };
 export type Feed = { from: string; to: string; today: string; items: FeedItem[]; calendars?: SharedCalendar[]; missing: string[]; capped: string[]; you: You };
 export type CompanyEvent = Timed & Extras & {
   kind: 'company'; id: string; title: string; category: CompanyKind; description: string; repeat: Repeat; rule?: Rule | null; repeatUntil: string | null;
@@ -230,6 +230,12 @@ export type EventForm = {
 };
 /** May this person reach past their own team with this type? */
 export const reachesAll = (you: You, kind: CompanyKind) => you.role === 'admin' || (you.role === 'hr' && kind === 'hr_event');
+/** Everything they may add: the types of their role, and those for colleagues they pick. */
+export const kindsOf = (you: You): CompanyKind[] => [...new Set([...you.canAdd, ...(you.invite ?? [])])];
+/** May they pick anybody by name for it, or only people in their own team? */
+export const picksAnyone = (you: You, kind: CompanyKind) => reachesAll(you, kind) || !!you.invite?.includes(kind);
+/** Who it can be for. The server decides; this only shows what it allows. */
+export const modesOf = (you: You, kind: CompanyKind): AudienceMode[] => (reachesAll(you, kind) ? ['all', 'teams', 'people'] : you.canAdd.includes(kind) ? ['teams', 'people'] : ['people']);
 
 /** Until the server has said when the office opens. */
 export const USUAL_OPENING = '10:00';
@@ -238,7 +244,7 @@ export function firstTime(day: string, today: string, hourNow: number, open = US
   return day === today && hourNow >= Number(open.slice(0, 2)) && hourNow < 20 ? `${String(hourNow + 1).padStart(2, '0')}:00` : open;
 }
 export function newForm(you: You, day: string, time: string): EventForm {
-  const kind = you.canAdd[0];
+  const kind = kindsOf(you)[0];
   const all = reachesAll(you, kind);
   return {
     kind, title: '', day, endDay: day, several: false, allDay: false, startTime: time, endTime: '', repeat: '', repeatUntil: '', calendar: '', location: '',
@@ -253,9 +259,11 @@ export function formOf(e: CompanyEvent, one?: Timed & { onDay?: string }, follow
     repeat: repeatKeyOf(e, t.day), repeatUntil: e.repeatUntil ?? '', calendar: e.calendar ?? '', location: e.location ?? '', mode: e.audience.mode, teams: e.audience.teams, people: e.audience.people.map((p) => p.id), reminderMin: e.reminderMin, description: e.description,
   };
 }
-/** A type that cannot reach everyone brings the audience back to the person's own team. */
-export function withKind(f: EventForm, kind: CompanyKind, you: You): EventForm {
-  if (kind === 'personal' || f.calendar || reachesAll(you, kind) || f.mode === 'people') return { ...f, kind };
+/** A type that reaches fewer people brings the audience back to the person's own team, or to people they pick. `team`: who is in it. */
+export function withKind(f: EventForm, kind: CompanyKind, you: You, team?: string[]): EventForm {
+  if (kind === 'personal' || f.calendar || reachesAll(you, kind)) return { ...f, kind };
+  if (f.mode === 'people') return { ...f, kind, ...(team && !picksAnyone(you, kind) ? { people: f.people.filter((id) => team.includes(id)) } : {}) };
+  if (!modesOf(you, kind).includes('teams')) return { ...f, kind, mode: 'people', teams: [], people: [you.id] };
   return { ...f, kind, mode: 'teams', teams: [you.team] };
 }
 const spans = (f: EventForm, only: boolean) => f.several && !f.repeat && !only;
@@ -278,7 +286,7 @@ const timesOf = (f: EventForm) => ({ day: f.day, startTime: f.allDay ? '' : f.st
 
 /** Another calendar, with a type that goes in it. '' = none. */
 export function withCalendar(f: EventForm, id: string, calendars: SharedCalendar[], you: You): EventForm {
-  const kinds = calendars.find((c) => c.id === id)?.kinds ?? you.canAdd;
+  const kinds = calendars.find((c) => c.id === id)?.kinds ?? kindsOf(you);
   const kind = kinds.includes(f.kind) ? f.kind : kinds.includes('event') ? 'event' : kinds[0];
   return withKind({ ...f, calendar: id }, kind, you);
 }

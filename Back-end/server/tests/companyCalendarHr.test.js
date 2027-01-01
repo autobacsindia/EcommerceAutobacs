@@ -253,12 +253,13 @@ describe('the clash note', () => {
     await away(ashaP, [MON], 'work_from_home');
     const res = await ask(boss).expect(200);
     expect(res.body).toEqual({ success: true, holidays: [{ day: MON, name: 'Holi' }], away: ['Joe'] });
-    await ask(joe).expect(403);
+    await ask(joe).expect(403); // a whole team
   });
   it('a head cannot ask about another team; "everyone" lists nobody', async () => {
     const { boss, pia } = await office();
     await ask(boss, { audience: { mode: 'teams', teams: ['procurement'] } }).expect(403);
-    await ask(boss, { audience: { mode: 'people', people: [pia.id] } }).expect(403);
+    await ask(boss, { kind: 'deadline', audience: { mode: 'people', people: [pia.id] } }).expect(403);
+    await ask(boss, { audience: { mode: 'people', people: [pia.id] } }).expect(200);
     expect((await ask(await h.admin(), { audience: { mode: 'all' } }).expect(200)).body.away).toEqual([]);
   });
 });

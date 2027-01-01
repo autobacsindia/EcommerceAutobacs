@@ -17,7 +17,7 @@ import type { Draft } from './QuickAdd';
 import RepeatFields from './RepeatFields';
 import { addMinutes, minutesBetween } from './timeLayout';
 import {
-  EVENT_COLOURS, KIND_HINTS, LAYERS, REMINDERS_MAX, REMINDER_CHOICES, remindersOf,
+  EVENT_COLOURS, KIND_HINTS, kindsOf, LAYERS, picksAnyone, reachOf, REMINDERS_MAX, REMINDER_CHOICES, remindersOf,
   type AudienceMode, type ColourName, type CompanyEvent, type CompanyFeed, type CompanyKind, type CompanyOccurrence, type EventWrite, type SharedCalendar,
 } from './types';
 
@@ -29,8 +29,11 @@ export type Scope = 'one' | 'following' | 'all';
 const NEW_EVENT_MIN = 60;
 export const USUAL_REMINDER_MIN = 30;
 /** Who a new event is for until something else is picked. */
-export const usualAudience = (you: CompanyFeed['you'], kind: CompanyKind) => (you.role === 'admin' || kind === 'hr_event'
-  ? { mode: 'all' as AudienceMode, teams: [] as string[], people: [] as string[] } : { mode: 'teams' as AudienceMode, teams: [you.team], people: [] as string[] });
+export function usualAudience(you: CompanyFeed['you'], kind: CompanyKind): { mode: AudienceMode; teams: string[]; people: string[] } {
+  const reach = reachOf(you, kind);
+  return reach === 'all' ? { mode: 'all', teams: [], people: [] } : reach === 'team' ? { mode: 'teams', teams: [you.team], people: [] } : { mode: 'people', teams: [], people: [you.id] };
+}
+const MODES: Record<ReturnType<typeof reachOf>, AudienceMode[]> = { all: ['all', 'teams', 'people'], team: ['teams', 'people'], named: ['people'] };
 
 /**
  * Add or change a company event. `on` with `scope` = that date of a repeating one, or that date
@@ -46,7 +49,7 @@ export default function CompanyEventForm({ day, time, draft, you, calendars = []
   const [theirs, setTheirs] = useState<CompanyEvent | null>(null);
   const picks = usePickList();
   const hours = useOfficeHours();
-  const everyone = you.role === 'admin' || you.role === 'hr';
+  const mayAdd = kindsOf(you);
   const only = scope === 'one' ? on : undefined;
   const base = existing ?? copyOf;
   const [openedAt] = useState(() => new Date());
@@ -57,7 +60,9 @@ export default function CompanyEventForm({ day, time, draft, you, calendars = []
   const [f, setF] = useState(() => {
     const from = only ?? base;
     const own = only && existing?.exceptions.find((x) => x.day === only.onDay);
-    const kind = base && (existing || you.canAdd.includes(base.category)) ? base.category : draft?.kind ?? you.canAdd[0];
+    const kind = base && (existing || mayAdd.includes(base.category)) ? base.category : draft?.kind ?? mayAdd[0];
+    // A copy of somebody else's event can be for more people than this person may invite.
+    const to = base && kind !== 'personal' && (existing || MODES[reachOf(you, kind)].includes(base.audience.mode)) ? { ...base.audience, people: base.audience.people.map((p) => p.id) } : usualAudience(you, kind);
     const startTime = from?.time ?? time ?? usual;
     const span = from && from.day !== from.endDay ? Math.round((Date.parse(from.endDay) - Date.parse(from.day)) / 86_400_000) : 0;
     return {
@@ -71,9 +76,9 @@ export default function CompanyEventForm({ day, time, draft, you, calendars = []
       startTime,
       endTime: from ? from.endTime ?? '' : draft?.endTime ?? addMinutes(startTime, NEW_EVENT_MIN),
       repeat: repeatForm(startDay, base),
-      mode: base?.audience.mode ?? usualAudience(you, kind).mode,
-      teams: base?.audience.teams ?? (you.role === 'admin' ? [] : [you.team]),
-      people: base?.audience.people.map((p) => p.id) ?? ([] as string[]),
+      mode: to.mode,
+      teams: to.teams,
+      people: to.people,
       reminders: base ? remindersOf(base) : [USUAL_REMINDER_MIN],
       location: only?.location ?? base?.location ?? '',
       colour: base?.colour ?? ('' as ColourName | ''),
@@ -99,26 +104,34 @@ export default function CompanyEventForm({ day, time, draft, you, calendars = []
   const shared = existing ? !!existing.calendar : !!f.calendar;
   const cal = calendars.find((c) => c.id === (existing ? existing.calendar : f.calendar));
   const addTo = existing ? [] : calendars.filter((c) => c.can.add);
+  /** Who it is for, kept as far as the new type reaches. */
+  const audienceFor = (kind: CompanyKind) => {
+    const to = reachOf(you, kind);
+    if (!MODES[to].includes(f.mode) || (f.mode === 'teams' && to === 'team')) return usualAudience(you, kind);
+    if (f.mode !== 'people' || picksAnyone(you, kind) || !picks.data) return {};
+    const own = new Set(picks.data.people.filter((p) => p.team === you.team).map((p) => p.id));
+    return { people: f.people.filter((id) => own.has(id)) };
+  };
   const pickCalendar = (id: string) => {
     const next = calendars.find((c) => c.id === id);
-    const allowed = next?.kinds ?? you.canAdd;
-    set({ calendar: id, ...(allowed.includes(f.kind) && (next || f.kind !== 'personal') ? {} : { kind: allowed.includes('event') ? 'event' : allowed[0] }) });
+    const allowed = next?.kinds ?? mayAdd;
+    const kind = allowed.includes(f.kind) && (next || f.kind !== 'personal') ? f.kind : allowed.includes('event') ? 'event' : allowed[0];
+    set({ calendar: id, kind, ...(next ? {} : audienceFor(kind)) });
   };
   const [find, setFind] = useState('');
-  // Only an admin, or HR for an HR event, reaches past their own team.
-  const wide = you.role === 'admin' || (everyone && f.kind === 'hr_event');
+  const reach = reachOf(you, f.kind);
+  const wide = reach === 'all';
+  const anyone = picksAnyone(you, f.kind);
+  const modes = MODES[reach];
 
   const choices = useMemo(() => {
-    const list = (picks.data?.people ?? []).filter((p) => wide || p.team === you.team);
+    const list = (picks.data?.people ?? []).filter((p) => anyone || p.team === you.team);
     const known = new Set(list.map((p) => p.id));
     return [...list, ...(base?.audience.people ?? []).filter((p) => !known.has(p.id)).map((p) => ({ ...p, team: '' }))];
-  }, [picks.data, base, wide, you.team]);
+  }, [picks.data, base, anyone, you.team]);
   const teams = (picks.data?.teams ?? []).filter((t) => wide || t.key === you.team);
   const shown = choices.filter((p) => f.people.includes(p.id) || p.name.toLowerCase().includes(find.trim().toLowerCase()));
-  const pickKind = (kind: CompanyKind) => {
-    const reach = you.role === 'admin' || (everyone && kind === 'hr_event');
-    set({ kind, ...(!reach && f.mode === 'all' ? { mode: 'teams', teams: [you.team] } : {}), ...(!reach && f.mode === 'teams' ? { teams: [you.team] } : {}) });
-  };
+  const pickKind = (kind: CompanyKind) => set({ kind, ...audienceFor(kind) });
 
   const several = f.several && !f.repeat.key && !only;
   // A second tap in the same instant comes before `isPending` is drawn: stop it here.
@@ -159,7 +172,7 @@ export default function CompanyEventForm({ day, time, draft, you, calendars = []
   const lastDay = several ? f.endDay : f.day;
   const clash = useClashes(personal || shared || !f.day || lastDay < f.day || (f.mode === 'teams' && !f.teams.length) || (f.mode === 'people' && !f.people.length) ? null : { kind: f.kind, day: f.day, endDay: lastDay, audience }).data;
   // Private and shared do not turn into each other.
-  const kinds = shared ? cal?.kinds ?? [] : existing ? (personal ? [] : you.canAdd.filter((k) => k !== 'personal')) : you.canAdd;
+  const kinds = shared ? cal?.kinds ?? [] : existing ? (personal ? [] : mayAdd.filter((k) => k !== 'personal')) : mayAdd;
   const [finding, setFinding] = useState(false);
   const canFind = !personal && !shared && f.kind !== 'deadline' && f.kind !== 'announcement' && !several && !!f.day && (f.mode === 'people' ? f.people.length > 0 : f.mode === 'teams' && f.teams.length > 0);
   const [tried, setTried] = useState(false);
@@ -184,7 +197,7 @@ export default function CompanyEventForm({ day, time, draft, you, calendars = []
       {!only && addTo.length > 0 && (
         <div><label htmlFor="cc-calendar" className={LABEL}>Calendar</label>
           <select id="cc-calendar" value={f.calendar} onChange={(e) => pickCalendar(e.target.value)} className={FIELD}>
-            <option value="">{you.canAdd.length > 1 ? 'No shared calendar' : 'My own calendar'}</option>
+            <option value="">{mayAdd.length > 1 ? 'No shared calendar' : 'My own calendar'}</option>
             {addTo.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select></div>
       )}
@@ -236,12 +249,13 @@ export default function CompanyEventForm({ day, time, draft, you, calendars = []
           )}
           {!personal && !shared && <fieldset>
             <legend className={LABEL}>Who is it for?</legend>
-            <div role="radiogroup" aria-label="Who is it for?" className="mt-1.5 flex flex-wrap gap-2">
-              {([['all', 'Everyone'], ['teams', wide ? 'Teams' : 'My team'], ['people', 'Chosen people']] as [AudienceMode, string][]).filter(([m]) => wide || m !== 'all').map(([m, label]) => (
+            {modes.length > 1 && <div role="radiogroup" aria-label="Who is it for?" className="mt-1.5 flex flex-wrap gap-2">
+              {([['all', 'Everyone'], ['teams', wide ? 'Teams' : 'My team'], ['people', 'Chosen people']] as [AudienceMode, string][]).filter(([m]) => modes.includes(m)).map(([m, label]) => (
                 <button key={m} type="button" role="radio" aria-checked={f.mode === m} onClick={() => set({ mode: m, ...(m === 'teams' && !wide ? { teams: [you.team] } : {}) })}
                   className="rounded-full border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 aria-checked:border-[#0a6b3b] aria-checked:bg-[#e2f3e9] aria-checked:text-[#075030]">{label}</button>
               ))}
-            </div>
+            </div>}
+            {reach === 'named' && <p className="mt-1 text-xs text-gray-600">Pick the colleagues to invite. They get a message and can answer. Admins can see it too.</p>}
             {f.mode !== 'all' && picks.isError && <div className="mt-2"><Problem>Could not load the staff list. <button type="button" className="font-semibold underline" onClick={() => picks.refetch()}>Try again</button></Problem></div>}
             {f.mode === 'teams' && wide && (
               <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm text-gray-800">

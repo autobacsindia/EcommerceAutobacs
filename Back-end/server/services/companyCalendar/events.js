@@ -8,12 +8,12 @@ import mongoose from 'mongoose';
 import repo from '../../repositories/companyEventRepository.js';
 import { DEFAULT_REMINDER_MIN, DESCRIPTION_MAX, TITLE_MAX } from '../../config/salesCalendar.js';
 import {
-  ALL_KINDS, CANCEL_NOTE_MAX, COMPANY_COLOURS, COMPANY_KIND_LABELS, EXCEPTIONS_MAX, LOCATION_MAX, NO_END, PERSONAL, REPEATS, SPAN_DAYS_MAX,
+  ALL_KINDS, CANCEL_NOTE_MAX, COMPANY_COLOURS, COMPANY_KIND_LABELS, EXCEPTIONS_MAX, INVITE_KINDS, LOCATION_MAX, NO_END, PERSONAL, REPEATS, SPAN_DAYS_MAX,
 } from '../../config/companyCalendar.js';
 import { STAFF_TEAM_LABELS } from '../../config/staff.js';
 import { addDays, checkTimes, daysBetween, readDay, readEventDay, readTime, todayIST } from '../salesCalendar/when.js';
 import { longText, oneLine, oneOf } from '../salesCalendar/text.js';
-import { assertStaff, audienceLabel, canEdit, canSee, fail, idOf, isInvited, mayMake, ownerTeamFor, same, seesPeople } from './access.js';
+import { assertStaff, audienceLabel, canEdit, canSee, fail, idOf, isInvited, isMakersOwn, mayMake, mayReachEveryone, ownerTeamFor, same, seesPeople } from './access.js';
 import { calendarToAddTo, kindsIn } from './calendars.js';
 import { daySpan, hasAnyDate, isRuleDay, nextReminder, remindersOf } from './occurrences.js';
 import { eventNotice } from './notices.js';
@@ -260,8 +260,14 @@ async function readChanges(actor, e, body) {
   // A new kind can reach fewer people (an HR event for everyone turned into a team meeting).
   if (e.calendar) {
     if (has('audience') && !sameAudience(body.audience, e.audience)) throw fail('Who sees this event is set by its calendar.');
-  } else if (has('audience')) set.audience = await readAudience(actor, kind, body.audience, e);
+  } else if (has('audience')) {
+    // A deadline is for a head's own team: who was already on the meeting is checked again.
+    const narrower = kind !== e.kind && !INVITE_KINDS.includes(kind) && !mayReachEveryone(actor, kind);
+    set.audience = await readAudience(actor, kind, body.audience, narrower ? null : e);
+  }
   else if (kind !== e.kind) await readAudience(actor, kind, { ...e.audience, people: e.audience.people.map((p) => idOf(p.user)) });
+  // Somebody who became a head makes their own meeting a team one: from then on it is the team's.
+  if (isMakersOwn(e) && same(e.createdBy, actor._id) && !isMakersOwn({ ...e, ...set })) set.ownerTeam = ownerTeamFor(actor, kind);
   if (has('title')) set.title = readTitle(body.title);
   if (has('description')) set.description = longText(body.description, DESCRIPTION_MAX, 'The details');
   if (has('location')) set.location = readLocation(body.location);
@@ -331,7 +337,9 @@ async function changeFollowing(actor, e, body) {
 
   const _id = new mongoose.Types.ObjectId(crypto.createHash('sha256').update(`${idOf(e._id)}:${e.rev}:${was.onDay}`).digest('hex').slice(0, 24));
   const { createdAt: _c, updatedAt: _u, __v, ...kept } = next;
-  const doc = { ...kept, _id, rev: 0, createdBy: actor._id, createdByName: actor.name || '', ...derived(actor, next) };
+  // An admin who changes it does not become the one who runs it.
+  const maker = isMakersOwn(e) ? pick(e, ['createdBy', 'createdByName']) : { createdBy: actor._id, createdByName: actor.name || '' };
+  const doc = { ...kept, _id, rev: 0, ...maker, ...derived(actor, next) };
   const end = { repeatUntil: before.repeatUntil, rule: before.rule, exceptions: before.exceptions };
   const saved = await repo.split(
     { id: e._id, rev: e.rev, set: { ...end, ...derived(actor, before) }, log: log(actor, 'ended', [{ field: 'repeatUntil', from: e.repeatUntil || null, to: before.repeatUntil }]) },

@@ -44,6 +44,7 @@ afterAll(async () => {
   cronService?.shutdown?.();
   adaptiveThrottlingService?.shutdown?.();
 });
+const nextWeek = (day) => new Date(Date.parse(day) + 7 * 86_400_000).toISOString().slice(0, 10);
 const headOf = (t, name) => h.member(t, name).then(async (p) => { await User.updateOne({ _id: p.id }, { $set: { 'staff.isHead': true } }); return p; });
 
 describe('who gets in', () => {
@@ -64,14 +65,19 @@ describe('who gets in', () => {
 });
 
 describe('who adds what', () => {
-  it('an employee adds nothing; a head adds for their own team only', async () => {
+  it('an employee invites colleagues by name, never a team or everyone; a head adds for their own team', async () => {
     const [joe, boss, pia] = [await h.member('accounts', 'Joe'), await headOf('accounts', 'Boss'), await h.member('procurement', 'Pia')];
-    await make(joe, { audience: people(joe) }).expect(403);
+    await made(joe, { audience: people(joe, pia) });
+    await made(joe, { kind: 'event', audience: people(pia, boss) });
+    await make(joe, { audience: team('accounts') }).expect(403);
+    await make(joe, { audience: { mode: 'all' } }).expect(403);
+    for (const kind of ['deadline', 'announcement', 'hr_event']) await make(joe, { kind, audience: people(joe) }).expect(403);
     await made(boss, { audience: team('accounts') });
     await made(boss, { audience: people(boss, joe) });
     await make(boss, { audience: { mode: 'all' } }).expect(403);
     await make(boss, { audience: team('accounts', 'procurement') }).expect(403);
-    await make(boss, { audience: people(joe, pia) }).expect(403);
+    await made(boss, { audience: people(joe, pia) });
+    await make(boss, { kind: 'deadline', audience: people(joe, pia) }).expect(403);
     await make(boss, { kind: 'announcement', audience: team('accounts') }).expect(403);
     await make(boss, { kind: 'hr_event', audience: team('accounts') }).expect(403);
   });
@@ -86,14 +92,17 @@ describe('who adds what', () => {
     const owner = await h.admin();
     for (const kind of ['meeting', 'event', 'deadline', 'announcement', 'hr_event']) await made(owner, { kind });
   });
-  it('the people list: everyone for admin and HR, own team for a head, nobody for an employee; no contact details', async () => {
+  it('the people list: everyone for admin and HR, and names to pick for everyone else, with only a head\'s own team; no contact details', async () => {
     const [owner, boss, joe] = [await h.admin('Owner'), await headOf('accounts', 'Boss'), await h.member('accounts', 'Joe')];
     await h.member('procurement', 'Pia');
     const names = async (who) => (await call(who, 'get', '/people').expect(200)).body.people.map((p) => p.name).sort();
     expect(await names(owner)).toEqual(['Boss', 'Joe', 'Owner', 'Pia']);
-    expect(await names(boss)).toEqual(['Boss', 'Joe']);
-    expect(await names(joe)).toEqual([]);
-    expect(JSON.stringify((await call(owner, 'get', '/people')).body)).not.toMatch(/@|9000000001/);
+    expect(await names(boss)).toEqual(['Boss', 'Joe', 'Owner', 'Pia']);
+    expect(await names(joe)).toEqual(['Boss', 'Joe', 'Owner', 'Pia']);
+    const teams = async (who) => (await call(who, 'get', '/people')).body.teams.map((t) => t.key);
+    expect(await teams(boss)).toEqual(['accounts']);
+    expect(await teams(joe)).toEqual([]);
+    for (const who of [owner, joe]) expect(JSON.stringify((await call(who, 'get', '/people')).body)).not.toMatch(/@|9000000001/);
   });
 });
 
@@ -145,6 +154,64 @@ describe('who sees and changes what', () => {
     const e = await made(owner);
     await call(hr, 'patch', `/events/${e.id}`, { rev: 0, title: 'x' }).expect(403);
     await call(boss, 'post', `/events/${e.id}/cancel`, { rev: 0 }).expect(403);
+  });
+});
+
+describe('a meeting somebody arranges with colleagues', () => {
+  const patch = (who, e, body) => call(who, 'patch', `/events/${e.id}`, { rev: e.rev, ...body });
+  it('is its maker\'s to change: not their head\'s, not the guests\', and nobody else knows of it', async () => {
+    const [joe, boss, pia, hr, owner] = [await h.member('accounts', 'Joe'), await headOf('accounts', 'Boss'), await h.member('procurement', 'Pia'), await h.member('hr', 'Hema'), await h.admin()];
+    const e = await made(joe, { title: 'Invoice talk', audience: people(joe, pia) });
+    expect(e.can.edit).toBe(true);
+    for (const outsider of [boss, hr]) {
+      expect(titles(await feed(outsider))).toEqual([]);
+      await call(outsider, 'get', `/events/${e.id}`).expect(404);
+      await patch(outsider, e, { title: 'x' }).expect(404);
+      await call(outsider, 'get', '/search?q=invoice').expect(200).expect((r) => expect(r.body.items).toEqual([]));
+    }
+    expect(titles(await feed(pia))).toEqual(['Invoice talk']);
+    await patch(pia, e, { title: 'x' }).expect(403);
+    await call(pia, 'post', `/events/${e.id}/cancel`, { rev: 0 }).expect(403);
+    const now = (await patch(joe, e, { startTime: '14:00', endTime: '15:00' }).expect(200)).body.event;
+    await patch(joe, now, { audience: team('accounts') }).expect(403);
+    await patch(joe, now, { audience: { mode: 'all' } }).expect(403);
+    await patch(joe, now, { kind: 'deadline' }).expect(403);
+    expect(titles(await feed(owner))).toEqual(['Invoice talk']);
+    // In another team, it is still theirs.
+    await User.updateOne({ _id: joe.id }, { $set: { 'staff.team': 'marketing' } });
+    await call(joe, 'post', `/events/${e.id}/cancel`, { rev: 1 }).expect(200);
+    expect(titles(await feed(pia))).toEqual([]);
+  });
+  it('at most 30 people; nobody who has left', async () => {
+    const [joe, gone] = [await h.member('accounts', 'Joe'), await h.member('accounts', 'Gone')];
+    const many = Array.from({ length: 31 }, (_, i) => (i + 1).toString(16).padStart(24, 'a'));
+    expect((await make(joe, { audience: { mode: 'people', people: many } }).expect(400)).body.message).toMatch(/at most 30/);
+    await User.updateOne({ _id: gone.id }, { $set: { 'staff.active': false } });
+    await make(joe, { audience: people(joe, gone) }).expect(400);
+  });
+  it('an admin who changes the later dates does not take it over', async () => {
+    const [joe, pia, owner] = [await h.member('accounts', 'Joe'), await h.member('procurement', 'Pia'), await h.admin()];
+    const e = await made(joe, { repeat: 'weekly', audience: people(joe, pia) });
+    const later = (await patch(owner, e, { onDay: nextWeek(e.day), following: true, title: 'Moved on' }).expect(200)).body.event;
+    expect(later.id).not.toBe(e.id);
+    await patch(joe, later, { title: 'Still mine' }).expect(200);
+  });
+  it('made a team meeting by somebody who is head now, it is the team\'s; a former head keeps no team event', async () => {
+    const [joe, next, pia] = [await h.member('accounts', 'Joe'), await h.member('accounts', 'Next'), await h.member('procurement', 'Pia')];
+    const e = await made(joe, { audience: people(joe, pia) });
+    await User.updateOne({ _id: joe.id }, { $set: { 'staff.isHead': true } });
+    // Pia is not in the team: no deadline for her, also when the form sends the same people along.
+    await patch(joe, e, { kind: 'deadline', audience: people(joe, pia) }).expect(403);
+    const ours = (await patch(joe, e, { audience: team('accounts') }).expect(200)).body.event;
+    expect(ours.can.edit).toBe(true);
+    await User.updateOne({ _id: joe.id }, { $set: { 'staff.isHead': false } });
+    await User.updateOne({ _id: next.id }, { $set: { 'staff.isHead': true } });
+    await patch(joe, ours, { title: 'x' }).expect(403);
+    await patch(next, ours, { title: 'Ours' }).expect(200);
+  });
+  it('older apps are told nothing new in canAdd', async () => {
+    const you = (await feed(await h.member('accounts'))).body.you;
+    expect(you).toMatchObject({ canAdd: [], invite: ['meeting', 'event'], canShare: false });
   });
 });
 

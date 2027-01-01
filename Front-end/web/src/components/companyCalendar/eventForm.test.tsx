@@ -5,6 +5,7 @@ import apiClient from '@/lib/api-client';
 import { staffKeys } from '@/hooks/queries/keys';
 import CompanyCalendar from './CompanyCalendar';
 import CompanyEventForm from './CompanyEventForm';
+import QuickAdd from './QuickAdd';
 import { WithLinks, valueText } from './CompanyEventPopup';
 import { presetsFor, repeatBody, repeatForDay, repeatForm, repeatProblem, repeatText } from './recurrence';
 import { addMinutes } from './timeLayout';
@@ -232,3 +233,55 @@ describe('office hours by date', () => {
   });
 });
 
+
+describe('an employee invites colleagues', () => {
+  const JOE_INVITES: CompanyFeed['you'] = { ...JOE, invite: ['meeting', 'event'] };
+  const HEAD: CompanyFeed['you'] = { id: 'u3', name: 'Boss', team: 'accounts', role: 'head', canAdd: ['meeting', 'event', 'deadline', 'personal'], invite: ['meeting', 'event'], sales: false };
+  const staff = [{ id: 'u2', name: 'Joe', team: 'accounts' }, { id: 'u3', name: 'Boss', team: 'accounts' }, { id: 'u5', name: 'Pia', team: 'procurement' }];
+  const form = (you: CompanyFeed['you'], over = {}) => {
+    api.get.mockImplementation(async (url: string) => (url.endsWith('/people') ? { teams: you.role === 'head' ? [{ key: 'accounts', label: 'Accounts' }] : [], people: staff } : {}));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><CompanyEventForm day="2026-12-30" you={you} onSaved={jest.fn()} onDirty={jest.fn()} onCancel={jest.fn()} {...over} /></QueryClientProvider>);
+  };
+  const sent = () => api.post.mock.calls.find(([url]) => url.endsWith('/events'))?.[1];
+  const pick = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+
+  it('starts private; a meeting is for people picked by name, themselves among them', async () => {
+    form(JOE_INVITES);
+    expect(screen.getByRole('radio', { name: 'Personal', checked: true })).toBeInTheDocument();
+    expect(screen.getAllByRole('radio', { name: /Personal|Meeting|Event|Deadline|Announcement/ }).map((r) => r.textContent)).toEqual(['Personal', 'Meeting', 'Event']);
+    pick('Meeting');
+    expect(screen.queryByRole('radio', { name: /My team|Everyone/ })).toBeNull();
+    expect(await screen.findByLabelText('Joe (me)')).toBeChecked();
+    fireEvent.click(screen.getByLabelText('Pia'));
+    type('Title', 'Invoice talk');
+    press('Save');
+    await waitFor(() => expect(sent()).toMatchObject({ kind: 'meeting', audience: { mode: 'people', teams: [], people: ['u2', 'u5'] } }));
+  });
+  it('a head picks anyone for a meeting, and only their own people for a deadline', async () => {
+    form(HEAD);
+    expect(screen.getByRole('radio', { name: 'My team', checked: true })).toBeInTheDocument();
+    pick('Chosen people');
+    fireEvent.click(await screen.findByLabelText('Pia'));
+    fireEvent.click(screen.getByLabelText('Joe'));
+    pick('Deadline');
+    expect(screen.queryByLabelText('Pia')).toBeNull();
+    type('Title', 'Papers');
+    press('Save');
+    await waitFor(() => expect(sent()).toMatchObject({ kind: 'deadline', audience: { mode: 'people', people: ['u2'] } }));
+  });
+  it('a copy of an event for everyone is for themselves until they pick people', async () => {
+    form(JOE_INVITES, { copyOf: full({ repeat: '' }) });
+    expect(await screen.findByLabelText('Joe (me)')).toBeChecked();
+    press('Save');
+    await waitFor(() => expect(sent()).toMatchObject({ kind: 'meeting', audience: { mode: 'people', people: ['u2'] } }));
+  });
+  it('the quick box goes on to the form to pick them, and keeps what was typed', async () => {
+    const onMore = jest.fn();
+    render(<QueryClientProvider client={new QueryClient()}><QuickAdd day="2026-12-30" time="15:00" you={JOE_INVITES} onSaved={jest.fn()} onMore={onMore} onDirty={jest.fn()} /></QueryClientProvider>);
+    type('Title', 'Invoice talk');
+    pick('Meeting');
+    press('Pick people');
+    expect(onMore).toHaveBeenCalledWith({ title: 'Invoice talk', kind: 'meeting', day: '2026-12-30', time: '15:00', endTime: '16:00' });
+    expect(api.post).not.toHaveBeenCalled();
+  });
+});
