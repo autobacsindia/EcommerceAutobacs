@@ -102,7 +102,8 @@ export async function watchOnce({
     try {
       const { jobs = [] } = await api(`/actions/runs/${run.id}/jobs?per_page=10`);
       const alerts = [];
-      for (const job of jobs) alerts.push(...parseAlerts(await api(`/actions/jobs/${job.id}/logs`, { raw: true })));
+      // A skipped job has no log: GitHub answers 404, which would drop the whole run's alerts.
+      for (const job of jobs.filter((j) => j.conclusion !== 'skipped')) alerts.push(...parseAlerts(await api(`/actions/jobs/${job.id}/logs`, { raw: true })));
       if (!alerts.length) continue;
       devs ??= (await developers()).map(String);
       out.alerts += alerts.length;
