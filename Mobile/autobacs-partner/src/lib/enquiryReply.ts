@@ -91,3 +91,7 @@ export function buildReply(forms: ItemForm[], note: string): ReplyCheck {
   const n = note.trim().slice(0, 500);
   return { ok: true, body: n ? { quotes, note: n } : { quotes } };
 }
+
+/** Shown on a closed enquiry. Thanks only someone who did reply. */
+export const closedText = (e: { repliedAt: string | null }): string =>
+  e.repliedAt ? 'Our team has closed this enquiry. Thank you for your reply.' : 'Our team has closed this enquiry. You do not need to reply.';

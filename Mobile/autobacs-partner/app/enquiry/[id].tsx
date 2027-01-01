@@ -13,6 +13,7 @@ import { replyByText } from '../../src/lib/replyDeadline';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useMutation, useQuery, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { api, errorMessage, type Enquiry, type ReplyInput } from '../../src/api';
+import { closedText } from '../../src/lib/enquiryReply';
 import { ENQUIRY_STATE, enquiryKey, refreshEnquiries, shortDate, unitSingular } from '../../src/features/enquiry';
 import { buildReply, cannotSupply, formFromReply, type Answer, type ItemForm } from '../../src/lib/enquiryReply';
 import { formatPaise, GST_RATES } from '../../src/lib/money';
@@ -118,7 +119,7 @@ function Detail({
           </T>
         </View>
         <ReplyDeadline e={e} />
-        {closed ? <Banner tone="info">Our team has closed this enquiry. Thank you for your reply.</Banner> : null}
+        {closed ? <Banner tone="info">{closedText(e)}</Banner> : null}
         {save.isError ? <Banner tone="error">{errorMessage(save.error)}</Banner> : null}
         {save.isSuccess && e.state === 'replied' && !editing ? <Banner tone="success">Sent. Our team can see your prices now.</Banner> : null}
 
