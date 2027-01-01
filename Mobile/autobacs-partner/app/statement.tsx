@@ -93,9 +93,9 @@ export default function Statement() {
           {file.isError ? <Banner tone="error">{errorMessage(file.error)}</Banner> : null}
           {demo ? <Banner tone="info">Demo mode: the real app opens the file here.</Banner> : null}
           <Button label="Open PDF" icon="document-text-outline" loading={file.isPending} onPress={() => file.mutate({ format: 'pdf', share: false })} />
-          <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-            {Platform.OS !== 'web' ? <Button small variant="outline" icon="share-outline" label="Share PDF link" style={{ flex: 1 }} disabled={file.isPending} onPress={() => file.mutate({ format: 'pdf', share: true })} /> : null}
-            <Button small variant="outline" icon="grid-outline" label="Open spreadsheet" style={{ flex: 1 }} disabled={file.isPending} onPress={() => file.mutate({ format: 'csv', share: false })} />
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+            {Platform.OS !== 'web' ? <Button small variant="outline" icon="share-outline" label="Share PDF link" style={{ flexGrow: 1 }} disabled={file.isPending} onPress={() => file.mutate({ format: 'pdf', share: true })} /> : null}
+            <Button small variant="outline" icon="grid-outline" label="Open spreadsheet" style={{ flexGrow: 1 }} disabled={file.isPending} onPress={() => file.mutate({ format: 'csv', share: false })} />
           </View>
           {Platform.OS !== 'web' ? <T kind="caption">Anyone with the link can open the statement for 10 minutes. To send the file itself, open the PDF and share it from there.</T> : null}
         </>

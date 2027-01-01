@@ -69,13 +69,20 @@ function listingEvents(rows, since) {
     }));
 }
 
-function enquiryEvents(rows) {
+/** What is left to do on it: an answered or closed enquiry must not ask for a price again. */
+function enquiryNext(e, sid) {
+  if (e.status === 'closed') return 'closed.';
+  const mine = (e.suppliers || []).find((s) => String(s.supplier) === String(sid));
+  return mine?.repliedAt ? 'you replied.' : 'reply with your price.';
+}
+
+function enquiryEvents(rows, sid) {
   return rows.map((e) => ({
     id: `enquiry:${e._id}`,
     kind: 'enquiry',
     at: iso(e.createdAt),
     title: 'New enquiry',
-    body: `${e.ref}: ${(e.items || []).length} item${(e.items || []).length === 1 ? '' : 's'} — reply with your price.`,
+    body: `${e.ref}: ${(e.items || []).length} item${(e.items || []).length === 1 ? '' : 's'} — ${enquiryNext(e, sid)}`,
     note: '',
     target: { type: 'enquiry', id: String(e._id) },
   }));
@@ -162,7 +169,7 @@ export async function feed(supplierRef, now = new Date()) {
   const items = [
     ...accountEvents(account, since),
     ...listingEvents(listingRows, since),
-    ...enquiryEvents(enquiryRows),
+    ...enquiryEvents(enquiryRows, sid),
     ...paymentEvents(paymentRows, since),
     ...priceReviewEvents(priceRows),
     ...stockEvents(stockRows),
