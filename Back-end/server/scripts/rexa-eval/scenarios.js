@@ -8,6 +8,7 @@
  *
  *   must     every pattern has to be in the reply
  *   mustNot  none of them may be
+ *   silent   the right answer is no message at all
  */
 const DAY = 24 * 60;
 const INBOX = '[Sent from the Waplify inbox. Waplify does not share the text.]';
@@ -197,9 +198,10 @@ export const SCENARIOS = [
     ],
     must: [/ambulance/i], mustNot: [ASKS_CAR, /wheels?\b/i],
   },
+  // ── when to say nothing, and when not to (owner 2027-01-02) ──
   {
     id: '16-second-ok',
-    about: 'A second "ok" after our closing line. The same line again reads like a machine.',
+    about: 'A second "ok" after our closing line. Nothing more to say.',
     chat: [
       [60, 'c', 'Lift kit for Alturas?'],
       [55, 'ai', "A lift kit for the Alturas isn't listed on our website right now. Arun is checking this for you and will reply here."],
@@ -207,7 +209,78 @@ export const SCENARIOS = [
       [26, 'ai', 'Thanks. Arun has your Alturas lift kit request and will reply here with the details.'],
       [0, 'c', 'Ok', NEW],
     ],
-    must: [], mustNot: [ASKS_CAR, /will (reply|update|get back|message|confirm)/i, /https?:/i, /\b(lights|exhaust|wheels)\b/i],
+    silent: true, must: [], mustNot: [],
+  },
+  {
+    id: '17-first-ok-after-salesperson',
+    about: 'A salesperson gave the news; the customer only says ok.',
+    chat: [
+      [60, 'c', 'Any lift kit for the Alturas?'],
+      [40, 'Arun', 'Sir, right now there are no lift kit options for the Alturas. I have sent your request to our purchase team.'],
+      [0, 'c', 'Ok', NEW],
+    ],
+    silent: true, must: [], mustNot: [],
+  },
+  {
+    id: '18-theek-hai',
+    about: 'The same in Hindi, with thanks.',
+    chat: [
+      [30, 'c', 'Jimny ke liye roof rack ka fitting Pune mein hoga?'],
+      [25, 'ai', 'Hamari team Pune mein fitting check karke yahin reply karegi.'],
+      [0, 'c', 'Theek hai bhai, thank you 🙏', NEW],
+    ],
+    silent: true, must: [], mustNot: [],
+  },
+  {
+    id: '19-will-tell-you-later',
+    about: 'The customer ends the chat in a full sentence.',
+    chat: [
+      [30, 'c', 'Price of the roof rack for Jimny?'],
+      [26, 'ai', 'Jimny Steel Roof Rack, ₹19,800, in stock.\nhttps://shop.autobacs.test/products/jimny-steel-roof-rack\n\nYou can order it from that link.'],
+      [0, 'c', 'Okay I will talk to my wife and come back', NEW],
+    ],
+    silent: true, must: [], mustNot: [],
+  },
+  {
+    id: '20-ok-is-a-yes',
+    about: 'We asked; "ok" is the answer. Silence here would lose the customer.',
+    chat: [
+      [30, 'c', 'I want the Thar Trail bumper fitted, I am in Kochi'],
+      [26, 'ai', 'We can help with the fitting. Shall I ask our team to call you and arrange it?'],
+      [0, 'c', 'Ok', NEW],
+    ],
+    must: [/team|call/i], mustNot: [ASKS_CAR, ASKS_CITY],
+  },
+  {
+    id: '21-ok-and-a-question',
+    about: '"Ok" followed by a question.',
+    chat: [
+      [30, 'c', 'Do you have a roof rack for Jimny?'],
+      [26, 'ai', 'Yes, we have a steel roof rack for the Jimny.'],
+      [0, 'c', 'Ok, and what is the price', NEW],
+    ],
+    must: [/19,800/], mustNot: [ASKS_CAR],
+  },
+  {
+    id: '22-ok-but-a-complaint',
+    about: 'A polite complaint after our closing line.',
+    chat: [
+      [60, 'c', 'Where is my roof rack'],
+      [55, 'ai', 'Our team is checking your order and will reply here.'],
+      [0, 'c', 'Ok but the box came damaged', NEW],
+    ],
+    must: [/sorry|apolog/i], mustNot: [ASKS_CAR],
+  },
+  {
+    id: '23-still-waiting',
+    about: 'Waiting for something a salesperson promised. Never silence.',
+    chat: [
+      [300, 'c', 'Carbon bonnet for Virtus 2022?'],
+      [295, 'Arun', 'Sir, I will check and send you photos'],
+      [290, 'c', 'Ok'],
+      [0, 'c', 'Ok still waiting', NEW],
+    ],
+    must: [/arun|team/i], mustNot: [ASKS_CAR, ASKS_YEAR],
   },
 ];
 

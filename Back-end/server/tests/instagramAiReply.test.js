@@ -117,6 +117,17 @@ afterEach(async () => { await drain(); jest.restoreAllMocks(); await dbHandler.c
 afterAll(async () => { process.env = ENV; await dbHandler.closeDatabase(); });
 
 describe('answering', () => {
+  it('"ok" and "thanks" after our closing line get nothing, as on WhatsApp', async () => {
+    ai.script = [says('We do not have that one listed right now.'), says('Any time!')];
+    await customer('k1', 'Do you have a roof box for the F10');
+    await run();
+    await customer('k2', 'Ok', T0 + 10 * MIN);
+    expect(await run(READY + 10 * MIN)).toEqual({ status: 'no_reply' });
+    await customer('k3', 'thanks 👍', T0 + 20 * MIN);
+    expect(await run(READY + 20 * MIN)).toEqual({ status: 'no_reply' });
+    expect(texts()).toHaveLength(1);
+  });
+
   it('"Do you have a bodykit for BMW F10?" → the catalogue options, sent once', async () => {
     const reply = `Yes, we have these for the BMW F10:\n${F10.map((p) => `${p.name}, ₹${p.price.toLocaleString('en-IN')}\n${SITE}/products/${p.slug}`).join('\n')}\nWhich exact model and year is your car?`;
     ai.script = [uses('find_products', { query: 'BMW F10 bodykit' }), says(reply)];

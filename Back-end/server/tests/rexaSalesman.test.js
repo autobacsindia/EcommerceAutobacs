@@ -419,7 +419,7 @@ describe('each product only once per chat (owner 2026-12-16)', () => {
   it('a reply that is ONLY the same product again sends nothing', async () => {
     await firstAnswer();
     api.script.push(text(`Thar 7D Floor Mats ₹4,499\n${MATS}`));
-    await say(RAVI, 'ok');
+    await say(RAVI, 'hello');
     expect(await reply(RAVI)).toMatchObject({ status: 'repeat' });
     expect(waplify.sent).toHaveLength(1);
     const c = await chat(RAVI);
@@ -429,7 +429,7 @@ describe('each product only once per chat (owner 2026-12-16)', () => {
   it('the exact same message twice: the second is not sent', async () => {
     await firstAnswer();
     api.script.push(text(`Thar 7D Floor Mats ₹4,499, in stock.\n${MATS}`));
-    await say(RAVI, 'hmm');
+    await say(RAVI, 'hello');
     expect(await reply(RAVI)).toMatchObject({ status: 'repeat' });
     expect(waplify.sent).toHaveLength(1);
   });
@@ -497,28 +497,29 @@ describe('small talk while the chat waits for the team', () => {
     return reply(RAVI, { now: at(ms) });
   };
 
-  it('"thanks bro" gets one friendly line naming the salesperson, with no model call', async () => {
+  it('"thanks bro" after the hand-over line gets nothing, and the team still sees the chat waiting', async () => {
     await handOverSwift();
-    expect(await later(20_000, 'Sweet, thanks bro')).toEqual({ status: 'waiting_note' });
-    expect(waplify.sent.at(-1).body.message).toBe('Anytime! 😊 Nevin from our team will reply here shortly.');
+    expect(await later(20_000, 'Sweet, thanks bro')).toEqual({ status: 'no_reply' });
+    expect(await later(30_000, 'ok bro')).toEqual({ status: 'no_reply' });
+    expect(waplify.sent).toHaveLength(1);
     expect(api.calls).toHaveLength(2);
-    const c = await chat(RAVI);
-    expect(c).toMatchObject({ paused: true, needsHuman: true });
+    expect(await chat(RAVI)).toMatchObject({ paused: true, needsHuman: true });
   });
 
-  it('one note per 10 minutes; a nudge after that gets "sorry for the wait"', async () => {
+  it('a nudge gets "sorry for the wait" naming the salesperson, one per 10 minutes, with no model call', async () => {
     await handOverSwift();
-    await later(20_000, 'Sweet, thanks bro');
-    expect(await later(30_000, 'Bro?')).toEqual({ status: 'paused' });
-    expect(await later(11 * MIN, 'Bruh!!')).toEqual({ status: 'waiting_note' });
+    expect(await later(30_000, 'Bro?')).toEqual({ status: 'waiting_note' });
     expect(waplify.sent.at(-1).body.message).toBe('Sorry for the wait! Nevin from our team has your message and will reply here shortly 🙏');
+    expect(await later(2 * MIN, 'Bruh!!')).toEqual({ status: 'paused' });
+    expect(await later(12 * MIN, 'Bruh!!')).toEqual({ status: 'waiting_note' });
     expect(waplify.sent).toHaveLength(3);
+    expect(api.calls).toHaveLength(2);
   });
 
   it('once a person has replied, small talk is theirs to answer', async () => {
     await handOverSwift();
     await conversations.appendOutbound(RAVI, { by: 'staff', text: 'Hi, Nevin here', state: 'sent' }, at(MIN));
-    expect(await later(2 * MIN, 'ok bro')).toEqual({ status: 'paused' });
+    expect(await later(2 * MIN, 'ok bro')).toEqual({ status: 'no_reply' });
     expect(waplify.sent).toHaveLength(1);
   });
 
@@ -532,8 +533,8 @@ describe('small talk while the chat waits for the team', () => {
   it('outside team hours the note says when the team is back', async () => {
     await handOverSwift();
     const night = 9 * 60 * MIN; // 20:30 IST
-    expect(await later(night, 'ok thanks')).toEqual({ status: 'waiting_note' });
-    expect(waplify.sent.at(-1).body.message).toMatch(/^Anytime! 😊 Nevin from our team will reply here when the team is back \(Monday to Saturday/);
+    expect(await later(night, 'any update')).toEqual({ status: 'waiting_note' });
+    expect(waplify.sent.at(-1).body.message).toMatch(/^Sorry for the wait! Nevin from our team has your message and will reply here when the team is back \(Monday to Saturday/);
   });
 });
 
@@ -557,13 +558,13 @@ describe('no waiting line when nobody is waiting (live 2026-12-31)', () => {
 
   it('a bare 👍 gets nothing, even while the chat waits', async () => {
     await handOver();
-    expect(await later(MIN, '👍🏻👍🏻')).toEqual({ status: 'paused' });
+    expect(await later(MIN, '👍🏻👍🏻')).toEqual({ status: 'no_reply' });
     expect(waplify.sent).toHaveLength(1);
   });
 
-  it('"thanks" more than a day after the hand-over gets nothing; "any update?" still does', async () => {
+  it('"thanks" days after the hand-over gets nothing; "any update?" still does', async () => {
     await handOver();
-    expect(await later(2 * DAY, 'Thank you so much')).toEqual({ status: 'paused' });
+    expect(await later(2 * DAY, 'Thank you so much')).toEqual({ status: 'no_reply' });
     expect(await later(2 * DAY + MIN, 'any update?')).toEqual({ status: 'waiting_note' });
   });
 
@@ -572,20 +573,106 @@ describe('no waiting line when nobody is waiting (live 2026-12-31)', () => {
     ['in the sales panel', { resolutionLog: [{ type: 'resolve', at: at(5 * MIN), byName: 'Nevin', reason: 'won' }] }],
   ])('a chat closed %s since the hand-over gets nothing', async (_where, set) => {
     await handOver(set);
-    expect(await later(10 * MIN, 'ok thanks')).toEqual({ status: 'paused' });
+    expect(await later(10 * MIN, 'ok thanks')).toEqual({ status: 'no_reply' });
     expect(await later(11 * MIN, 'hello?')).toEqual({ status: 'paused' });
     expect(waplify.sent).toHaveLength(1);
   });
 
   it('a hand-over after the chat was closed waits as usual', async () => {
     await handOver({ closedAt: at(-MIN) });
-    expect(await later(MIN, 'ok thanks')).toEqual({ status: 'waiting_note' });
+    expect(await later(MIN, 'any update')).toEqual({ status: 'waiting_note' });
   });
 
   it('a salesperson given the chat only as the customer wrote is not named', async () => {
     await handOver({ ownerName: 'Sachin', ownerAssignedAt: at(5 * MIN) });
-    await later(5 * MIN, 'ok thanks');
-    expect(waplify.sent.at(-1).body.message).toBe('Anytime! 😊 Our team will reply here shortly.');
+    await later(5 * MIN, 'hello?');
+    expect(waplify.sent.at(-1).body.message).toBe('Sorry for the wait! Our team has your message and will reply here shortly 🙏');
+  });
+});
+
+describe('the AI knows when not to reply (owner 2027-01-02)', () => {
+  beforeEach(liveEnv);
+  const write = async (ms, content) => {
+    await rexa.acceptInbound(inbound(RAVI, content), at(ms));
+    return reply(RAVI, { now: at(ms + READY_MS) });
+  };
+  const flag = async () => (await chat(RAVI)).needsHuman;
+  // A model that, like the old one, always has one more line to say.
+  const chatty = (...lines) => lines.forEach((l) => api.script.push(text(l)));
+  const askAndHandOver = async () => {
+    api.script.push(useTool('hand_to_team', { reason: 'product_enquiry', summary: 'Lift kit, Alturas' }));
+    api.script.push(text('There is no lift kit listed for the Alturas right now. Our team will check and reply here.'));
+    await write(0, 'Lift kit for my Alturas?');
+  };
+
+  it('the reported chat: news from us, "Ok", "Ok", "thanks" → not one more message', async () => {
+    await askAndHandOver();
+    chatty('Thanks. Arun has your request and will reply here.', 'Great. Arun will reply here once ready.', 'Any time!');
+    const calls = api.calls.length;
+    expect(await write(10 * MIN, 'Ok')).toEqual({ status: 'no_reply' });
+    expect(await write(16 * MIN, 'Ok')).toEqual({ status: 'no_reply' });
+    expect(await write(20 * MIN, 'thanks 🙏')).toEqual({ status: 'no_reply' });
+    expect(waplify.sent).toHaveLength(1);
+    expect(api.calls).toHaveLength(calls); // and nothing spent
+    const c = await chat(RAVI);
+    expect(c.messages.filter((m) => m.dir === 'in').map((m) => m.text)).toEqual(['Lift kit for my Alturas?', 'Ok', 'Ok', 'thanks 🙏']);
+    expect(c.messages.at(-1)).toMatchObject({ state: 'skipped', note: 'The customer only acknowledged. No reply needed.' });
+    expect(c.needsHuman).toBe(true); // the team still owes the lift kit answer
+  });
+
+  it('the same after a salesperson gave the news: silence, and the chat is not shown as waiting', async () => {
+    await write(0, 'Hi');
+    await staffSays(RAVI, at(5 * MIN), 'Arun');
+    await WhatsAppConversation.updateOne({ _id: RAVI }, { $set: { 'messages.$[m].text': 'No lift kits for the Alturas, sir. I have asked our purchase team.', 'messages.$[m].state': 'sent' } }, { arrayFilters: [{ 'm.by': 'staff' }] });
+    chatty('Arun has your request.');
+    expect(await write(6 * MIN, 'Ok')).toEqual({ status: 'no_reply' });
+    expect(waplify.sent).toHaveLength(0);
+    expect(await flag()).toBe(false);
+  });
+
+  it('the salesperson wrote in Waplify, where we cannot read it: silence, but a person is asked to look', async () => {
+    await write(0, 'Hi');
+    await conversations.recordInboxSend(RAVI, { waId: 'wamid.inbox1', staffName: 'Arun', text: '[Sent from the Waplify inbox. Waplify does not share the text.]' }, at(5 * MIN));
+    expect(await write(6 * MIN, 'Ok')).toEqual({ status: 'no_reply' });
+    expect(waplify.sent).toHaveLength(0);
+    expect(await flag()).toBe(true);
+  });
+
+  it('"ok" to our question is a yes and is answered', async () => {
+    chatty('We can fit it. Shall I ask our team to call you?', 'Our team will call you.');
+    await write(0, 'Can you fit the bumper in Kochi');
+    expect(await write(10 * MIN, 'Ok')).toMatchObject({ status: 'sent' });
+    expect(waplify.sent).toHaveLength(2);
+  });
+
+  it('a question after the silent "ok" is answered', async () => {
+    await askAndHandOver();
+    await write(10 * MIN, 'Ok');
+    chatty('Which year is your Alturas?');
+    expect(await write(20 * MIN, 'ok and what about side steps')).toMatchObject({ status: 'sent' });
+  });
+
+  it('the AI may let a full-sentence goodbye end the chat', async () => {
+    await askAndHandOver();
+    api.script.push(useTool('no_reply_needed', {}), text(''));
+    expect(await write(10 * MIN, 'I will talk to my wife and come back')).toEqual({ status: 'no_reply' });
+    expect(waplify.sent).toHaveLength(1);
+  });
+
+  it('but the server refuses its silence on a complaint', async () => {
+    await askAndHandOver();
+    api.script.push(useTool('no_reply_needed', {}), text('Sorry about that. Which item is it?'));
+    expect(await write(10 * MIN, 'ok but my last box came damaged')).toMatchObject({ status: 'sent' });
+    expect(waplify.sent).toHaveLength(2);
+  });
+
+  it('the panel shows no countdown for an "ok" that will not be answered', async () => {
+    const { aiTimingOf } = await import('../services/rexa/chatPanelService.js');
+    await askAndHandOver();
+    await rexa.acceptInbound(inbound(RAVI, 'Ok'), at(10 * MIN));
+    expect(aiTimingOf(await chat(RAVI), at(11 * MIN)).replyAt).toBeNull();
+    await rexa.acceptInbound(inbound(RAVI, 'what is the price'), at(11 * MIN));
+    expect(aiTimingOf(await chat(RAVI), at(11 * MIN)).replyAt).not.toBeNull();
   });
 });
 
@@ -1224,13 +1311,13 @@ describe('a customer never has to repeat themselves (owner 2027-01-02)', () => {
     expect(seen(1)).not.toMatch(/Thar 7D/); // another car's product is never passed off as theirs
   });
 
-  // Live 2027-01-02. The behaviour itself is proven by scripts/rexa-eval chats 15 and 16.
+  // Live 2027-01-02. The behaviour itself is proven by scripts/rexa-eval chats 15 to 23.
   it('both channels read a short answer as the answer, and never repeat who will reply', async () => {
     const { personaFor, instagramPersona } = await import('../config/rexaPersona.js');
     for (const prompt of [personaFor('', 'salesman'), instagramPersona()]) {
       expect(prompt).toContain("read the customer's next message first as the answer to it");
-      expect(prompt).toContain('do not say it again in other words');
+      expect(prompt).toContain('do not say again who will reply');
+      expect(prompt).toContain('call no_reply_needed');
     }
-    expect(personaFor('Rexa', 'every_message')).not.toContain('do not say it again in other words');
   });
 });

@@ -91,7 +91,7 @@ async function runOne(scenario, n) {
   const reply = last?.text || '';
   const blocked = sent.filter((m) => m.state === 'blocked').map((m) => m.note);
   const problems = [
-    ...(reply ? [] : [`no reply (${res.status}${calls.at(-1)?.note ? `: ${calls.at(-1).note}` : ''})`]),
+    ...(scenario.silent ? (reply ? ['spoke when nothing was needed'] : []) : reply ? [] : [`no reply (${res.status}${calls.at(-1)?.note ? `: ${calls.at(-1).note}` : ''})`]),
     ...blocked.map((b) => `held back: ${b}`),
     ...scenario.must.filter((re) => !re.test(reply)).map((re) => `missing ${re}`),
     ...scenario.mustNot.filter((re) => re.test(reply)).map((re) => `has ${re}`),
