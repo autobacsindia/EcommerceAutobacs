@@ -68,7 +68,46 @@ export const EVENT_KINDS = Object.freeze([
   'page', 'product', 'search', 'cart_add', 'cart_remove', 'checkout',
   'login_away', 'login_ok', 'login_fail', 'signup_ok', 'signup_fail',
   'pay_open', 'pay_close', 'pay_fail', 'order', 'error', 'contact',
+  'filter', 'wish_add', 'pay_method', 'hide',
 ]);
+
+/** What somebody did, for the "Did this" filter. Opening a page is not one of them. */
+export const ACTIONS = Object.freeze([
+  'product', 'search', 'search_empty', 'filter', 'wish_add', 'cart_add', 'cart_remove', 'login_open', 'login_fail', 'login_ok',
+  'login_away', 'signup_ok', 'signup_fail', 'checkout', 'pay_method', 'pay_open', 'pay_fail', 'pay_close', 'contact', 'error',
+]);
+
+/** The parts of the website, for "left at" and for the routes people take (services/journey/leaving.js). */
+export const AREAS = Object.freeze([
+  'home', 'products', 'search', 'category', 'product', 'offers', 'wishlist', 'cart', 'login', 'checkout', 'payment',
+  'orders', 'account', 'help', 'installers', 'articles', 'other',
+]);
+
+/**
+ * Why a visit ended without an order.
+ *   recorded  the last thing that happened was this
+ *   clue      only what they were doing when they left; they did not say why
+ */
+export const REASONS = Object.freeze({
+  payment_declined: 'recorded', payment_closed: 'recorded', site_error: 'recorded', checkout_refused: 'recorded',
+  login_refused: 'recorded', search_empty: 'recorded', contacted: 'recorded',
+  social_login: 'clue', login_not_tried: 'clue', checkout_unfinished: 'clue', cart_seen: 'clue', quick_exit: 'clue', one_page: 'clue',
+  unknown: 'unknown',
+});
+/** "Left within seconds": one page, open for less than this. */
+export const QUICK_EXIT_SECONDS = 10;
+/** Steps kept of one visit: its start, and always its end. */
+export const MAX_STEPS = 60;
+export const FIRST_STEPS = 15;
+/** The first day anything was recorded (from 11:52, so that day is not a full one). */
+export const RECORDING_STARTED = '2027-01-01';
+/** Product visits: how the chart can be grouped, and the length of its lists. */
+export const PRODUCT_VISIT_UNITS = Object.freeze(['day', 'week', 'month']);
+export const PRODUCTS_RANKED = 100;
+/** "Viewed but not sold" needs this many viewers, or a product seen twice would be on it. */
+export const UNSOLD_MIN_VIEWERS = 10;
+/** Visits listed at a time. */
+export const VISITS_PAGE = 25;
 
 export const DEVICES = Object.freeze(['mobile', 'tablet', 'desktop', 'unknown']);
 export const SOURCES = Object.freeze(['direct', 'google', 'google_ads', 'meta', 'meta_ads', 'whatsapp', 'email', 'other_site', 'campaign']);

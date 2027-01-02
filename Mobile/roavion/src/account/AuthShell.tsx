@@ -3,8 +3,8 @@
  * with the white Autobacs logo, then a soft sheet holding the form. Look only — the
  * screens own every field, check and server call.
  */
-import { useState, type ReactNode } from 'react';
-import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { useState, type ReactNode, type Ref } from 'react';
+import { StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -47,6 +47,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
 }
 
 type FieldProps = TextInputProps & {
+  ref?: Ref<TextInputInstance>;
   label: string;
   icon?: keyof typeof Ionicons.glyphMap;
   /** Adds a Show/Hide toggle for passwords. */

@@ -302,6 +302,72 @@ describe('the furthest step reached', () => {
   });
 });
 
+describe('the route, where they left, and why', () => {
+  const at = Date.parse('2027-01-02T10:00:00+05:30');
+  const page = (p, sec = 0) => ({ k: 'page', p, sec });
+  /** `sec`: when it happened, seconds into the visit. */
+  const fold = (events, meta = {}, o = null) => foldVisit({
+    visit: visitId(1), events: events.map(({ sec, ...e }, i) => ({ i: String(i), at: at + (sec ?? i) * 1000, ...e })), meta, order: o,
+  });
+  const why = (...args) => { const { exitArea, reason } = fold(...args); return [exitArea, reason]; };
+
+  test('the owner\'s example: home, products, home, a product, home, login, gone', () => {
+    const doc = fold([page('/', 0), page('/products', 5), page('/', 20), page('/products/wheel', 30), { k: 'product', id: P1, sec: 31 }, page('/', 90), page('/login', 95), { k: 'hide', sec: 107 }]);
+    expect(doc.steps.map((s) => [s.p, s.sec])).toEqual([['/', 5], ['/products', 15], ['/', 10], ['/products/wheel', 60], ['/', 5], ['/login', 12]]);
+    expect(doc).toMatchObject({ route: 'home>products>home>product>home>login', exitArea: 'login', reason: 'login_not_tried', seconds: 107, did: ['product', 'login_open'] });
+  });
+
+  const CHECKOUT = [{ k: 'cart_add', id: P1 }, page('/checkout', 1), { k: 'checkout', s: 'payment' }];
+  const IN = { signedIn: '1' };
+  test.each([
+    ['wrong password', [page('/login'), { k: 'login_fail', r: 'wrong_details' }], {}, ['login', 'login_refused']],
+    ['wrong password, then home', [page('/login'), { k: 'login_fail', r: 'wrong_details' }, page('/', 2)], {}, ['home', 'login_refused']],
+    ['wrong password, then went on shopping', [page('/login'), { k: 'login_fail', r: 'wrong_details' }, page('/products/wheel', 2), { k: 'product', id: P1 }, page('/blog', 4)], {}, ['articles', 'unknown']],
+    ['our server failed at login', [page('/login'), { k: 'login_fail', r: 'server_500' }], {}, ['login', 'site_error']],
+    ['off to Google', [page('/login'), { k: 'login_away' }], {}, ['login', 'social_login']],
+    ['search with nothing', [page('/products/search'), { k: 'search', q: 'fog lamp', n: 0 }], {}, ['search', 'search_empty']],
+    ['search with results', [page('/products/search'), { k: 'search', q: 'fog lamp', n: 4 }], {}, ['search', 'unknown']],
+    ['WhatsApp', [page('/products/wheel'), { k: 'contact', r: 'whatsapp' }], {}, ['product', 'contacted']],
+    ['looked at the cart', [{ k: 'cart_add', id: P1 }, page('/cart', 1)], {}, ['cart', 'cart_seen']],
+    ['address not finished', [page('/checkout'), { k: 'checkout', s: 'address' }], IN, ['checkout', 'checkout_unfinished']],
+    ['sold out at checkout', [...CHECKOUT, { k: 'error', f: 'checkout', r: 'place-order.409' }], IN, ['checkout', 'checkout_refused']],
+    ['our fault at checkout', [...CHECKOUT, { k: 'error', f: 'checkout', r: 'place-order.500' }], IN, ['checkout', 'site_error']],
+    ['closed the payment window', [...CHECKOUT, { k: 'pay_open' }, { k: 'pay_close' }], IN, ['payment', 'payment_closed']],
+    ['declined, then closed: the decline is the reason', [...CHECKOUT, { k: 'pay_open' }, { k: 'pay_fail', r: 'bank' }, { k: 'pay_close' }], IN, ['payment', 'payment_declined']],
+    ['gone in 4 seconds', [page('/', 0), { k: 'hide', sec: 4 }], {}, ['home', 'quick_exit']],
+    ['one page, read for a while', [page('/', 0), { k: 'hide', sec: 40 }], {}, ['home', 'one_page']],
+    ['one page, time not known: not called quick', [page('/', 0)], {}, ['home', 'one_page']],
+  ])('%s', (_name, events, meta, expected) => expect(why(events, meta)).toEqual(expected));
+
+  test('bought: no reason for leaving', () => {
+    expect(fold([...CHECKOUT, { k: 'pay_open' }], IN, { paid: true }).reason).toBeNull();
+  });
+
+  test('time in another tab is not time on the page', () => {
+    expect(fold([page('/', 0), { k: 'hide', sec: 10 }, page('/cart', 600), { k: 'hide', sec: 605 }]).steps.map((s) => s.sec)).toEqual([10, 5]);
+  });
+
+  test('only a closing tab is not a visit', () => expect(fold([{ k: 'hide' }])).toBeNull());
+
+  test('a very long visit keeps its start and its end, and says how much is missing', () => {
+    const { steps, route } = fold(Array.from({ length: 200 }, (_, i) => page(i % 2 ? '/cart' : `/products/p${i}`, i)));
+    expect(steps).toHaveLength(60);
+    expect(steps[15]).toEqual({ k: 'gap', n: 141 });
+    expect(steps.at(-1).p).toBe('/cart');
+    expect(route).toBe('product>cart>product>…>cart>product>cart');
+  });
+
+  test('saved as folded, without an order id or an exact match to a person', async () => {
+    const id = await order('pending');
+    await send(batch([{ k: 'page', p: '/' }, { k: 'wish_add', id: P1 }, { k: 'filter', x: 'brand=Bosch' }, { k: 'pay_method', r: 'razorpay' }, { k: 'pay_open', o: id }, { k: 'hide' }]));
+    await close(4 * HOUR);
+    const doc = await saved();
+    expect(doc.steps.map((s) => s.k)).toEqual(['page', 'wish_add', 'filter', 'pay_method', 'pay_open']);
+    expect(doc.did).toEqual(['filter', 'wish_add', 'pay_method', 'pay_open']);
+    expect(JSON.stringify(doc)).not.toMatch(new RegExp(`${id}|Bosch`));
+  });
+});
+
 describe('Indian days', () => {
   test('a visit just after midnight in India belongs to the new day', () => {
     expect(istDay(Date.parse('2026-12-31T18:29:59Z'))).toBe('2026-12-31');

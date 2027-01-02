@@ -33,6 +33,8 @@ jest.unstable_mockModule('../repositories/productRepository.js', () => ({ defaul
 // The 28-day figures: one document, or whatever a test makes the read do.
 const readViewers = jest.fn();
 jest.unstable_mockModule('../repositories/productViewersRepository.js', () => ({ readProductViewers: readViewers }));
+const readWeekly = jest.fn();
+jest.unstable_mockModule('../repositories/weeklyVisitorsRepository.js', () => ({ readWeeklyVisitors: readWeekly, saveWeeklyVisitors: jest.fn() }));
 // The limiter's own Redis: one counter per key.
 const counters = new Map();
 jest.unstable_mockModule('../middleware/rate-limit/redisClient.js', () => ({
@@ -74,6 +76,7 @@ beforeEach(async () => {
   isFeatureOn.mockReset().mockResolvedValue(true);
   isPublicProduct.mockReset().mockImplementation(async (id) => [A, B].includes(id));
   readViewers.mockReset().mockResolvedValue(null);
+  readWeekly.mockReset().mockResolvedValue(null);
   forgetCached();
   await store.flushdb();
 });
@@ -201,6 +204,21 @@ describe('what may be shown', () => {
     expect(await beat({})).toMatchObject({ site: null, week: null });
     process.env.WEEKLY_VISITORS = `12912@${new Date(now + 330 * 60_000).toISOString().slice(0, 10)}`;
     expect(await beat({})).toMatchObject({ site: null, week: 12912 });
+  });
+
+  test('the fetched weekly figure wins, until it is too old or cannot be read', async () => {
+    const india = (days) => new Date(now + 330 * 60_000 + days * 86_400_000).toISOString().slice(0, 10);
+    process.env.WEEKLY_VISITORS = `12912@${india(-5)}`;
+    readWeekly.mockResolvedValue({ people: 14001, throughDay: india(-1) });
+    expect((await beat({})).week).toBe(14001);
+    await beat({});
+    expect(readWeekly).toHaveBeenCalledTimes(1); // from memory, not a read per beat
+    forgetCached();
+    readWeekly.mockResolvedValue({ people: 14001, throughDay: india(-4) });
+    expect((await beat({})).week).toBe(12912);
+    forgetCached();
+    readWeekly.mockRejectedValue(new Error('mongo down'));
+    expect((await beat({})).week).toBe(12912);
   });
 
   describe('people who viewed a product in the last 28 days', () => {

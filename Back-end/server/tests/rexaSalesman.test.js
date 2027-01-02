@@ -1170,3 +1170,57 @@ describe('the AI waits for the sales team (owner 2026-12-16)', () => {
     expect(assistantConfig(toE164India)).toMatchObject({ salesWaitMs: 3 * MIN, humanGraceMs: 10 * MIN, pauseResumeMs: 2 * HOUR });
   });
 });
+
+describe('a customer never has to repeat themselves (owner 2027-01-02)', () => {
+  beforeEach(liveEnv);
+  const seen = (i = 0) => JSON.stringify(api.calls[i].params.messages);
+
+  it('a car named more than 16 messages ago still reaches the model', async () => {
+    await say(RAVI, 'Can you modify my XUV500');
+    for (let i = 0; i < 20; i += 1) await conversations.recordInboxSend(RAVI, { waId: `inbox${i}`, staffName: 'Arun', text: '[Sent from the Waplify inbox. Waplify does not share the text.]' }, at(-60 * MIN + i * MIN));
+    await say(RAVI, 'What first?');
+    await reply(RAVI, { now: at(11 * MIN) });
+    expect(seen()).toMatch(/XUV500/);
+    expect(seen()).toMatch(/Arun from our sales team also replied here \(20 messages\)/);
+  });
+
+  it('the words under a photo are answered, not met with "please type your car"', async () => {
+    api.script.push(text('Which car is it for?'));
+    await say(RAVI, 'Price of this roof rack?', { message_type: 'image', media_url: 'https://media.test/p.jpg' });
+    expect(await reply(RAVI)).toMatchObject({ status: 'sent' });
+    expect(api.calls).toHaveLength(1);
+    expect(seen()).toMatch(/Price of this roof rack\?/);
+    expect(waplify.sent[0].body.message).toBe('Which car is it for?');
+  });
+
+  it('a photo with no words still gets the fixed line, with no model call', async () => {
+    await say(RAVI, '', { message_type: 'image', media_url: 'https://media.test/p.jpg' });
+    await reply(RAVI);
+    expect(api.calls).toHaveLength(0);
+    expect(waplify.sent[0].body.message).toMatch(/unable to open photos/);
+  });
+
+  it('after a hand-over call the model is told to write the whole reply again', async () => {
+    api.script.push(useTool('hand_to_team', { reason: 'product_enquiry', summary: 'Confirm the 2022 fit' }, 'You can order from the link above.'));
+    api.script.push(text('You can order from the link above. Our team will confirm the 2022 fit.'));
+    await say(RAVI, 'I like the bumper, how do I order?');
+    await reply(RAVI);
+    expect(seen(1)).toMatch(/Nothing you wrote before this call was sent/);
+    expect(waplify.sent[0].body.message).toMatch(/^You can order from the link above/);
+  });
+
+  it('a product only NAMED for the car is found when no fit is recorded', async () => {
+    const lift = { name: 'Lift Suspension for Mahindra XUV-500 (2012-17)', slug: 'lift-xuv500', price: 25000, stock: 'out', brand: { name: 'Autobacs' }, isActive: true };
+    SearchService.searchProducts.mockImplementation(async (p) => {
+      const products = p.vehicleModel ? [] : [lift, CATALOGUE[0]];
+      return { products, pagination: { total: products.length } };
+    });
+    api.script.push(useTool('what_fits_my_car', { car_make: 'Mahindra', car_model: 'XUV500' }));
+    api.script.push(text('It is out of stock right now.'));
+    await say(RAVI, 'Suspension for my XUV500?');
+    await reply(RAVI);
+    expect(seen(1)).toMatch(/Lift Suspension for Mahindra XUV-500/);
+    expect(seen(1)).toMatch(/named for it, so they ARE listed/);
+    expect(seen(1)).not.toMatch(/Thar 7D/); // another car's product is never passed off as theirs
+  });
+});

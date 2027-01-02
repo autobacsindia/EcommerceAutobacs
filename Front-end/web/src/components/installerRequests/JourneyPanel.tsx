@@ -23,6 +23,7 @@ const BUTTONS: { step: StepName; text: string; tone?: string }[] = [
   { step: 'fitted', text: 'Installation completed' },
   { step: 'handover', text: 'Vehicle delivered to customer' },
   { step: 'problem', text: 'Report a product problem', tone: danger },
+  { step: 'release', text: 'Allow sending to the garage now', tone: danger },
   { step: 'undo', text: 'Take back the last step' },
 ];
 
@@ -99,7 +100,7 @@ export default function JourneyPanel({ orderId, journey: j, open, busy, onOpen, 
   };
   const next = new Set<string>(j.waiting.map((w) => w.key));
   const buttons = BUTTONS.filter((b) => j.can[b.step]);
-  const facts = j.customer || j.ask || j.agreed || j.before || j.arrived || j.after || j.fitted || j.handover;
+  const facts = j.customer || j.ask || j.agreed || j.before || j.release || j.arrived || j.after || j.fitted || j.handover;
 
   return (
     <div className="space-y-3">
@@ -120,7 +121,8 @@ export default function JourneyPanel({ orderId, journey: j, open, busy, onOpen, 
           {j.customer?.date && <Line title="Customer can come" value={dayText(j.customer.date)} signed={j.customer} />}
           {j.ask && <Line title="Another date needed" value="Operations asked GTM" signed={j.ask} />}
           {j.agreed?.date && <Line title="Installer agreed to" value={dayText(j.agreed.date)} signed={j.agreed}>{j.message && (j.message.at || !j.fitted) && <span className="block text-xs text-gray-700">{messageText(j.message)}</span>}</Line>}
-          <Check title="Product before dispatch" check={j.before} orderId={orderId} />
+          <Check title={j.lifeCycle ? 'Product when it reached us' : 'Product before dispatch'} check={j.before} orderId={orderId} />
+          {j.release && <Line title="Sending to the garage" value="Allowed without the usual steps" signed={j.release} />}
           {j.arrived?.date && <Line title="Reached the installer" value={dayText(j.arrived.date)} signed={j.arrived} />}
           <Check title="Product at the installer" check={j.after} orderId={orderId} />
           {j.fitted?.date && <Line title="Installation completed" value={dayText(j.fitted.date)} signed={j.fitted} />}
@@ -133,7 +135,7 @@ export default function JourneyPanel({ orderId, journey: j, open, busy, onOpen, 
         <div className="flex flex-wrap gap-2">
           {buttons.map((b) => (
             <button key={b.step} type="button" className={b.tone ?? (next.has(b.step) ? primary : secondary)} onClick={() => onOpen(b.step)}>
-              {b.step === 'customer' && j.customer ? 'Change the customer’s date' : b.text}
+              {(b.step === 'customer' && j.customer && 'Change the customer’s date') || (b.step === 'before' && j.lifeCycle && 'Check the product') || b.text}
             </button>
           ))}
         </div>
@@ -145,7 +147,7 @@ export default function JourneyPanel({ orderId, journey: j, open, busy, onOpen, 
             <div key={r.at} className="mt-2 space-y-2 rounded-lg border border-gray-200 bg-white p-3">
               <p className="font-semibold">{WHY[r.why] ?? 'Earlier'} · {formatDateTimeIST(r.at)}{r.installerName && ` · ${r.installerName}`}</p>
               <dl className="grid gap-3">
-                <Check title="Before dispatch" check={r.before} orderId={orderId} />
+                <Check title={j.lifeCycle ? 'When it reached us' : 'Before dispatch'} check={r.before} orderId={orderId} />
                 {r.arrived?.date && <Line title="Reached the installer" value={dayText(r.arrived.date)} signed={r.arrived} />}
                 <Check title="At the installer" check={r.after} orderId={orderId} />
               </dl>

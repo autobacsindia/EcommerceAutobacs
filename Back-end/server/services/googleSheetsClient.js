@@ -21,10 +21,11 @@ const RANGES_PER_CALL = 50;
 const RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
 const RETRY_DELAYS_MS = [500, 2000];
 
-let cached = { token: null, expiresAt: 0, email: null };
+/** One token per permission: email + scope → { token, expiresAt }. */
+const tokens = new Map();
 
 /** Test seam: forget the cached token. */
-export const resetGoogleSheetsToken = () => { cached = { token: null, expiresAt: 0, email: null }; };
+export const resetGoogleSheetsToken = () => tokens.clear();
 
 export function readServiceAccount(raw = process.env.GOOGLE_SHEETS_SERVICE_ACCOUNT_JSON) {
   const text = String(raw ?? '').trim();
@@ -39,7 +40,7 @@ export function readServiceAccount(raw = process.env.GOOGLE_SHEETS_SERVICE_ACCOU
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
 
 /** Fetch JSON, trying again after a short wait when Google says "busy" or the network blips. */
-async function call(url, init, what) {
+export async function call(url, init, what) {
   for (let attempt = 0; ; attempt += 1) {
     const retrying = attempt < RETRY_DELAYS_MS.length;
     let res;
@@ -58,14 +59,17 @@ async function call(url, init, what) {
   }
 }
 
-async function accessToken(account) {
-  if (cached.token && cached.email === account.email && Date.now() < cached.expiresAt) return cached.token;
+/** A token for one permission. services/presence/weeklyVisitors.js asks for Analytics, view only. */
+export async function accessToken(account, scope = SCOPE) {
+  const key = `${account.email} ${scope}`;
+  const cached = tokens.get(key);
+  if (cached && Date.now() < cached.expiresAt) return cached.token;
   const now = Math.floor(Date.now() / 1000);
-  const unsigned = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({ iss: account.email, scope: SCOPE, aud: TOKEN_URL, iat: now, exp: now + TOKEN_LIFETIME_S })}`;
+  const unsigned = `${b64({ alg: 'RS256', typ: 'JWT' })}.${b64({ iss: account.email, scope, aud: TOKEN_URL, iat: now, exp: now + TOKEN_LIFETIME_S })}`;
   const signature = crypto.createSign('RSA-SHA256').update(unsigned).sign(account.key).toString('base64url');
   const body = new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${unsigned}.${signature}` });
   const { access_token: token, expires_in: ttl } = await call(TOKEN_URL, { method: 'POST', body }, 'sign-in');
-  cached = { token, email: account.email, expiresAt: Date.now() + (Number(ttl) - 60) * 1000 };
+  tokens.set(key, { token, expiresAt: Date.now() + (Number(ttl) - 60) * 1000 });
   return token;
 }
 

@@ -42,6 +42,7 @@ export const WORK_LIST_KEYS: readonly QueryKey[] = [
   creditKeys.pending(), // supplier credit waiting for approval
   staffKeys.installerRequests(), // the installer journey: its list…
   staffKeys.orderInstallers(), // …and its card on an open order
+  staffKeys.customerCalls(), // customers GTM still has to call
 ];
 
 /** Collapse a burst (a task given to five people, a chatty channel) into one refresh. */

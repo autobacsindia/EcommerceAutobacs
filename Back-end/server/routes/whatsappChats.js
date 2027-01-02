@@ -10,6 +10,9 @@ import {
 import { sendStaffReply, listReplyTemplates, PHOTO_MAX_BYTES } from '../services/rexa/staffReplyService.js';
 import { getMessageMedia, MediaUnavailable } from '../services/rexa/chatMediaService.js';
 import { translateMessage, translateReply, TranslateRefused } from '../services/rexa/translateService.js';
+import { catchUp } from '../services/rexa/catchUpService.js';
+import conversations from '../repositories/whatsappConversationRepository.js';
+import { toE164India } from '../utils/identity.js';
 import { moveChat, chatPeople, waplifyAgentLinks, linkWaplifyAgent } from '../services/rexa/chatOwnerService.js';
 
 /**
@@ -210,6 +213,13 @@ router.post('/:phone/translate-reply', whatsappTranslateRateLimit, translated(as
   if (may === null) return notFound(res);
   if (!may) return res.status(403).json({ success: false, message: 'Only the chat\'s owner, the GTM head or the admin can reply here' });
   return res.json({ success: true, ...(await translateReply(req.body?.text, req.body?.language, req.user)) });
+}));
+
+// POST /staff/whatsapp-chats/:phone/catch-up — what was discussed, promised and is pending
+// (kept on the chat, so a second press with nothing new costs nothing). Sends NOTHING.
+router.post('/:phone/catch-up', whatsappTranslateRateLimit, translated(async (req, res) => {
+  const result = await catchUp(conversations, toE164India(req.params.phone), req.user);
+  return result ? res.json({ success: true, catchUp: result }) : notFound(res);
 }));
 
 // POST /staff/whatsapp-chats/:phone/owner { userId } — the GTM head or admin moves a chat

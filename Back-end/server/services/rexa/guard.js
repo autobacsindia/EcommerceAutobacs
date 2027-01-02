@@ -146,6 +146,9 @@ export function dropRepeats(reply, { earlierReplies = [], customerText = '' } = 
   return { text: letters < MIN_LEFT ? '' : left, skipped: letters < MIN_LEFT, removed: drop.size };
 }
 
+// Our own notes on the chat (chatHistory.js), should the model ever copy one.
+const SYSTEM_NOTE = /^\[[^\]]*(?:our sales team|our side wrote|you cannot open|not available to you|are not shown|later, )[^\]]*\][ \t]*\n?/gim;
+
 /**
  * WhatsApp text: no markdown, no ref markers, bounded length (cut at a sentence end,
  * never through a link).
@@ -153,6 +156,7 @@ export function dropRepeats(reply, { earlierReplies = [], customerText = '' } = 
 export function tidyReply(raw) {
   let text = String(raw ?? '')
     .replace(/\[\[ref_\d+\]\]/g, '')
+    .replace(SYSTEM_NOTE, '')
     .replace(/\*\*(.+?)\*\*/g, '$1') // **bold** → plain
     .replace(/^#{1,6}\s+/gm, '') // headings
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1: $2') // [text](url) → text: url

@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { DEVICES, OUTCOMES, SOURCES, STAGES, VISIT_TYPES } from '../config/journey.js';
+import { AREAS, DEVICES, OUTCOMES, REASONS, SOURCES, STAGES, VISIT_TYPES } from '../config/journey.js';
 
 /**
  * One finished visit to the website (services/journey/foldVisit.js), kept 90 days.
@@ -11,6 +11,11 @@ import { DEVICES, OUTCOMES, SOURCES, STAGES, VISIT_TYPES } from '../config/journ
  */
 const searchSchema = new mongoose.Schema({ q: String, n: { type: Number, default: null } }, { _id: false });
 const problemSchema = new mongoose.Schema({ kind: String, code: String, technical: Boolean }, { _id: false });
+
+/** One page (`p`, seconds in front) or action, in the order they happened (services/journey/leaving.js). */
+const stepSchema = new mongoose.Schema({
+  k: String, p: String, sec: Number, r: String, q: String, n: Number, id: mongoose.Schema.Types.ObjectId,
+}, { _id: false });
 
 const journeyVisitSchema = new mongoose.Schema({
   _id: { type: String },
@@ -26,8 +31,16 @@ const journeyVisitSchema = new mongoose.Schema({
   landing: { type: String, default: '' },
   exit: { type: String, default: '' },
   pages: { type: Number, default: 0 },
+  // Visits saved before 2 January 2027 have none of the next six.
+  steps: { type: [stepSchema], default: undefined },
+  seconds: { type: Number, default: undefined },
+  route: { type: String, default: undefined },
+  did: { type: [String], default: undefined },
+  exitArea: { type: String, enum: AREAS, default: undefined },
+  reason: { type: String, enum: [...Object.keys(REASONS), null], default: undefined },
   pageList: { type: [String], default: [] },
   products: { type: [mongoose.Schema.Types.ObjectId], default: [] },
+  viewCounts: { type: [Number], default: undefined },
   views: { type: Number, default: 0 },
   repeatViews: { type: Boolean, default: false },
   carted: { type: [mongoose.Schema.Types.ObjectId], default: [] },

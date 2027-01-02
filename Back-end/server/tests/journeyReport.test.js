@@ -20,11 +20,13 @@ jest.unstable_mockModule('../services/redisClient.js', () => ({ getRedisClient: 
 const { default: journeyRoutes } = await import('../routes/journey.js');
 const { buildReport, funnelOf, worstStep } = await import('../services/journey/report.js');
 const { insightsOf } = await import('../services/journey/insights.js');
-const { getHistory, getReport, parseFilter, saveDays } = await import('../services/journey/reportService.js');
+const { getHistory, getProductVisits, getReport, getVisits, parseFilter, saveDays } = await import('../services/journey/reportService.js');
 const { foldVisit } = await import('../services/journey/foldVisit.js');
 const { default: JourneyVisit } = await import('../models/JourneyVisit.js');
 const { default: JourneyDay } = await import('../models/JourneyDay.js');
 const { default: Order } = await import('../models/Order.js');
+const { default: Category } = await import('../models/Category.js');
+const { bucketOf, categoryTree, periodBefore } = await import('../services/journey/productVisits.js');
 const { default: Product } = await import('../models/Product.js');
 const { default: User } = await import('../models/User.js');
 const { default: Lead } = await import('../models/Lead.js');
@@ -60,7 +62,7 @@ beforeAll(() => dbHandler.connect());
 afterAll(() => dbHandler.closeDatabase());
 beforeEach(async () => {
   user = null;
-  await Promise.all([JourneyVisit, JourneyDay, Order, Product, User, Lead].map((m) => m.collection.deleteMany({})));
+  await Promise.all([JourneyVisit, JourneyDay, Order, Product, Category, User, Lead].map((m) => m.collection.deleteMany({})));
 });
 
 /** 10 people: 4 only look, 2 open a product, 1 leaves at login, 1 at checkout, 1 at payment, 1 buys. */
@@ -179,6 +181,143 @@ describe('days, filters and lists', () => {
   });
 });
 
+describe('where they left, routes and single visits', () => {
+  const LOGIN = () => visit([page('/'), page('/products'), page('/'), page('/login')]);
+  const old = () => { const { steps, seconds, route, did, exitArea, reason, ...doc } = visit([page('/')]); return doc; };
+
+  test('places with their reasons, routes and actions; older visits without steps are left out, not guessed', async () => {
+    await save([LOGIN(), LOGIN(), visit([page('/login'), { k: 'login_fail', r: 'wrong_details' }]), visit([add(WHEEL), page('/checkout'), { k: 'pay_open' }], { meta: LOGGED_IN, order: { paid: true } }), old()]);
+    const r = await buildReport(DAY);
+    expect(r.totals.visits).toBe(5);
+    expect(r.leaving).toEqual([{ area: 'login', visits: 3, reasons: [{ reason: 'login_not_tried', visits: 2 }, { reason: 'login_refused', visits: 1 }] }]);
+    expect(r.routes[0]).toEqual({ route: ['home', 'products', 'home', 'login'], visits: 2, bought: 0 });
+    expect(r.actions).toEqual(expect.arrayContaining([{ key: 'login_open', visits: 3, bought: 0 }, { key: 'pay_open', visits: 1, bought: 1 }]));
+  });
+
+  test('filters by place, reason and action', async () => {
+    await save([LOGIN(), visit([page('/login'), { k: 'login_fail', r: 'wrong_details' }]), visit([page('/')])]);
+    const count = async (f) => (await buildReport({ ...DAY, ...f })).totals.visits;
+    expect(await Promise.all([count({ area: 'login' }), count({ reason: 'login_refused' }), count({ did: 'login_fail' }), count({ area: 'home', did: 'login_open' })])).toEqual([2, 1, 1, 0]);
+    for (const bad of [{ area: 'moon' }, { reason: { $ne: '' } }, { did: 'page' }]) expect(() => parseFilter(bad, NOW)).toThrow();
+  });
+
+  test('single visits: every one once, newest first, over several pages, with the same start time too', async () => {
+    await save([...Array.from({ length: 30 }, (_, i) => visit([page('/')], { at: `2026-12-31T10:00:${String(Math.floor(i / 3)).padStart(2, '0')}+05:30` })), old()]);
+    const first = await getVisits(DAY, NOW);
+    const second = await getVisits({ ...DAY, after: first.next }, NOW);
+    expect([first.visits.length, second.visits.length, second.next]).toEqual([25, 5, null]);
+    expect(new Set([...first.visits, ...second.visits].map((v) => v.id)).size).toBe(30);
+  });
+
+  test('a single visit never says whose it was, nor exactly when', async () => {
+    await Product.collection.insertOne({ _id: new mongoose.Types.ObjectId(WHEEL), name: 'Wheel', slug: 'wheel' });
+    const userId = new mongoose.Types.ObjectId();
+    await save([visit([page('/'), add(WHEEL), page('/cart')], { at: '2026-12-31T10:47:13+05:30', meta: { ...LOGGED_IN, visitor: 'visitor-00000001', user: userId } })]);
+    const { visits } = await getVisits(DAY, NOW);
+    expect(visits[0]).toMatchObject({ hour: '2026-12-31T04:30:00.000Z', exitArea: 'cart', reason: 'cart_seen' });
+    expect(visits[0].steps[1]).toEqual({ k: 'cart_add', product: 'Wheel' });
+    expect(JSON.stringify(visits)).not.toMatch(new RegExp(`visitor-0000|${userId}|T05:17`));
+  });
+});
+
+describe('product visits', () => {
+  const AT = Date.parse('2027-01-20T15:00:00+05:30');
+  const WEEK = { from: '2027-01-11', to: '2027-01-20' };
+  const on = (day) => ({ at: `2027-01-${day}T10:00:00+05:30` });
+  const see = (id) => ({ k: 'product', id });
+  const [HUB, LAMPS, WHEELS] = ['1', '2', '3'].map((n) => n.repeat(24));
+  const oid = (id) => new mongoose.Types.ObjectId(id);
+  beforeEach(async () => {
+    await Category.collection.insertMany([{ _id: oid(HUB), name: 'Lighting', slug: 'l', parent: null }, { _id: oid(LAMPS), name: 'Fog lamps', slug: 'f', parent: oid(HUB) }, { _id: oid(WHEELS), name: 'Wheels', slug: 'w', parent: null }]);
+    await Product.collection.insertMany([
+      { _id: oid(WHEEL), name: 'Wheel', slug: 'wheel', isActive: true, price: 100, stock: 'in', categories: [oid(WHEELS)], images: [{ url: 'https://x.test/w.jpg' }, { url: 'https://x.test/2.jpg' }] },
+      { _id: oid(LAMP), name: 'Lamp', slug: 'lamp', isActive: true, price: 50, stock: 'out', categories: [oid(LAMPS), oid(HUB)] },
+    ]);
+  });
+
+  test('views, unique visitors, carts and paid orders per product, counted by hand', async () => {
+    const meta = { visitor: 'visitor-00000001' };
+    await save([
+      visit([see(WHEEL), see(LAMP), see(WHEEL), see(WHEEL), add(WHEEL)], { ...on(12), meta }), // wheel 3, lamp 1
+      visit([see(WHEEL)], { ...on(13), meta: { ...meta, returning: '1' } }), // the same person again
+      visit([see(WHEEL), see(WHEEL)], on(19)), visit([page('/')], on(19)), visit([see(LAMP)], on(10)),
+    ]);
+    const made = { createdAt: new Date('2027-01-15T06:00:00Z') };
+    await order({ ...made, items: [{ product: oid(WHEEL) }, { product: oid(WHEEL) }] }); // two lines, one order
+    await order({ ...made, source: 'offline', items: [{ product: oid(WHEEL) }] });
+    await order({ ...made, paymentStatus: 'expired', items: [{ product: oid(LAMP) }] });
+    const r = await getProductVisits(WEEK, AT);
+    expect(r.products.map(({ name, rank, views, visitors, carted, cartPct, orders, image }) => ({ name, rank, views, visitors, carted, cartPct, orders, image }))).toEqual([
+      { name: 'Wheel', rank: 1, views: 6, visitors: 2, carted: 1, cartPct: 50, orders: { web: 1, team: 1 }, image: 'https://x.test/w.jpg' },
+      { name: 'Lamp', rank: 2, views: 1, visitors: 1, carted: 0, cartPct: 0, orders: { web: 0, team: 0 }, image: null },
+    ]);
+    expect(r.totals).toMatchObject({ views: 7, visitors: 2, products: 2, carted: 1, sold: 1 });
+    expect(JSON.stringify(r)).not.toContain('visitor-0000');
+  });
+
+  test('the totals agree with the other tab', async () => {
+    await save([visit([see(WHEEL), see(WHEEL), see(LAMP)], on(12)), visit([see(LAMP)], on(13))]);
+    const [mine, theirs] = await Promise.all([getProductVisits(WEEK, AT), getReport(WEEK, AT)]);
+    expect(mine.totals.views).toBe(theirs.totals.productViews);
+  });
+
+  test('visits saved before counts were kept: one product has its total, several count once each', async () => {
+    const before = (events) => { const { viewCounts, ...doc } = visit(events, on(12)); return doc; };
+    await save([before([see(WHEEL), see(WHEEL)]), before([see(WHEEL), see(WHEEL), see(LAMP)])]);
+    expect((await getProductVisits(WEEK, AT)).products.map((p) => [p.name, p.views])).toEqual([['Wheel', 3], ['Lamp', 1]]);
+  });
+
+  test('a category includes what is under it; a product counts once in each group', async () => {
+    await save([visit([see(WHEEL), see(LAMP), see(LAMP)], on(12))]);
+    const all = await getProductVisits(WEEK, AT);
+    expect(all.categories.map((c) => [c.name, c.views, c.products])).toEqual([['Lighting', 2, 1], ['Wheels', 1, 1]]);
+    expect(all.categoryOptions.map((c) => c.name)).toEqual(['Lighting', 'Lighting › Fog lamps', 'Wheels']);
+    const inside = await getProductVisits({ ...WEEK, category: HUB }, AT);
+    expect(inside.products.map((p) => p.name)).toEqual(['Lamp']);
+    expect(inside.totals).toMatchObject({ views: 2, visitors: 1 });
+    expect(inside.categories.map((c) => c.name)).toEqual(['Fog lamps']);
+    expect((await getProductVisits({ ...WEEK, category: '9'.repeat(24) }, AT)).totals.views).toBe(0);
+  });
+
+  test('by day, week and month: quiet days are zero, and a person counts once in each', async () => {
+    const meta = { visitor: 'visitor-00000001' };
+    await save([visit([see(WHEEL)], { ...on(12), meta }), visit([see(WHEEL), see(WHEEL)], { ...on(14), meta }), visit([see(LAMP)], on(18))]);
+    const chart = async (by) => (await getProductVisits({ ...WEEK, by }, AT)).chart;
+    const days = await chart('day');
+    expect(days).toHaveLength(10);
+    expect(days.slice(0, 4)).toEqual([{ start: '2027-01-11', views: 0, visitors: 0 }, { start: '2027-01-12', views: 1, visitors: 1 }, { start: '2027-01-13', views: 0, visitors: 0 }, { start: '2027-01-14', views: 2, visitors: 1 }]);
+    expect(await chart('week')).toEqual([{ start: '2027-01-11', views: 3, visitors: 1 }, { start: '2027-01-18', views: 1, visitors: 1 }]);
+    expect(await chart('month')).toEqual([{ start: '2027-01-01', views: 4, visitors: 2 }]);
+    expect([bucketOf('2027-01-17', 'week'), bucketOf('2027-01-18', 'week')]).toEqual(['2027-01-11', '2027-01-18']);
+  });
+
+  test('viewed but not sold: enough viewers, and nobody bought it from us anywhere', async () => {
+    await save([...Array.from({ length: 10 }, () => visit([see(LAMP), see(WHEEL)], on(12)))]);
+    await order({ source: 'offline', createdAt: new Date('2027-01-15T06:00:00Z'), items: [{ product: oid(WHEEL) }] });
+    const { unsold, totals } = await getProductVisits(WEEK, AT);
+    expect(unsold.map((p) => p.name)).toEqual(['Lamp']);
+    expect(totals.unsold).toBe(1);
+  });
+
+  test('compared with the days before only when those were fully recorded', async () => {
+    await save([visit([see(WHEEL)], on(12)), visit([see(WHEEL), see(WHEEL)], on(19))]);
+    const later = await getProductVisits({ from: '2027-01-18', to: '2027-01-20' }, AT);
+    expect(later.totals.viewsBefore).toBe(0);
+    expect((await getProductVisits({ from: '2027-01-14', to: '2027-01-20' }, AT)).products[0]).toMatchObject({ views: 2, viewsBefore: 1 });
+    expect(periodBefore({ from: '2027-01-05', to: '2027-01-08' }, '2026-10-01')).toBeNull(); // 1 January was half a day
+    expect(periodBefore({ from: '2027-01-04', to: '2027-01-05' }, '2026-10-01')).toEqual({ from: '2027-01-02', to: '2027-01-03' });
+  });
+
+  test.each([[{ category: 'x' }], [{ category: { $ne: '' } }], [{ by: 'year' }], [{ from: '2026-09-01' }]])('refuses %j', async (q) => {
+    await expect(getProductVisits({ ...WEEK, ...q }, AT)).rejects.toThrow();
+  });
+
+  test('a category that is its own ancestor does not hang', () => {
+    const tree = categoryTree([{ _id: 'a', name: 'A', parent: 'b' }, { _id: 'b', name: 'B', parent: 'a' }]);
+    expect(tree.above('a')).toEqual(['a', 'b']);
+  });
+});
+
 describe('daily totals', () => {
   test('saved once per day however often it runs, with nothing that identifies anyone', async () => {
     const userId = new mongoose.Types.ObjectId();
@@ -242,7 +381,9 @@ describe('who may see what', () => {
     expect(await status('/journey/report')).toBe(totals);
     if (totals === 200) expect((await request(app).get('/journey/report')).body.data.seesCustomers).toBe(customers === 200);
     expect(await status('/journey/history')).toBe(totals);
+    expect(await status('/journey/products')).toBe(totals);
     expect(await status('/journey/customers')).toBe(customers);
+    expect(await status('/journey/visits')).toBe(customers);
   });
 });
 

@@ -23,6 +23,11 @@ import { dispatchedAt, orderRef } from '../gstInvoiceService.js';
 import { isLiveForOperations } from '../orderInstallerService.js';
 import { waiting, waitingSince } from '../installerJourney/rules.js';
 import { journeySince } from '../installerJourney/switch.js';
+import orderLifeCycleRepository from '../../repositories/orderLifeCycleRepository.js';
+import orderInstallerRepository from '../../repositories/orderInstallerRepository.js';
+import { istDay } from '../../utils/parcelEta.js';
+import { isHandedOver, waiting as lifeCycleWaiting } from '../lifeCycle/rules.js';
+import { lifeCycleSince } from '../lifeCycle/switch.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const MIN = 60 * 1000;
@@ -371,6 +376,19 @@ export const gstInvoiceSource = source({
   })],
 });
 
+/**
+ * When the goods can be expected with us, so Operations is asked to check them: the day a
+ * parcel was delivered, else a few days after it left. Null while nothing has left.
+ */
+const TRAVEL_MS = 3 * 24 * 60 * 60 * 1000;
+const goodsWithUs = (o) => {
+  const gone = [...(o.shipments || []), o.fulfillmentMetrics || {}];
+  const delivered = latest(gone.map((x) => x.deliveredAt));
+  const shipped = latest(gone.map((x) => x.shippedAt));
+  const at = delivered || (shipped && new Date(new Date(shipped).getTime() + TRAVEL_MS));
+  return at && new Date(at) <= new Date() ? at : null;
+};
+
 // ── Installer: Operations finds one by hand for an order somebody marked ─────
 // Its clock starts when Operations can first act: marked, or put back to "looking",
 // or the order reaching them (a quotation order can be marked before it is paid).
@@ -391,14 +409,62 @@ export const orderInstallerSource = source({
     const reached = r.order.workflow?.enteredAt || r.order.paidAt;
     const seller = r.order.salesUser;
     // Switched off and never begun: only the installer to find, as before the journey existed.
-    const list = r.since || r.journey ? waiting(r) : waiting(r).filter((w) => w.key === 'find');
+    const begun = r.since || r.journey || r.lifeCycle;
+    const arrival = r.lifeCycle ? goodsWithUs(r.order) : null;
+    const list = waiting(r).filter((w) => (begun || w.key === 'find') && !(r.lifeCycle && w.key === 'before' && !arrival));
     return list.map((w) => soupStep(cfg, {
-      ...base, stage: w.key, team: w.team, acceptTeams: [w.team],
+      ...base, stage: w.key, team: w.team, acceptTeams: [w.team, ...(w.cover || [])],
       candidate: w.team === 'sales' && seller ? person(seller) : null,
-      enteredAt: latest([waitingSince(w.key, r), reached, w.key !== 'find' && r.since]),
+      enteredAt: latest([waitingSince(w.key, r), reached, w.key !== 'find' && r.since, w.key === 'before' && arrival]),
       dueAt: w.date ? new Date(`${w.date}T${officeHoursOn(w.date).end}:00+05:30`) : null,
       title: w.key === 'find' && !r.installer ? 'Customer needs an installer' : w.text,
       hrefTeam: w.key === 'find' ? `/team/orders/${idOf(r._id)}` : '/team/installer-requests',
+    }));
+  },
+});
+
+// ── The order life cycle: GTM calls the customer of every new order ─────────
+// The seller first; a website order nobody sold waits on the whole GTM team. Off: nothing is read.
+export const lifeCycleSource = source({
+  subject: 'life_cycle',
+  read: async (after, limit, lookback) => {
+    const since = await lifeCycleSince();
+    if (!since) return [];
+    const orders = await hotSoupRepository.lifeCycleOrders(after, limit, latest([since, lookback]));
+    const records = new Map((await orderLifeCycleRepository.forOrders(orders.map((o) => o._id))).map((r) => [idOf(r), r]));
+    return orders.map((o) => ({ ...o, record: records.get(idOf(o)) || null }));
+  },
+  field: 'createdAt',
+  steps: (o, cfg) => lifeCycleWaiting(o, o.record, { live: isLiveForOperations(o) }).map((w) => soupStep(cfg, {
+    subject: 'life_cycle', stage: w.key, id: o._id, team: w.team, acceptTeams: [w.team],
+    candidate: o.salesUser ? person(o.salesUser) : null, enteredAt: o.workflow?.enteredAt || o.paidAt,
+    title: w.text, refLabel: orderRef(o), hrefAdmin: `/admin/orders/${idOf(o._id)}`, hrefTeam: '/team/customer-calls',
+  })),
+});
+
+// ── …and asks how it went, from the handover day agreed on that call ─────────
+export const orderFeedbackSource = source({
+  subject: 'order_feedback',
+  read: async (after, limit) => {
+    if (!await lifeCycleSince()) return [];
+    const records = await orderLifeCycleRepository.awaitingFeedback(istDay(new Date()), after?.id, limit);
+    const ids = records.map((r) => r._id);
+    const [orders, installers] = await Promise.all([hotSoupRepository.feedbackOrders(ids), orderInstallerRepository.handovers(ids)]);
+    const [orderOf, installerOf] = [orders, installers].map((list) => new Map(list.map((x) => [idOf(x), x])));
+    return records.map((r) => ({ ...r, order: orderOf.get(idOf(r)) || null, installer: installerOf.get(idOf(r)) || null }));
+  },
+  field: '_id',
+  steps: (r, cfg, now) => {
+    const o = r.order;
+    if (!isLiveForOperations(o)) return [];
+    const handedOver = isHandedOver(o, r, r.installer);
+    const today = istDay(now || new Date());
+    return lifeCycleWaiting(o, r, { live: true, handedOver, today }).filter((w) => w.key === 'feedback').map((w) => soupStep(cfg, {
+      subject: 'order_feedback', stage: w.key, id: r._id, team: w.team, acceptTeams: [w.team],
+      candidate: o.salesUser ? person(o.salesUser) : null,
+      enteredAt: latest([`${r.call.handoverDate}T${officeHoursOn(r.call.handoverDate).start}:00+05:30`, r.installer?.journey?.handover?.at,
+        o.fulfillmentMetrics?.deliveredAt, ...(o.shipments || []).map((s) => s.deliveredAt)]),
+      title: w.text, refLabel: orderRef(o), hrefAdmin: `/admin/orders/${idOf(r._id)}`, hrefTeam: '/team/customer-calls',
     }));
   },
 });
@@ -407,5 +473,5 @@ export const orderInstallerSource = source({
 export const SOUP_SOURCE_LIST = Object.freeze([
   taskSource, metaLeadSource, leadSource, quotationSource, paymentRequestSource, bankTransferSource,
   extraChargeSource, returnSource, supplierReturnSource, leaveSource, enquirySource, problemSource, gstInvoiceSource,
-  orderInstallerSource,
+  orderInstallerSource, lifeCycleSource, orderFeedbackSource,
 ]);

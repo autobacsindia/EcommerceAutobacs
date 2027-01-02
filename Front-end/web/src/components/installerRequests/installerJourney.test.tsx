@@ -27,7 +27,7 @@ const ID = '6a1b2c3d4e5f6a7b8c9d0e1f';
 const URL_ = `/staff/order-installers/${ID}/journey`;
 const AT = '2026-12-30T06:00:00Z';
 const LABELS = ['Installer required', 'Finding installer', 'Installer found', 'Customer availability pending', 'Customer availability confirmed', 'Product delivered to installer', 'Product verification', 'Installation scheduled', 'Installation completed', 'Vehicle delivered to customer'];
-const steps: StepName[] = ['customer', 'ask', 'agree', 'before', 'arrived', 'after', 'problem', 'resolve', 'fitted', 'handover', 'undo'];
+const steps: StepName[] = ['customer', 'ask', 'agree', 'before', 'release', 'arrived', 'after', 'problem', 'resolve', 'fitted', 'handover', 'undo'];
 const cans = (...on: StepName[]) => Object.fromEntries(steps.map((s) => [s, on.includes(s)])) as Record<StepName, boolean>;
 const signed = (extra = {}) => ({ at: AT, by: 'Asha', note: '', ...extra });
 const LIST = [{ key: 'noDamage', label: 'No damage' }, { key: 'packing', label: 'Packing is good' }];
@@ -242,4 +242,24 @@ it('says what is wrong in plain words, and stops talking about the email once th
   show(journey({ before: bad, agreed: signed({ date: '2027-01-04' }), fitted: signed({ date: '2027-01-04' }), message: { auto: false, at: null, upToDate: false } }));
   expect(await screen.findByText('Problem: Damaged')).toBeInTheDocument();
   expect(screen.queryByText(/not emailed automatically/)).not.toBeInTheDocument();
+});
+
+it('life cycle: the check is for when the product reaches us, and cannot be skipped from the form', async () => {
+  show(journey({ lifeCycle: true, can: cans('before') }));
+  await press('Check the product');
+  expect(screen.getByRole('form', { name: 'Check the product now that it has reached us' })).toBeInTheDocument();
+  expect(screen.queryByText('It could not be checked before dispatch')).toBeNull();
+});
+
+it('life cycle: a head lets it go to the garage with a reason, and everyone reads it', async () => {
+  show(journey({ lifeCycle: true, can: cans('release') }));
+  post.mockResolvedValue({ installer: card(journey({ lifeCycle: true, release: signed({ note: 'It went straight there' }) })) });
+  await press('Allow sending to the garage now');
+  await press('Allow it');
+  expect(screen.getByRole('alert')).toHaveTextContent('Write the reason.');
+  type(/Why it may go without the usual steps/, 'It went straight there');
+  await press('Allow it');
+  expect(await screen.findByText('Allowed without the usual steps')).toBeInTheDocument();
+  expect(screen.getByText('It went straight there')).toBeInTheDocument();
+  expect(post).toHaveBeenCalledWith(`${URL_}/release`, expect.objectContaining({ note: 'It went straight there', rev: 4 }));
 });

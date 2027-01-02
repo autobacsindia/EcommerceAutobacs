@@ -69,12 +69,16 @@ export type InstallerRequest = {
   operationsNote: string; updatedAt: string;
 };
 // ── The installer journey: from "needed" to "vehicle delivered" ──
-export type InstallerStep = 'customer' | 'ask' | 'agree' | 'before' | 'arrived' | 'after' | 'problem' | 'resolve' | 'fitted' | 'handover' | 'undo';
+export type InstallerStep = 'customer' | 'ask' | 'agree' | 'before' | 'release' | 'arrived' | 'after' | 'problem' | 'resolve' | 'fitted' | 'handover' | 'undo';
 export type InstallerWaiting = { key: InstallerStep | 'find'; team: string; text: string; mine?: boolean; date?: string };
 type Signed = { at: string; by: string; note: string; date?: string };
 type JourneyPhoto = { id: string; contentType: string; name: string };
 type ProductCheck = Signed & { skipped: boolean; late: boolean; answers: { key: string; label: string; wrong?: string; ok: boolean }[]; photos: JourneyPhoto[] };
 export type InstallerJourney = {
+  /** In the order life cycle: the product is checked when it reaches us, and only then goes to the garage. */
+  lifeCycle?: boolean;
+  /** A head or an admin let it go to the garage without the usual steps. */
+  release?: Signed | null;
   stages: { key: string; label: string; state: 'done' | 'now' | 'problem' | 'later'; at: string | null }[];
   /** The order was cancelled or returned: nothing is waiting on anyone. */
   stopped: boolean;
@@ -87,6 +91,22 @@ export type InstallerJourney = {
   can: Record<InstallerStep, boolean>;
   undo: 'arrived' | 'fitted' | 'handover' | null;
 };
+/** The order life cycle (/staff/life-cycle): GTM's call to the customer, and how it went after the handover. */
+export type OrderLifeCycle = {
+  orderId: string;
+  rev: number;
+  call: { at: string; by: string; needs: string; fitting: boolean; handoverDate: string } | null;
+  waiting: { key: string; team: string; text: string; mine: boolean }[];
+  /** Why the goods may not leave yet; '' when nothing holds them. */
+  held: string;
+  release: { at: string; by: string; reason: string } | null;
+  feedback: { at: string; by: string; result: 'good' | 'problem'; note: string } | null;
+  can: { call: boolean; release: boolean; feedback: boolean };
+};
+export type LifeCycleSave =
+  | { what: 'call'; body: { needs: string; fitting: boolean; handoverDate: string } }
+  | { what: 'release'; body: { reason: string } }
+  | { what: 'feedback'; body: { result: 'good' | 'problem'; note: string } };
 export type OrderInstaller = {
   orderId: string;
   /** Sent back with every change, so an edit made from an old copy is refused. */
@@ -134,6 +154,7 @@ export const opsPaths = {
   installerRequests: (o: InstallerQuery) =>
     withQuery('/staff/order-installers', { status: o.status, tab: o.tab, q: o.q?.trim().slice(0, 80) || null, cursor: o.cursor }),
   orderInstaller: (orderId: string, what: '' | 'note' | 'remove' | 'details' = '') => `/staff/order-installers/${enc(orderId)}${what ? `/${what}` : ''}`,
+  lifeCycle: (orderId: string, what: '' | LifeCycleSave['what'] = '') => `/staff/life-cycle/${enc(orderId)}${what ? `/${what}` : ''}`,
   installerStep: (orderId: string, step: InstallerStep) => `/staff/order-installers/${enc(orderId)}/journey/${step}`,
   /** A product photo, for AuthImage (streamed after the server checks who is asking). */
   installerPhoto: (orderId: string, photoId: string) => `/api/v1/staff/order-installers/${enc(orderId)}/journey/photos/${enc(photoId)}`,
@@ -161,6 +182,9 @@ export interface OpsApi {
   installerRequests(o: InstallerQuery): Promise<InstallerRequestPage>;
   /** Is the installer journey switched on? It opens the list to GTM and Procurement. */
   installerJourneyOn(): Promise<boolean>;
+  /** Null while the life cycle is switched off, or on an order from before it. */
+  lifeCycle(orderId: string): Promise<OrderLifeCycle | null>;
+  saveLifeCycle(orderId: string, rev: number, requestId: string, save: LifeCycleSave): Promise<OrderLifeCycle | null>;
   orderInstaller(orderId: string): Promise<OrderInstaller>;
   markInstallerNeeded(orderId: string, note: string): Promise<OrderInstaller>;
   editInstallerNote(orderId: string, rev: number, note: string): Promise<OrderInstaller>;
@@ -231,6 +255,13 @@ export function createOpsApi({ http, isWeb }: { http: Http; isWeb: boolean }): O
       for (const [k, v] of Object.entries({ ...body, rev: String(rev) })) form.append(k, v);
       for (const [i, p] of photos.entries()) await withPhoto(form, p, isWeb, 'photo', i + 1);
       return (await http.upload<{ installer: OrderInstaller }>(opsPaths.installerStep(id, step), form)).installer;
+    },
+    lifeCycle: async (id) => (await http.get<{ lifeCycle?: OrderLifeCycle | null }>(opsPaths.lifeCycle(id))).lifeCycle ?? null,
+    saveLifeCycle: async (id, rev, requestId, { what, body }) => {
+      const sent = { ...body, rev, requestId };
+      const path = opsPaths.lifeCycle(id, what);
+      const r = what === 'release' ? await http.post<{ lifeCycle: OrderLifeCycle | null }>(path, sent) : await http.put<{ lifeCycle: OrderLifeCycle | null }>(path, sent);
+      return r.lifeCycle;
     },
     orderInstaller: async (id) => (await http.get<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id))).installer,
     markInstallerNeeded: async (id, note) => (await http.post<{ installer: OrderInstaller }>(opsPaths.orderInstaller(id), { note })).installer,

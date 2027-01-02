@@ -79,7 +79,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
   'order-claims': 'claim website order points sold by phone customer called',
   questions: 'product questions ask answer q&a',
   'sales-ratings': 'service ratings feedback stars',
-  'customer-behaviour': 'funnel visitors drop off abandoned cart searches traffic conversion',
+  'customer-behaviour': 'product visits views popular products funnel visitors drop off abandoned cart searches traffic conversion',
   'site-errors': 'bugs crashes website problems failed',
   products: 'items catalogue catalog stock price',
   brands: 'makers logos',

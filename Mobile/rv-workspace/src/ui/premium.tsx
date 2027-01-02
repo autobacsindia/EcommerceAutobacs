@@ -153,7 +153,8 @@ export function FilterChip({ label, on, onPress, icon, count }: { label: string;
 
 export function ChipRow({ children }: { children: ReactNode }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: spacing.lg }} style={{ flexGrow: 0, marginRight: -spacing.lg }}>
+    // A row inside the page needs this too: without it the first tap only closes the keyboard.
+    <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingRight: spacing.lg }} style={{ flexGrow: 0, marginRight: -spacing.lg }}>
       {children}
     </ScrollView>
   );

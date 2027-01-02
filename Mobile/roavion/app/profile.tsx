@@ -9,7 +9,7 @@
  * Save button is disabled while saving, so a double tap sends one request.
  */
 import { useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { Alert, StyleSheet, View, type TextInputInstance } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
@@ -31,6 +31,7 @@ export default function EditProfileScreen() {
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const { customer, patchCustomer } = useApp();
+  const phoneInput = useRef<TextInputInstance>(null);
   const [name, setName] = useState(customer?.name ?? '');
   const [phone, setPhone] = useState(customer?.phone ?? '');
   const [busy, setBusy] = useState(false);
@@ -152,8 +153,8 @@ export default function EditProfileScreen() {
           loading={photoBusy}
         />
       </View>
-      <Field label="Full name" icon="person-outline" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" textContentType="name" maxLength={80} returnKeyType="next" />
-      <Field label="Mobile number" icon="call-outline" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" maxLength={16} placeholder="10-digit mobile" />
+      <Field label="Full name" icon="person-outline" value={name} onChangeText={setName} autoCapitalize="words" autoComplete="name" textContentType="name" maxLength={80} returnKeyType="next" submitBehavior="submit" onSubmitEditing={() => phoneInput.current?.focus()} />
+      <Field ref={phoneInput} label="Mobile number" icon="call-outline" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" maxLength={16} placeholder="10-digit mobile" />
       <Text style={s.label}>Email</Text>
       <Text style={s.email} numberOfLines={1}>{customer.email}</Text>
       <Text style={s.hint}>Your email is your login, so it cannot be changed here. Contact support if you need to change it.</Text>

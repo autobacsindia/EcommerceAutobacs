@@ -240,6 +240,8 @@ export const staffKeys = {
    * action must not refetch it (the card refreshes the order lists' markers itself).
    */
   orderInstallers: () => [...staffKeys.all, 'order-installer'] as const,
+  lifeCycle: (orderId: string) => [...staffKeys.all, 'life-cycle', orderId] as const,
+  customerCalls: () => [...staffKeys.all, 'customer-calls'] as const,
   orderInstaller: (orderId: string) => [...staffKeys.orderInstallers(), orderId] as const,
   installerMessage: () => [...staffKeys.all, 'installer-message'] as const,
   installerRequests: (params?: Record<string, string>) => [...staffKeys.all, 'installer-requests', ...(params ? [params] : [])] as const,

@@ -26,6 +26,11 @@ const orderInstallerRepository = {
     { $set: { 'customerMessage.hash': hash, 'customerMessage.at': at, 'customerMessage.claimHash': '', 'customerMessage.claimedAt': null } }),
   /** One bounded page, without the history. */
   page: (query, { sort, limit }) => OrderInstallerRequest.find(query).sort(sort).limit(limit).select('-history -journey.rounds').lean(),
+  /** Active records of these orders, only as far as "is the vehicle back": a single read by _id. */
+  handovers: (orderIds) => (orderIds.length
+    ? OrderInstallerRequest.find({ _id: { $in: orderIds }, status: { $ne: INSTALLER_STATUS.REMOVED } })
+      .select('status journey.handover').limit(orderIds.length).lean()
+    : Promise.resolve([])),
   /** The markers for one page of an order list: a single read by _id. */
   statusForOrders: (orderIds) => (orderIds.length
     ? OrderInstallerRequest.find({ _id: { $in: orderIds }, status: { $ne: INSTALLER_STATUS.REMOVED } })

@@ -30,6 +30,7 @@
 import crypto from 'crypto';
 import mongoose from 'mongoose';
 import AppError from '../utils/AppError.js';
+import { lifeCycleSince } from './lifeCycle/switch.js';
 import { slipProvenance, markEdited } from './slipReader/slipReaderService.js';
 import { checkPayProof, checkEditProof, claimPayProof, releaseClaims, releaseRefClaim, manualNote, claimableRef } from './payProofCheckService.js';
 import { findReferenceUse } from './slipReader/slipReaderService.js';
@@ -1018,6 +1019,21 @@ function cleanReference(raw) {
 export const cleanClientId = (raw) => (typeof raw === 'string' && /^[\w-]{8,64}$/.test(raw) ? raw : undefined);
 
 /**
+ * "Is this for a customer's order?" on a supplier payment with no order (the order life
+ * cycle). Yes is refused: it is raised from the order, so the order shows it. A phone app
+ * from before the question does not answer; that is accepted and written down.
+ */
+async function customerOrderNote(input) {
+  if (!await lifeCycleSince()) return '';
+  const answer = filled(input.forCustomerOrder) ? String(input.forCustomerOrder).trim() : '';
+  if (answer === 'yes') {
+    throw fail("This is for a customer's order, so Procurement raises it from that order. If the order is not in the system yet, log it first.", 409);
+  }
+  if (answer && answer !== 'no') throw fail("Choose whether this is for a customer's order.", 400);
+  return answer ? "not for a customer's order" : "not asked whether it is for a customer's order";
+}
+
+/**
  * A supplier payment that is not for one order's item (owner, 2026-11-24): stock,
  * or goods for several orders on one bill. Before this, procurement could only
  * raise these as a "Product purchase" expense with the supplier typed as text —
@@ -1042,6 +1058,7 @@ async function createStockSupplierRequest(actor, input, uploaded, req) {
     if (!filled(input.description)) input.description = bill.billNumber ? `Bill ${bill.billNumber} (${bill.number})` : `Supplier bill ${bill.number}`;
     if (!filled(input.reference)) input.reference = bill.billNumber || bill.number;
   }
+  const orderNote = bill ? '' : await customerOrderNote(input);
   if (!input.supplierId && !truthy(input.saveSupplier)) {
     throw fail('Pick the supplier from the list (or save them as a new supplier), so the payment shows under that supplier.', 400);
   }
@@ -1104,6 +1121,7 @@ async function createStockSupplierRequest(actor, input, uploaded, req) {
       history: [entry(actor, 'submitted', [bill
         ? `for ${bill.supplierName}'s ${bills.billLabel(bill)} (${bill.number}): ${bills.rupees(billPaise)} of ${bills.rupees(bill.amountPaise)}`
         : 'not for one order (stock / several orders)',
+      orderNote,
       creditPaise ? `bill ${deals.moneyOf(toPaise(deals.unitsOf(billMoney)), money.currency)} − ${deals.moneyOf(creditPaise, money.currency)} supplier credit` : '',
       ].filter(Boolean).join('; '))],
     };
