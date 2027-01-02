@@ -279,25 +279,6 @@ class CacheService {
     return true;
   }
 
-  async checkMissRateLimitWithFallback(key, fn, ttl, tags) {
-    const now = Date.now();
-    const rate = this.missRateLimiter.get(key);
-    if (!rate) { this.missRateLimiter.set(key, { count: 1, resetAt: now + this.missWindowMs }); return { allowed: true, serveStale: false }; }
-    if (now > rate.resetAt) { this.missRateLimiter.set(key, { count: 1, resetAt: now + this.missWindowMs }); return { allowed: true, serveStale: false }; }
-    if (rate.count >= this.maxMissesPerWindow) {
-      this.metrics.rateLimitedServeStale++;
-      const cached = await this.get(key);
-      if (cached) {
-        this.revalidateWithLock(key, fn, ttl, tags).catch(console.warn);
-        return { allowed: false, serveStale: true, data: cached };
-      }
-      this.metrics.rateLimitedMisses++;
-      return { allowed: true, serveStale: false, warn: true };
-    }
-    rate.count++;
-    return { allowed: true, serveStale: false };
-  }
-
   // ── Write-Through ─────────────────────────────────────────────────────────
 
   async writeThrough(key, fn, ttl, tags = [], retries = 3) {
@@ -367,39 +348,71 @@ class CacheService {
    * returned uncached. Losing the cache may make a page slower, never make it
    * fail — on 2026-11-05 the lock command's rejection escaped here and GET
    * /products returned 500 for ~3 minutes during a Redis move.
+   *
+   * ALWAYS SETTLES: on 2027-01-02 one lookup never finished, its heartbeat kept the
+   * lock alive, and every later request for that list polled Redis forever. So a
+   * lookup has a deadline, and a waiter that has waited long enough does the work
+   * itself and stores the answer, which frees everyone else too.
    */
   async getWithLock(key, fn, ttl, tags = [], lockTimeout = 5000) {
     const cached = await this.get(key);
     if (cached) return cached;
 
     const lockKey = `${key}:lock`;
-    let lockValue;
-    try {
-      lockValue = await this.acquireLock(lockKey, lockTimeout);
-    } catch (error) {
-      this.metrics.errors++;
-      this.metrics.fallbackToDB++;
-      console.warn('[CacheService] Lock unavailable, serving uncached:', error.message);
-      return fn();
+    const giveUpAt = Date.now() + CACHE_CONFIG.LOCK_MAX_WAIT_MS;
+    let waited = false;
+    for (;;) {
+      let lockValue;
+      try {
+        lockValue = await this.acquireLock(lockKey, lockTimeout);
+      } catch (error) {
+        this.metrics.errors++;
+        this.metrics.fallbackToDB++;
+        console.warn('[CacheService] Lock unavailable, serving uncached:', error.message);
+        return this.computeWithDeadline(key, fn);
+      }
+      if (lockValue) return this.computeUnderLock(key, fn, ttl, tags, lockKey, lockValue, lockTimeout);
+
+      if (!waited) this.metrics.stampedePrevented++;
+      waited = true;
+      if (Date.now() >= giveUpAt) break;
+      await this.sleep(CACHE_CONFIG.LOCK_POLL_MS);
+      const filled = await this.get(key);
+      if (filled) return filled;
     }
 
-    if (!lockValue) {
-      this.metrics.stampedePrevented++;
-      const rateLimitResult = await this.checkMissRateLimitWithFallback(key, fn, ttl, tags);
-      if (rateLimitResult.serveStale) return rateLimitResult.data;
-      if (rateLimitResult.warn) console.warn(`[CacheService] Rate limit exceeded for ${key}, allowing with warning`);
-      await this.sleep(100);
-      return this.getWithLock(key, fn, ttl, tags, lockTimeout);
-    }
+    this.metrics.fallbackToDB++;
+    console.warn(`[CacheService] Waited ${CACHE_CONFIG.LOCK_MAX_WAIT_MS}ms for ${key}, loading it directly`);
+    const result = await this.computeWithDeadline(key, fn);
+    await this.set(key, result, ttl, tags);
+    return result;
+  }
 
+  async computeUnderLock(key, fn, ttl, tags, lockKey, lockValue, lockTimeout) {
     this.startLockHeartbeat(lockKey, lockValue, lockTimeout);
     try {
-      const result = await fn();
+      const result = await this.computeWithDeadline(key, fn);
       await this.set(key, result, ttl, tags);
       return result;
     } finally {
       this.stopLockHeartbeat(lockKey);
       await this.safeReleaseLock(lockKey, lockValue);
+    }
+  }
+
+  /** Run a lookup, rejecting if it has not settled by the deadline. */
+  async computeWithDeadline(key, fn) {
+    let timer;
+    const deadline = new Promise((_resolve, reject) => {
+      timer = setTimeout(
+        () => reject(new Error(`Lookup for ${key} did not finish in ${CACHE_CONFIG.COMPUTE_TIMEOUT_MS}ms`)),
+        CACHE_CONFIG.COMPUTE_TIMEOUT_MS,
+      );
+    });
+    try {
+      return await Promise.race([fn(), deadline]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 
