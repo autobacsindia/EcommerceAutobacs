@@ -86,7 +86,7 @@ export default function Logins() {
       {list.isError ? <HrErrorState error={list.error} onRetry={() => list.refetch()} /> : list.isPending ? <HrLoading /> : !rows.length ? (
         <HrEmpty title={all.length ? 'Nobody matches' : 'Nobody here'} />
       ) : (
-        <div className={`${hrCard} overflow-x-auto`}>
+        <div className={`${hrCard} relative overflow-x-auto`}>
           <table className={hrTable}>
             <thead><tr><th className={hrTh}>Person</th><th className={hrTh}>Signs in with</th><th className={hrTh}>Role</th><th className={hrTh}>Last sign-in</th><th className={hrTh}>Status</th><th className={hrTh}><span className="sr-only">Manage</span></th></tr></thead>
             <tbody>
