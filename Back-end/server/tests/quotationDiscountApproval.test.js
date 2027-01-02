@@ -32,6 +32,7 @@ jest.unstable_mockModule('../services/razorpayService.js', () => ({
 }));
 const pushes = [];
 jest.unstable_mockModule('../services/pushService.js', () => ({
+  pushConfigured: () => false,
   sendToUsers: async (recipients, message) => { pushes.push({ to: recipients.map((r) => r.userId), message }); return recipients.length; },
 }));
 
