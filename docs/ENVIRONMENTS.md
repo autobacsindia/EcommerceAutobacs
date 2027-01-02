@@ -86,6 +86,7 @@ Three buckets: **A = must differ** dev vs prod (isolation/safety critical), **B 
 | `FRONTEND_URL` | `http://localhost:3000` | `https://autobacsindia.com` | CORS/redirects; prod must be HTTPS (validateEnv enforces) |
 | `FRONTEND_URLS` | `http://localhost:3000` | apex + www (+ Railway URL pre-cutover) | CORS allowlist |
 | `GOOGLE_CALLBACK_URL` | `http://localhost:8080/api/v1/auth/google/callback` | prod callback | OAuth redirect per host |
+| `GOOGLE_WORKSPACE_CLIENT_ID` / `_SECRET` | unset | separate "Internal" OAuth client | Department Google accounts (Admin → Google accounts). Redirect: `FRONTEND_URL` + `/admin/google-accounts/return`. Unset = the page says "not set up yet" |
 | `FACEBOOK_REDIRECT_URI` | localhost | prod | same |
 | `NODE_ENV` | `development` | `production` | gates validateEnv, cookie flags, logging |
 | `CLOUDINARY_*` | dev cloud / `dev/` folder | prod | don't pollute prod media |

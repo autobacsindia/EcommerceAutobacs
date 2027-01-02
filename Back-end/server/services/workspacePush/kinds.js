@@ -75,6 +75,9 @@ const KINDS = Object.freeze({
   followup_due: { group: 'followups', title: (r) => clip(r.title, 100) || 'A follow-up is due', body: (r) => clip(r.text, 200) },
   followup_escalated: { group: 'followups', title: (r) => clip(r.title, 100) || 'A follow-up is late', body: (r) => clip(r.text, 200) },
   release_alert: { group: 'releases', title: (r) => clip(r.title, 100) || 'Website release needs you', body: (r) => clip(r.text, 300) },
+  // Admins only (services/googleConnections/alerts.js): a department's Google account stopped working.
+  // In 'approvals' because an admin's phone stays quiet for 'updates', and only an admin can fix this.
+  google_connection: { group: 'approvals', title: (r) => clip(r.title, 100) || 'A Google account needs you', body: (r) => clip(r.text, 300) },
   // Sales: the title and text are written by services/leadAutoAssign/alerts.js (no customer name or number).
   lead_assigned: { group: 'leads', title: (r) => clip(r.title, 100) || 'New lead for you', body: (r) => clip(r.text, 300) },
   lead_missed: { group: 'leads', title: (r) => clip(r.title, 100) || 'A lead was not touched', body: (r) => clip(r.text, 300) },
@@ -108,6 +111,8 @@ export function pathFor(r) {
     return OBJECT_ID_RE.test(a) ? `/training/${a}` : '/';
   }
   if (r.kind === 'soup_summary') return '/hot-soup';
+  // Fixed in the Admin Panel, which the app has no screen for: opens as the full notification.
+  if (r.kind === 'google_connection') return '/';
   if (r.kind.startsWith('calendar_')) {
     const e = idOf(r.event);
     return OBJECT_ID_RE.test(e) ? `/calendar/event/${e}` : '/calendar';

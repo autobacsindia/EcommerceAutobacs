@@ -13,7 +13,7 @@
 import {
   AlarmClock, BellRing, BookOpenCheck, Briefcase, Bug, Building2, Calculator, CalendarDays, Car, ChartLine, Clapperboard,
   ClipboardCheck, Coins, CreditCard, Factory, FerrisWheel, Flame, FolderTree, Gift, Globe, GraduationCap, HandCoins,
-  Handshake, History, Home, MapPin, Hourglass, IdCard, Images, Inbox, Landmark, LayoutDashboard, Lightbulb, ListTodo,
+  Handshake, History, Home, MapPin, Hourglass, IdCard, Images, Inbox, KeyRound, Landmark, LayoutDashboard, Lightbulb, ListTodo,
   MailCheck, Megaphone, MessageCircleQuestion, MessageSquareQuote, MessagesSquare, Package, PackageCheck, Percent, PhoneIncoming, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
   ShoppingBag, Sparkles, SquarePen, Star, Tag, Target, ThumbsUp, TicketPercent, Timer, Trophy, Truck, Undo2,
   UserMinus, UserRoundCog, Users, Wallet, Zap,
@@ -220,6 +220,8 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/delivery-fees', label: 'Delivery fees', icon: Truck, keywords: 'shipping oda pin' },
       { href: '/admin/price-calculator', label: 'Price calculator', icon: Calculator },
       { href: '/admin/shipping-calculator', label: 'Shipping calculator', icon: Truck },
+      // Department Google accounts (sales@ → Google Calendar) and which staff may use each.
+      { href: '/admin/google-accounts', label: 'Google accounts', icon: KeyRound, keywords: 'calendar meet drive gmail email connect workspace' },
       // The printable slips a project offers in "Create slip" (delivery slip, driver authorisation…).
       { href: '/admin/slip-templates', label: 'Slip templates', icon: Printer, keywords: 'print' },
       { href: '/admin/workflows', label: 'Workflows (how to do each job)', icon: Zap, keywords: 'process guide steps help how things work' },

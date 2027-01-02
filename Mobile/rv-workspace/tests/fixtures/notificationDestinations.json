@@ -8,7 +8,7 @@
     "project_added": "/jobs/ID",
     "followup_due": "/orders/ID", "followup_escalated": "/orders/ID",
     "installer_step": "/orders/ID",
-    "release_alert": null,
+    "release_alert": null, "google_connection": null,
     "lead_assigned": "/leads/ID", "lead_missed": "/leads", "chat_waiting": "/whatsapp-chats", "dm_waiting": "/instagram-chat/9000001",
     "sales_none": "/leads", "sales_month": "/roav-points", "call_missed": "/calls", "call_answered": "/calls", "call_overdue": "/calls", "call_ringing": "/calls",
     "calendar_reminder": "/calendar/event/ID", "calendar_assigned": "/calendar/event/ID", "calendar_moved": "/calendar/event/ID",
