@@ -15,6 +15,15 @@ export const isInLifeCycle = (order, since) => !!order && !!since && order.sourc
 /** Sold by our team (phone, quotation, B2B), not bought on the website. */
 export const isTeamSale = (order) => order.source === 'offline';
 
+/**
+ * Why the goods may not leave yet; '' when they may. `fitting`: the order is marked for an
+ * installer, whoever marked it. A website order without fitting is never held.
+ */
+export function dispatchBlocked(order, record, { fitting = false } = {}) {
+  if (record?.call || record?.release || !(isTeamSale(order) || fitting)) return '';
+  return 'GTM has not called this customer yet. Record the call on the order first, or ask a team head or an admin to allow it with a reason.';
+}
+
 /** What is waiting now, and on whom. `live`: the teams have the order (paid, or let ship first). */
 export function waiting(order, record, { live }) {
   if (!live || isClosed(order)) return [];

@@ -10,8 +10,9 @@ import type { LifeCycle } from './api';
 
 const get = jest.fn();
 const put = jest.fn();
+const post = jest.fn();
 let mockOn = true;
-jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a) } }));
+jest.mock('@/lib/api-client', () => ({ __esModule: true, default: { get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a), post: (...a: unknown[]) => post(...a) } }));
 jest.mock('@/lib/features/useFeature', () => ({ useFeature: () => mockOn }));
 jest.mock('@/components/ui/DateField', () => ({
   DateField: ({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) => <input id={id} value={value} onChange={(e) => onChange(e.target.value)} />,
@@ -22,7 +23,7 @@ const wrap = (ui: React.ReactNode) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } })}>{ui}</QueryClientProvider>,
 );
 const toCall: LifeCycle = {
-  orderId: ID, rev: 0, teamSale: true, call: null, can: { call: true }, history: [],
+  orderId: ID, rev: 0, teamSale: true, call: null, can: { call: true, release: false }, history: [], held: '', release: null,
   waiting: [{ key: 'call', team: 'sales', text: 'Call the customer', mine: true }],
 };
 const called: LifeCycle = {
@@ -35,7 +36,7 @@ const fill = () => {
   fireEvent.change(screen.getByLabelText(/Handover date/), { target: { value: '2027-01-09' } });
 };
 
-beforeEach(() => { mockOn = true; get.mockReset(); put.mockReset(); });
+beforeEach(() => { mockOn = true; get.mockReset(); put.mockReset(); post.mockReset(); });
 
 it('switched off, or an order from before it: nothing shows, and off asks nothing', async () => {
   mockOn = false;
@@ -78,7 +79,7 @@ it('a failed save keeps what was typed, and sending it again is the same request
 });
 
 it('other teams read it and cannot change it', async () => {
-  get.mockResolvedValue({ lifeCycle: { ...called, can: { call: false } } });
+  get.mockResolvedValue({ lifeCycle: { ...called, can: { call: false, release: false } } });
   wrap(<LifeCycleCard orderId={ID} />);
   expect(await screen.findByText('Black, not silver')).toBeInTheDocument();
   expect(screen.queryByRole('button')).toBeNull();
@@ -102,4 +103,22 @@ it('the list: who to call, or that everyone has been called', async () => {
   get.mockResolvedValue({ calls: [], nextCursor: null });
   wrap(<CustomerCallsList />);
   expect(await screen.findByText('Every customer has been called.')).toBeInTheDocument();
+});
+
+it('held: everyone sees why; a head allows it once, with a reason', async () => {
+  const held: LifeCycle = { ...toCall, held: 'GTM has not called this customer yet.', can: { call: false, release: true } };
+  get.mockResolvedValue({ lifeCycle: held });
+  post.mockResolvedValue({ lifeCycle: { ...held, rev: 1, held: '', can: { call: false, release: false }, release: { at: '2027-01-04T06:00:00Z', by: 'Anand', reason: 'At the counter' } } });
+  wrap(<LifeCycleCard orderId={ID} />);
+  expect(await screen.findByText(/Do not dispatch yet/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Allow dispatch without the call' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Allow dispatch' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Write the reason.');
+  fireEvent.change(screen.getByLabelText(/Why may the goods leave/), { target: { value: ' At the counter ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Allow dispatch' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Allow dispatch' }));
+  expect(await screen.findByText(/Dispatch allowed before the call/)).toBeInTheDocument();
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledWith(`/staff/life-cycle/${ID}/release`, { reason: 'At the counter', rev: 0, requestId: expect.stringMatching(/^[\w-]{8,64}$/) });
+  expect(screen.queryByText(/Do not dispatch yet/)).toBeNull();
 });

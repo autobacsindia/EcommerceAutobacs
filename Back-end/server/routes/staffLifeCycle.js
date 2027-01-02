@@ -6,6 +6,7 @@
  *   GET  /calls?cursor=   customers GTM still has to call
  *   GET  /:id             one order's record, or null when the order is not in the life cycle
  *   PUT  /:id/call        { rev, requestId, needs, fitting, handoverDate }
+ *   POST /:id/release     { rev, requestId, reason } → a head or an admin lets the goods leave before the call
  */
 import express from 'express';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
@@ -24,6 +25,10 @@ router.get('/:id', asyncHandler(async (req, res) => {
 }));
 router.put('/:id/call', asyncHandler(async (req, res) => {
   res.json({ success: true, lifeCycle: await lifeCycle.recordCall(req.user, req.params.id, req.body || {}, req) });
+}));
+
+router.post('/:id/release', asyncHandler(async (req, res) => {
+  res.json({ success: true, lifeCycle: await lifeCycle.releaseDispatch(req.user, req.params.id, req.body || {}, req) });
 }));
 
 export default router;
