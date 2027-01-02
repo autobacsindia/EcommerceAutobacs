@@ -6,6 +6,7 @@ import { hrKeys } from '@/lib/hr/keys';
 import HrHistory, { HrHistoryList } from './HrHistory';
 import EmployeeDetail from './EmployeeDetail';
 
+jest.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { _id: 'me', role: 'admin' } }) }));
 const mockHistory = jest.fn();
 const mockGet = jest.fn();
 const mockUpdate = jest.fn();

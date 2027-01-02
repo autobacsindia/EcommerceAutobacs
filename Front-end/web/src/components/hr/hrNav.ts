@@ -1,4 +1,4 @@
-import { AlarmClock, Briefcase, CalendarCheck, CalendarDays, CalendarRange, ClipboardCheck, ClipboardList, History, IndianRupee, MapPin, Megaphone, PartyPopper, Scale, Users, Workflow } from 'lucide-react';
+import { AlarmClock, Briefcase, CalendarCheck, CalendarDays, CalendarRange, ClipboardCheck, ClipboardList, History, IndianRupee, KeyRound, MapPin, Megaphone, PartyPopper, Scale, Users, Workflow } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
 export type HrNavItem = { href: string; label: string; icon: LucideIcon };
@@ -29,6 +29,8 @@ export const HR_NAV_GROUPS: readonly { title: string; items: readonly HrNavItem[
     title: 'People & pay',
     items: [
       { href: '/hr/employees', label: 'Employees', icon: Users },
+      // Who can sign in, as what, and their passwords.
+      { href: '/hr/logins', label: 'Logins', icon: KeyRound },
       { href: '/hr/payroll', label: 'Payroll', icon: IndianRupee },
       { href: '/hr/announcements', label: 'Announcements', icon: Megaphone },
       { href: '/hr/careers', label: 'Careers', icon: Briefcase },

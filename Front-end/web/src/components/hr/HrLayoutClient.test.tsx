@@ -47,7 +47,7 @@ it('renders the leave page inside the panel with the waiting badge, without cras
 it('lists the HR screens by how often they are opened: daily work, people and pay, set-up', () => {
   expect(HR_NAV_GROUPS.map((g) => [g.title, g.items.map((n) => n.href)])).toEqual([
     ['Every day', ['/hr', '/hr/leave', '/hr/fixes', '/hr/reasons', '/hr/late-early', '/hr/workflows']],
-    ['People & pay', ['/hr/employees', '/hr/payroll', '/hr/announcements', '/hr/careers', '/hr/history']],
+    ['People & pay', ['/hr/employees', '/hr/logins', '/hr/payroll', '/hr/announcements', '/hr/careers', '/hr/history']],
     ['Setup', ['/hr/leave-types', '/hr/holidays', '/hr/rules', '/hr/settings']],
   ]);
 });
@@ -60,8 +60,8 @@ it('grouping the HR menu loses and adds no screen', () => {
     // Added 2026-12-20: holidays, which only the app could manage.
     '/hr/holidays'];
   const now = HR_NAV.map((n) => n.href);
-  // Added since: Announcements (2026-12-20), HR history (2027-01-02).
-  expect([...now].sort()).toEqual([...before, '/hr/announcements', '/hr/history'].sort());
+  // Added since: Announcements (2026-12-20), HR history and Logins (2027-01-02).
+  expect([...now].sort()).toEqual([...before, '/hr/announcements', '/hr/history', '/hr/logins'].sort());
   expect(new Set(now).size).toBe(now.length);
 });
 

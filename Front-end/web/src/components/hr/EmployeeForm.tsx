@@ -15,7 +15,7 @@ export const GENDER_LABEL: Record<Employee['gender'], string> = { '': '', male: 
 export const MARITAL_LABEL: Record<NonNullable<Employee['maritalStatus']>, string> = { '': '', single: 'Single', married: 'Married', divorced: 'Divorced', widowed: 'Widowed' };
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 /** How this person clocks in: one choice on screen, two switches on the server. */
-type ClockMode = 'sites' | 'anywhere' | 'hr';
+export type ClockMode = 'sites' | 'anywhere' | 'hr';
 export const CLOCK_LABEL: Record<ClockMode, string> = { sites: 'In the app, at work sites', anywhere: 'In the app, from anywhere (field staff)', hr: 'HR records it by hand' };
 export const clockMode = (e?: Pick<Employee, 'manualAttendance' | 'anywhereAllowed'>): ClockMode => (e?.manualAttendance ? 'hr' : e?.anywhereAllowed ? 'anywhere' : 'sites');
 
@@ -27,7 +27,7 @@ type Fields = {
   maritalStatus: NonNullable<Employee['maritalStatus']>; guardianName: string; address: string; permanentAddress: string;
   emergencyName: string; emergencyRelation: string; emergencyPhone: string;
   education: string; experience: string;
-  shift: string; workSites: string[]; clock: ClockMode;
+  shift: string; shiftFrom: string; workSites: string[]; clock: ClockMode;
   pan: string; aadhaar: string; uan: string; esicNumber: string; taxRegime: Employee['taxRegime'];
   bankHolder: string; bankAccount: string; bankIfsc: string; upi: string;
 };
@@ -41,7 +41,7 @@ const fromEmployee = (e?: Employee): Fields => ({
   maritalStatus: e?.maritalStatus ?? '', guardianName: e?.guardianName ?? '', address: e?.address ?? '', permanentAddress: e?.permanentAddress ?? '',
   emergencyName: e?.emergencyContact?.name ?? '', emergencyRelation: e?.emergencyContact?.relation ?? '', emergencyPhone: e?.emergencyContact?.phone ?? '',
   education: e?.education ?? '', experience: e?.experience ?? '',
-  shift: e?.shift ?? '', workSites: e?.workSites ?? [], clock: clockMode(e),
+  shift: e?.shift ?? '', shiftFrom: '', workSites: e?.workSites ?? [], clock: clockMode(e),
   // Write-only: never pre-filled, the server only ever sends the last four.
   pan: '', aadhaar: '', uan: e?.uan ?? '', esicNumber: e?.esicNumber ?? '', taxRegime: e?.taxRegime ?? 'new',
   bankHolder: e?.bank.holderName ?? '', bankAccount: '', bankIfsc: e?.bank.ifsc ?? '', upi: '',
@@ -63,6 +63,7 @@ export function buildEmployeeInput(f: Fields, before?: Employee): EmployeeInput 
   const changed = (k: keyof Fields) => String(f[k]) !== String(base[k]);
   for (const k of TEXT) if (changed(k)) out[k] = f[k].trim();
   for (const k of ['joinDate', 'confirmationDate', 'dob', 'manager', 'shift'] as const) if (changed(k)) out[k] = f[k] || null;
+  if (before && changed('shift') && f.shiftFrom) out.shiftFrom = f.shiftFrom;
   if (!before || changed('employmentType')) out.employmentType = f.employmentType;
   if (!before || (changed('status') && (before.status === 'onboarding' || before.status === 'active'))) out.status = f.status;
   if (changed('gender')) out.gender = f.gender;
@@ -193,6 +194,11 @@ export default function EmployeeForm({
             {shifts.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.start}–{s.end})</option>)}
           </select>
         </Field>
+        {employee && f.shift !== (employee.shift ?? '') && (
+          <Field label="First day on this shift" hint="Empty = today. Up to a month back: late marks since then are worked out again.">
+            <input type="date" value={f.shiftFrom} onChange={set('shiftFrom')} className={hrInput} />
+          </Field>
+        )}
         <Field label="How they clock in" hint="For a work-from-home day, add it on their page instead.">
           <select value={f.clock} onChange={set('clock')} className={hrInput}>
             {Object.entries(CLOCK_LABEL).map(([v, label]) => <option key={v} value={v}>{label}</option>)}

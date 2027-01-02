@@ -179,8 +179,8 @@ export const ADMIN_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Add the person', icon: 'plus', link: STAFF, do: ['Open **Staff & teams**. Type the name, pick the team, and say if they are the head.'], choices: [{ when: 'They have no email', then: 'Press **Create login** and give them the username and password.' }, { when: 'They have an email', then: 'Press **Send invite**. The link works for 48 hours.' }] },
       { title: 'HR adds the employee', icon: 'user', by: 'HR', do: ['HR joins the login to the employee profile, for attendance and pay.'] },
-      { title: 'Change the role', icon: 'edit', link: STAFF, do: ['Press **Edit** to move them to another team or make them head. Their menu and their Workflows change too.'], notes: [{ kind: 'stop', text: 'Heads can add and remove their own members. Only you can add or remove a head.' }] },
-      { title: 'Remove access', icon: 'lock', link: STAFF, do: ['Remove the login. They are signed out everywhere at once.'] },
+      { title: 'Change the role', icon: 'edit', link: STAFF, do: ['Press **Edit** to move them to another team or make them head. Their menu and their Workflows change too.'], notes: [{ kind: 'stop', text: 'Heads can add and remove their own members. Only you or HR can add or remove a head.' }] },
+      { title: 'Remove access', icon: 'lock', link: STAFF, do: ['Press **Remove access**. They are signed out everywhere at once.', 'To pause someone, give access back or make an Admin, open **Logins** in the HR section.'] },
     ],
   },
   {

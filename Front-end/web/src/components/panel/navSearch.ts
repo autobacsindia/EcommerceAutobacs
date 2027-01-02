@@ -105,6 +105,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
   '/hr/reasons': 'alarm late reasons',
   '/hr/late-early': 'attendance late early report punctuality',
   '/hr/employees': 'staff people team members',
+  '/hr/logins': 'password username access admin pause block sign out staff account',
   '/hr/payroll': 'salary salaries pay slip wages payslip',
   '/hr/careers': 'jobs hiring applications vacancies',
   '/hr/announcements': 'notice notices circular news broadcast message all staff',

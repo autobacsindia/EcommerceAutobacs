@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { RefreshCw, UserPlus, UserMinus, X, Mail, KeyRound, Copy, Building2, Pencil, Eye, EyeOff } from 'lucide-react';
+import { RefreshCw, UserPlus, UserMinus, X, Mail, KeyRound, Building2, Pencil } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { useAuth } from '@/context/AuthContext';
 import { formatDateIST } from '@/lib/datetime';
@@ -11,9 +11,11 @@ import { ListClear, ListResultLine, ListSearch, ListSelect } from '@/components/
 // The team list lives in lib/staffTeams.ts. Imported for this file's own use and
 // re-exported, because several screens already import it from this module.
 import { STAFF_TEAM_LABELS, type StaffTeam } from '@/lib/staffTeams';
+import { USERNAME_PATTERN, generateTempPassword } from '@/lib/staffPassword';
+import { OneTimePassword, type Credentials } from './OneTimePassword';
 import { WaplifyAgentCell, useWaplifyAgentLinks } from './whatsapp/WaplifyAgentPicker';
 
-export { STAFF_TEAM_LABELS };
+export { STAFF_TEAM_LABELS, generateTempPassword };
 export type { StaffTeam };
 
 type Member = {
@@ -23,8 +25,8 @@ type Member = {
   subRole?: string | null;
   /** "GTM head", "GTM lead", "Procurement head", "Member"… */
   roleLabel?: string | null;
-  /** The admin (anyone) or this person's head may look their password up. */
-  canViewPassword?: boolean;
+  /** Switched off for now by HR or an admin. */
+  paused?: boolean;
   /** Their last day (YYYY-MM-DD) once it has passed and access is still on. */
   leftOn?: string | null;
 };
@@ -36,24 +38,6 @@ const GTM_ROLES = [
   { value: 'support', label: 'Customer support', hint: 'Can sign in and use team chat; tools coming soon' },
 ] as const;
 
-/** Same rule the server enforces (config/staff.js). */
-const USERNAME_PATTERN = '[a-z0-9][a-z0-9._\\-]{1,28}[a-z0-9]';
-
-/**
- * A password for a company account. Random, with no look-alike characters,
- * since it is read out or typed from a note. The person keeps using it until
- * the admin changes it.
- */
-export function generateTempPassword(length = 12): string {
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
-  const bytes = new Uint32Array(length);
-  crypto.getRandomValues(bytes);
-  const core = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
-  return `${core}#7`;
-}
-
-/** Sign-in details shown once after creating or resetting a company account. */
-type Credentials = { name: string; username: string; password: string; reset: boolean };
 type Invite = { id: string; name: string; email: string; phone: string; isHead: boolean; expiresAt: string; expired: boolean };
 type TeamResponse = {
   success: boolean;
@@ -121,8 +105,6 @@ export default function TeamMembersPanel({
   const [credentials, setCredentials] = useState<Credentials | null>(null);
   // The member whose password is being changed, and the new one being typed.
   const [changing, setChanging] = useState<{ member: Member; password: string } | null>(null);
-  // Bumped after a password change so every Password cell forgets what it showed.
-  const [passwordVersion, setPasswordVersion] = useState(0);
   // Admin: the member being edited (name, mobile, username, team, head, GTM role).
   const [editing, setEditing] = useState<{
     member: Member; name: string; phone: string; username: string; team: StaffTeam; isHead: boolean; subRole: string;
@@ -203,7 +185,6 @@ export default function TeamMembersPanel({
       await apiClient.post(`/staff/members/${member.id}/password`, { password });
       setCredentials({ name: member.name, username: member.username || '', password, reset: true });
       setChanging(null);
-      setPasswordVersion((v) => v + 1);
     } catch (err) {
       setError(errorMessage(err, 'Could not change the password.'));
     } finally {
@@ -252,7 +233,7 @@ export default function TeamMembersPanel({
   }
 
   async function remove(member: Member) {
-    if (!window.confirm(`Delete ${member.name} from the ${data?.teamLabel} team? They are signed out at once and can no longer sign in. Their past work (orders, chats, approvals) stays and still shows their name.`)) return;
+    if (!window.confirm(`Remove ${member.name} from the ${data?.teamLabel} team? They are signed out at once and can no longer sign in. Their past work (orders, chats, approvals) stays and still shows their name.`)) return;
     setBusy(true); setError(''); setNotice(''); setWarning('');
     try {
       await apiClient.post(`/staff/members/${member.id}/deactivate`, {});
@@ -300,24 +281,7 @@ export default function TeamMembersPanel({
       {notice && <p className="rounded-lg bg-green-50 px-4 py-3 text-sm text-green-800">{notice}</p>}
       {warning && <p className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">{warning}</p>}
 
-      {credentials && (
-        <div className="rounded-lg border border-green-300 bg-green-50 p-4 text-sm text-green-900" role="status">
-          <p className="font-semibold">
-            {credentials.reset ? `New password for ${credentials.name}` : `Account created for ${credentials.name}`}
-          </p>
-          <p className="mt-1">Give them these details. The password is shown only now — keep it somewhere safe. They sign in with it until you change it.</p>
-          <dl className="mt-3 grid max-w-md grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2">
-            <dt className="text-green-800">Username</dt>
-            <dd className="font-mono font-semibold">{credentials.username}</dd>
-            <CopyButton value={credentials.username} label="Copy username" />
-            <dt className="text-green-800">Password</dt>
-            <dd className="font-mono font-semibold">{credentials.password}</dd>
-            <CopyButton value={credentials.password} label="Copy password" />
-          </dl>
-          <p className="mt-3 text-xs text-green-800">Sign-in page: autobacsindia.com/login</p>
-          <button type="button" onClick={() => setCredentials(null)} className="mt-3 text-xs font-semibold underline">Done — hide these details</button>
-        </div>
-      )}
+      {credentials && <OneTimePassword credentials={credentials} onHide={() => setCredentials(null)} />}
 
       {changing && (
         <form onSubmit={changePassword} className="rounded-lg border border-blue-200 bg-blue-50 p-4" aria-label={`Change password for ${changing.member.name}`}>
@@ -508,7 +472,7 @@ export default function TeamMembersPanel({
                 />
                 Make this person the {isGtm ? 'GTM head' : 'team head'} (they can add and remove members)
               </label>
-            ) : <span className="text-xs text-gray-500">Only you (or the admin) can change this password later.</span>}
+            ) : <span className="text-xs text-gray-500">You, HR or an admin can set a new password later.</span>}
             <button
               type="submit"
               disabled={busy}
@@ -597,7 +561,6 @@ export default function TeamMembersPanel({
               <th className="px-4 py-3">Login</th>
               <th className="px-4 py-3">Mobile</th>
               <th className="px-4 py-3">Role</th>
-              <th className="px-4 py-3">Password</th>
               {showAgents && <th className="px-4 py-3">Waplify agent</th>}
               <th className="px-4 py-3">Added</th>
               <th className="px-4 py-3" />
@@ -605,12 +568,13 @@ export default function TeamMembersPanel({
           </thead>
           <tbody className="divide-y">
             {loading && !data ? (
-              <tr><td colSpan={showAgents ? 8 : 7} className="px-4 py-6 text-center text-gray-500">Loading…</td></tr>
+              <tr><td colSpan={showAgents ? 7 : 6} className="px-4 py-6 text-center text-gray-500">Loading…</td></tr>
             ) : members.length ? members.map((m) => (
               <tr key={m.id}>
                 <td className="px-4 py-3 font-medium text-gray-900">
                   {m.name}
                   {m.leftOn && <span className="ml-2 whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">Left {formatDateIST(m.leftOn)}</span>}
+                  {m.paused && <span className="ml-2 whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-900">Paused</span>}
                 </td>
                 <td className="px-4 py-3 text-gray-700">
                   {m.companyAccount ? (
@@ -625,11 +589,6 @@ export default function TeamMembersPanel({
                   <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${m.isHead ? 'bg-purple-100 text-purple-800' : 'bg-gray-100 text-gray-700'}`}>
                     {m.roleLabel || (m.isHead ? 'Head' : 'Member')}
                   </span>
-                </td>
-                <td className="whitespace-nowrap px-4 py-3">
-                  {m.canViewPassword
-                    ? <PasswordCell key={`${m.id}:${passwordVersion}`} member={m} />
-                    : <span className="text-gray-400">—</span>}
                 </td>
                 {showAgents && (
                   <td className="px-4 py-3">
@@ -668,13 +627,13 @@ export default function TeamMembersPanel({
                       disabled={busy}
                       className="inline-flex items-center gap-1 rounded-md border border-red-300 px-2 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
                     >
-                      <UserMinus className="h-3.5 w-3.5" /> {isAdminView ? 'Delete' : 'Remove access'}
+                      <UserMinus className="h-3.5 w-3.5" /> Remove access
                     </button>
                   )}
                 </td>
               </tr>
             )) : (
-              <tr><td colSpan={showAgents ? 8 : 7} className="px-4 py-6 text-center text-gray-500">
+              <tr><td colSpan={showAgents ? 7 : 6} className="px-4 py-6 text-center text-gray-500">
                 {membersFiltered ? 'No one matches — try fewer words or clear the filters.' : 'No one on this team yet.'}
               </td></tr>
             )}
@@ -716,85 +675,3 @@ export default function TeamMembersPanel({
     </div>
   );
 }
-
-/** Copy one credential to the clipboard, confirming briefly. */
-function CopyButton({ value, label }: { value: string; label: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(value);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 1500);
-        } catch { /* clipboard blocked — the value is on screen to copy by hand */ }
-      }}
-      className="inline-flex items-center gap-1 rounded border border-green-400 px-2 py-0.5 text-xs font-medium hover:bg-green-100"
-    >
-      <Copy className="h-3 w-3" /> {copied ? 'Copied' : 'Copy'}
-    </button>
-  );
-}
-
-/** How long a shown password stays on screen before it hides itself. */
-const SHOW_FOR_MS = 30_000;
-
-/**
- * One staff member's password, hidden until asked for. "Show" fetches it from the
- * server each time (every look-up is logged there) and it hides again after
- * SHOW_FOR_MS. A password set before passwords were kept, or changed some other
- * way since, cannot be shown: the cell says to set a new one.
- */
-function PasswordCell({ member }: { member: Member }) {
-  const [state, setState] = useState<{ status: 'hidden' | 'loading' | 'shown' | 'missing' | 'error'; password?: string; message?: string }>({ status: 'hidden' });
-
-  useEffect(() => {
-    if (state.status !== 'shown') return;
-    const t = setTimeout(() => setState({ status: 'hidden' }), SHOW_FOR_MS);
-    return () => clearTimeout(t);
-  }, [state.status]);
-
-  async function show() {
-    setState({ status: 'loading' });
-    try {
-      const res = await apiClient.get<{ password: string | null }>(`/staff/members/${member.id}/password`);
-      setState(res.password ? { status: 'shown', password: res.password } : { status: 'missing' });
-    } catch (err) {
-      setState({ status: 'error', message: errorMessage(err, 'Could not load the password.') });
-    }
-  }
-
-  const button = 'inline-flex items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50';
-  if (state.status === 'shown') {
-    return (
-      <span className="inline-flex items-center gap-2">
-        <span className="rounded bg-amber-50 px-1.5 py-0.5 font-mono text-gray-900" aria-label={`${member.name}'s password`}>{state.password}</span>
-        <button type="button" className={button} onClick={() => navigator.clipboard?.writeText(state.password || '').catch(() => {})}>
-          <Copy className="h-3.5 w-3.5" /> Copy
-        </button>
-        <button type="button" className={button} onClick={() => setState({ status: 'hidden' })}>
-          <EyeOff className="h-3.5 w-3.5" /> Hide
-        </button>
-      </span>
-    );
-  }
-  if (state.status === 'missing') {
-    return (
-      <span className="text-xs text-gray-500" title="Passwords set before this feature, or changed with a 'forgot password' link, are not kept.">
-        Not saved — {member.companyAccount ? 'use Change password' : 'set when they next change it'}
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-2">
-      <span className="font-mono text-gray-400" aria-hidden>••••••••</span>
-      <button type="button" className={button} onClick={show} disabled={state.status === 'loading'} aria-label={`Show ${member.name}'s password`}>
-        <Eye className="h-3.5 w-3.5" /> {state.status === 'loading' ? 'Loading…' : 'Show'}
-      </button>
-      {state.status === 'error' && <span role="alert" className="text-xs text-red-700">{state.message}</span>}
-    </span>
-  );
-}
-

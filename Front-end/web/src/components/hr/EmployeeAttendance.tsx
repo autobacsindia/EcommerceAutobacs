@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type FormEvent } from 'react';
+import { Fragment, useRef, useState, type FormEvent } from 'react';
 import { ChevronLeft, ChevronRight, Plus, ScanFace } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { hrApi } from '@/lib/hr/api';
@@ -9,6 +9,7 @@ import { hoursOn, useOfficeHours } from '@/hooks/queries/useOfficeHours';
 import { describeHrError } from '@/lib/hr/errors';
 import { currentMonthIST, dayLabel, minutesLabel, monthLabel, shiftMonth, timeLabel, todayIST } from '@/lib/hr/format';
 import type { AttendanceDay, FaceStatus, ManualPunchType } from '@/lib/hr/types';
+import DayEditor, { PUNCH_LABEL, PUNCH_TYPES } from './DayEditor';
 import StatusChip, { type ChipTone } from './StatusChip';
 import { HrErrorState, HrLoading, hrBtnGhost, hrBtnPrimary, hrCard, hrInput, hrTable, hrTd, hrTh } from './HrStates';
 
@@ -25,19 +26,13 @@ const DAY_LABEL: Record<string, { label: string; tone: ChipTone }> = {
 
 export function dayChip(d: AttendanceDay): { label: string; tone: ChipTone } {
   if (d.needsReview) return { label: 'Needs review', tone: 'warn' };
+  if (d.noClock && d.status === 'present' && !d.firstIn) return { label: 'Counted as present', tone: 'muted' };
   const base = DAY_LABEL[d.status] ?? { label: d.status, tone: 'muted' as ChipTone };
   const worked = d.status === 'present' || d.status === 'half_day';
   if (worked && d.workFromHome) return { ...base, label: `${base.label} · from home` };
   if (worked && d.onDuty) return { ...base, label: `${base.label} · on-duty` };
   return base;
 }
-
-const PUNCH_OPTIONS: { value: ManualPunchType; label: string }[] = [
-  { value: 'in', label: 'Clock in' },
-  { value: 'out', label: 'Clock out' },
-  { value: 'break_start', label: 'Break start' },
-  { value: 'break_end', label: 'Break end' },
-];
 
 /** 'YYYY-MM-DD' + 'HH:MM' (India time) → an ISO instant. */
 export const istToIso = (date: string, time: string): string => new Date(`${date}T${time}:00+05:30`).toISOString();
@@ -87,7 +82,7 @@ function AddPunch({ employeeId, onDone }: { employeeId: string; onDone: () => vo
       </label>
       <label className="text-xs text-gray-600">Punch
         <select value={type} onChange={(e) => { setType(e.target.value as ManualPunchType); idRef.current = newPunchId(); }} className={hrInput} disabled={busy}>
-          {PUNCH_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          {PUNCH_TYPES.map((t) => <option key={t} value={t}>{PUNCH_LABEL[t]}</option>)}
         </select>
       </label>
       <label className="text-xs text-gray-600">Time (India)
@@ -109,6 +104,7 @@ function AddPunch({ employeeId, onDone }: { employeeId: string; onDone: () => vo
 export function EmployeeAttendance({ employeeId, readOnly = false, manual = false }: { employeeId: string; readOnly?: boolean; manual?: boolean }) {
   const [month, setMonth] = useState(() => currentMonthIST());
   const [adding, setAdding] = useState(false);
+  const [fixing, setFixing] = useState<string | null>(null);
   const q = useQuery({ queryKey: hrKeys.employeeMonth(employeeId, month), queryFn: () => hrApi.employeeMonth(employeeId, month), retry: false });
   const days = (q.data?.days ?? []).filter((d) => d.date <= todayIST());
   const s = q.data?.summary;
@@ -139,12 +135,13 @@ export function EmployeeAttendance({ employeeId, readOnly = false, manual = fals
           {!days.length ? <p className="text-sm text-gray-500">No days recorded in this month yet.</p> : (
             <div className="overflow-x-auto">
               <table className={`${hrTable} min-w-[640px]`}>
-                <thead><tr><th className={hrTh}>Day</th><th className={hrTh}>Status</th><th className={hrTh}>In – out</th><th className={hrTh}>Worked</th><th className={hrTh}>Late</th></tr></thead>
+                <thead><tr><th className={hrTh}>Day</th><th className={hrTh}>Status</th><th className={hrTh}>In – out</th><th className={hrTh}>Worked</th><th className={hrTh}>Late</th>{!readOnly && <th className={hrTh}><span className="sr-only">Change</span></th>}</tr></thead>
                 <tbody>
                   {days.map((d) => {
                     const c = dayChip(d);
                     return (
-                      <tr key={d.date}>
+                      <Fragment key={d.date}>
+                      <tr>
                         <td className={`${hrTd} whitespace-nowrap`}>{dayLabel(d.date)}</td>
                         <td className={hrTd}><StatusChip tone={c.tone}>{c.label}</StatusChip>{d.autoClosed && <span className="ml-1 text-xs text-gray-500">auto-closed</span>}</td>
                         <td className={`${hrTd} whitespace-nowrap`}>{d.firstIn ? `${timeLabel(d.firstIn)} – ${d.lastOut ? timeLabel(d.lastOut) : '…'}` : '—'}</td>
@@ -152,7 +149,16 @@ export function EmployeeAttendance({ employeeId, readOnly = false, manual = fals
                         <td className={`${hrTd} text-xs`}>
                           {d.isLate ? `Late ${d.lateMinutes}m` : ''}
                         </td>
+                        {!readOnly && (
+                          <td className={`${hrTd} text-right`}>
+                            <button type="button" className={hrBtnGhost} aria-expanded={fixing === d.date} aria-label={`Change times on ${dayLabel(d.date)}`} onClick={() => setFixing(fixing === d.date ? null : d.date)}>Change</button>
+                          </td>
+                        )}
                       </tr>
+                      {fixing === d.date && !readOnly && (
+                        <tr><td colSpan={6} className={hrTd}><DayEditor employeeId={employeeId} date={d.date} onClose={() => setFixing(null)} onSaved={() => setFixing(null)} /></td></tr>
+                      )}
+                      </Fragment>
                     );
                   })}
                 </tbody>

@@ -51,5 +51,9 @@ export function describeHrError(err: unknown): HrErrorView {
   return { kind: 'other', title: 'Something went wrong', message: 'We could not load this. Check your connection and try again.' };
 }
 
+/** What went wrong, in the server's own words when it refused this person ("This is your own record…"). */
+export const hrErrorText = (err: unknown): string =>
+  (statusOf(err) === 403 && messageOf(err)) || describeHrError(err).message;
+
 /** True when the endpoint simply isn't deployed yet. */
 export const isComingSoon = (err: unknown): boolean => describeHrError(err).kind === 'comingSoon';
