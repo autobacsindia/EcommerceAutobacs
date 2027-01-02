@@ -20,20 +20,27 @@ import { computeDay, FALLBACK_SHIFT } from './dayRules.js';
 import { DAY_NO_OVERTIME } from './noOvertime.js';
 import { calendarFacts } from './calendar.js';
 import { istDate, monthOf, addDays } from './time.js';
+import { noClockOn, shiftAsOf, shiftIdOn, shiftIdsOf } from './workPlan.js';
 
 const MAX_RECOMPUTE_DAYS = 62;
 // What payroll reads: a change to any of these after the lock is an arrears line.
 const PAYROLL_FIELDS = ['status', 'workedMinutes', 'isLate', 'lateMark', 'earlyMark'];
 
-/** The employee's shift, else the company default, else the built-in default. */
-export async function shiftFor(employee, session = null) {
-  if (employee?.shift) {
-    const s = await attendanceSetupRepository.findShiftById(employee.shift);
-    if (s && s.active) return s;
-  }
-  void session;
-  return (await attendanceSetupRepository.findDefaultShift()) || FALLBACK_SHIFT;
+/**
+ * (date) → the shift the employee works that day, by the rules of that day: their own,
+ * else the company default, else the built-in one. Read once, asked for as many days as needed.
+ */
+export async function shiftsFor(employee) {
+  const ids = shiftIdsOf(employee);
+  const set = ids.filter(Boolean);
+  const rows = set.length ? await attendanceSetupRepository.findActiveShiftsByIds(set) : [];
+  const own = new Map(rows.map((s) => [String(s._id), s]));
+  const fallback = ids.every((id) => own.has(id)) ? null : await attendanceSetupRepository.findDefaultShift();
+  return (date) => shiftAsOf(own.get(shiftIdOn(employee, date)) || fallback || FALLBACK_SHIFT, date);
 }
+
+/** The employee's shift on `date` (today when not given). */
+export const shiftFor = async (employee, date = istDate(new Date())) => (await shiftsFor(employee))(date);
 
 const payrollChanged = (before, after) => !before
   || PAYROLL_FIELDS.some((f) => String(before[f] ?? '') !== String(after[f] ?? ''));
@@ -49,7 +56,7 @@ export async function recomputeDay(employee, date, {
   // Callers that already hold an input pass it in (the punch path does); the
   // rest is read here. Sequential on purpose: operations on one transaction
   // session must not run concurrently.
-  const theShift = shift || await shiftFor(employee, session);
+  const theShift = shift || await shiftFor(employee, date);
   const dayPunches = punches || await attendancePunchRepository.listForDay(employee._id, date, session);
   const before = existing !== undefined ? existing : await attendanceDayRepository.find(employee._id, date, session);
   // An existing row carries the lock itself (markMonthLocked flags every row,
@@ -67,6 +74,7 @@ export async function recomputeDay(employee, date, {
     holiday: holidays.has(date),
     onDuty: onDutyByDate?.get(date) || null,
     earlyOut: earlyOutByDate?.get(date) || null,
+    noClock: noClockOn(employee, date),
     today: istDate(now),
   });
   const set = {
@@ -85,17 +93,20 @@ export async function recomputeDay(employee, date, {
 /**
  * Recompute every day in [from, to] for one employee (leave decisions, holiday
  * edits). Exported for the leave module (services/hr/leave notifyAttendance).
+ * `storedOnly`: leave days nobody clocked on without a row; they are worked out when read.
  */
-export async function recomputeDays(employeeId, from, to, { now = new Date() } = {}) {
+export async function recomputeDays(employeeId, from, to, { now = new Date(), storedOnly = false } = {}) {
   if (!DATE_RE.test(from) || !DATE_RE.test(to) || to < from) throw new AppError('from/to must be dates with from ≤ to', 400, { expose: true });
   const employee = await employeeRepository.findById(employeeId);
   if (!employee) return { recomputed: 0 };
-  const shift = await shiftFor(employee);
+  const shiftAt = await shiftsFor(employee);
   let n = 0;
   for (let d = from; d <= to && n < MAX_RECOMPUTE_DAYS; d = addDays(d, 1)) {
     // Only past days and today: a future day has no attendance to show yet.
     if (d > istDate(now)) break;
-    await recomputeDay(employee, d, { now, shift });
+    const existing = storedOnly ? await attendanceDayRepository.find(employee._id, d) : undefined;
+    if (storedOnly && !existing) continue;
+    await recomputeDay(employee, d, { now, shift: shiftAt(d), existing });
     n += 1;
   }
   return { recomputed: n };
@@ -105,6 +116,7 @@ export const shapeDay = (d) => (d ? {
   date: d.date,
   status: d.status,
   onDuty: d.onDuty || null,
+  noClock: !!d.noClock,
   workFromHome: d.workFromHome || null,
   firstIn: d.firstIn || null,
   lastOut: d.lastOut || null,

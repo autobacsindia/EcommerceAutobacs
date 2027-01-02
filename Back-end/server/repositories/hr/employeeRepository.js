@@ -39,6 +39,12 @@ const employeeRepository = {
     },
     { new: true, runValidators: true, session, ...(tickLogin ? { arrayFilters: [{ 'ob.key': 'login', 'ob.done': false }] } : {}) },
   ).lean(),
+  /** Phone alert choices. No `rev`: nobody else edits them, and an open profile form must still save. */
+  setAlerts: (id, alerts) => EmployeeProfile.updateOne({ _id: id }, { $set: { alerts } }),
+  /** When clocking in is not needed, for whoever has this login (becoming or leaving Admin). */
+  setNoClock: (id, rev, noClock, session) => EmployeeProfile.findOneAndUpdate(
+    { _id: id, rev }, { $set: { noClock }, $inc: { rev: 1 } }, { new: true, runValidators: true, session },
+  ).lean(),
   setOnboardingItem: (id, key, done, actorId, at) => EmployeeProfile.findOneAndUpdate(
     { _id: id, 'onboarding.key': key, status: { $ne: 'exited' } },
     {

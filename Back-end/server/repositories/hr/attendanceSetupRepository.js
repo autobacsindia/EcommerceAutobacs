@@ -34,6 +34,7 @@ const attendanceSetupRepository = {
   // ── Shifts ───────────────────────────────────────────────────────────────
   listShifts: (query, { sort, limit }) => HrShift.find(query).sort(sort).limit(limit).lean(),
   findShiftById: (id) => HrShift.findById(id).lean(),
+  findActiveShiftsByIds: (ids) => HrShift.find({ _id: { $in: ids }, active: true }).limit(100).lean(),
   findDefaultShift: () => HrShift.findOne({ isDefault: true, active: true }).lean(),
   createShift: async (doc, session = null) => {
     const [row] = await HrShift.create([doc], session ? { session } : {});

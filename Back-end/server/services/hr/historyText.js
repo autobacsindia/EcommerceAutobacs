@@ -57,6 +57,8 @@ const ACTIONS = {
   'correction.cancelled': 'Attendance fix request cancelled',
   'correction.approved': 'Attendance fix approved',
   'correction.rejected': 'Attendance fix rejected',
+  'employee.alerts': 'Notification choices changed',
+  'attendance.day_corrected': 'Clock-in times corrected',
   'punch.manual': 'Clock-in or clock-out added by hand',
   'punch.accepted': 'Held clock-in accepted',
   'punch.rejected': 'Held clock-in rejected',
@@ -118,6 +120,9 @@ export const roleText = (role) => (Object.hasOwn(ROLES, role) ? ROLES[role] : ''
 
 const MAX_VALUE = 120;
 const ID = /^[a-f\d]{24}$/i;
+const whenText = (iso) => new Date(iso).toLocaleString('en-IN', {
+  day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata',
+});
 /** One value, short; an id or a structure says nothing to a person, so null. */
 function valueText(field, v) {
   if (v === null || v === undefined || v === '') return '';
@@ -125,11 +130,14 @@ function valueText(field, v) {
   if (/Paise$/.test(field) && Number.isFinite(Number(v))) return `₹${(Number(v) / 100).toLocaleString('en-IN')}`;
   if (typeof v === 'number') return String(v);
   if (typeof v !== 'string' || ID.test(v)) return null;
+  if (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(v)) return whenText(v);
   const s = /^[a-z]+(_[a-z]+)+$/.test(v) ? v.replace(/_/g, ' ') : v;
   return s.length > MAX_VALUE ? `${s.slice(0, MAX_VALUE)}…` : s;
 }
 
 const FIELDS = {
+  shift: 'Shift', clockNeeded: 'Must clock in', 'alerts.clock': 'Own clock-in reminders', 'alerts.team': 'Alerts about unanswered alarms', 'alerts.tasks': 'Task alerts', 'alerts.news': 'Announcement alerts',
+  in: 'Clock in', out: 'Clock out', break_start: 'Break start', break_end: 'Break end',
   name: 'Name', isHead: 'Team head', subRole: 'GTM role', status: 'Status', teamClash: 'Team clash', components: 'Salary parts', effectiveFrom: 'From', lastDay: 'Last day', joinDate: 'Joining date', anywhereAllowed: 'May clock in anywhere', manualAttendance: 'Attendance by hand', uan: 'UAN (PF)', pan: 'PAN', bank: 'Bank details', dob: 'Date of birth',
 };
 

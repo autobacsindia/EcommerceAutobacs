@@ -25,6 +25,8 @@ const AttendanceDaySchema = new mongoose.Schema({
   onDuty: { type: String, enum: [...ON_DUTY_SESSIONS, null], default: null },
   // Approved work from home on this day. A label only: the punches decide the status.
   workFromHome: { type: String, enum: [...ON_DUTY_SESSIONS, null], default: null },
+  // Clocking in was not needed that day (an admin; EmployeeProfile.noClock), so it counts as present.
+  noClock: { type: Boolean, default: false },
   firstIn: { type: Date, default: null },
   lastOut: { type: Date, default: null },
   workedMinutes: { type: Number, default: 0, min: 0 },

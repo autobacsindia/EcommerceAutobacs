@@ -13,13 +13,14 @@ import attendancePunchRepository from '../../../repositories/hr/attendancePunchR
 import { sitesFor } from './sitesFor.js';
 import { MONTH_RE } from '../../../config/hr.js';
 import { isHrOrAdmin, isActiveStaffUser } from '../../../middleware/hrAuth.js';
-import { adminUserIds, isAdminEmployee } from './adminExempt.js';
+import { getsReminders, isOffice, officeUserIds } from './adminExempt.js';
 import { listEmployees } from '../employeeService.js';
 import { faceStatus } from '../face/faceService.js';
 import { fail } from './errors.js';
 import { computeDay, stateAfter, NEXT_TYPES } from './dayRules.js';
-import { shapeDay, shiftFor } from './dayService.js';
+import { shapeDay, shiftsFor } from './dayService.js';
 import { calendarFacts } from './calendar.js';
+import { noClockOn } from './workPlan.js';
 import { shapePunch, workdayFor } from './punchService.js';
 import { listDevices } from './devices.js';
 import { istDate, monthDates, addDays, weekday, shiftOn } from './time.js';
@@ -38,7 +39,8 @@ export async function loadMonth(employee, month, now = new Date()) {
   if (!MONTH_RE.test(String(month))) throw fail('month must look like 2026-12', 400);
   const today = istDate(now);
   const dates = monthDates(month).filter((d) => d <= today);
-  const shift = await shiftFor(employee);
+  const shiftAt = await shiftsFor(employee);
+  const shift = shiftAt(dates[dates.length - 1] || `${month}-01`); // the latest, for the shift length
   if (!dates.length) return { days: [], shift, facts: { leaveByDate: new Map(), holidays: new Set(), onDutyByDate: new Map(), homeByDate: new Map() } };
   const [rows, facts] = await Promise.all([
     attendanceDayRepository.listMonth(employee._id, month),
@@ -49,7 +51,7 @@ export async function loadMonth(employee, month, now = new Date()) {
     const stored = byDate.get(date);
     if (stored) return { ...shapeDay(stored), stored: true };
     const c = computeDay({
-      date, shift, punches: [], leave: facts.leaveByDate.get(date) || null, holiday: facts.holidays.has(date), onDuty: facts.onDutyByDate?.get(date) || null, today,
+      date, shift: shiftAt(date), noClock: noClockOn(employee, date), punches: [], leave: facts.leaveByDate.get(date) || null, holiday: facts.holidays.has(date), onDuty: facts.onDutyByDate?.get(date) || null, today,
     });
     return {
       ...shapeDay({
@@ -219,13 +221,14 @@ export const ALARM_PLAN_DAYS = 8;
  * Days in [from, from + days) the clock-in alarm must stay quiet, and why.
  * Pure (unit-tested): weekly off, holiday, full leave, half-day leave (the
  * second half may be when they come in, so no "not clocked in" alarm either).
+ * `shift`: the shift, or (date) → the shift of that day.
  */
 export function quietDays(from, days, shift, { holidays = new Set(), leaveByDate = new Map(), onDutyByDate = new Map() } = {}) {
   const out = {};
   for (let i = 0; i < days; i += 1) {
     const d = addDays(from, i);
     if (holidays.has(d)) out[d] = 'holiday';
-    else if ((shift.weeklyOff || []).includes(weekday(d))) out[d] = 'weekly_off';
+    else if (((typeof shift === 'function' ? shift(d) : shift).weeklyOff || []).includes(weekday(d))) out[d] = 'weekly_off';
     else if ((leaveByDate.get(d)?.halves || 0) >= 2) out[d] = 'leave';
     else if ((leaveByDate.get(d)?.halves || 0) > 0) out[d] = 'half_leave';
     // Approved on-duty: they are working elsewhere, so no "not clocked in" alarm (a
@@ -241,7 +244,7 @@ export function alarmPlan({
 }) {
   const breaks = punches.filter((p) => p.type === 'break_start');
   const last = punches[punches.length - 1];
-  // `exempt` (an admin login): every alarm off, so the phone schedules and rings nothing.
+  // `exempt` (an admin or HR login that did not ask for alarms): every alarm off, so the phone schedules and rings nothing.
   return {
     enabled: {
       clockIn: !exempt && settings.alarmClockIn !== false,
@@ -279,9 +282,9 @@ export async function myStatus(employee, now = new Date()) {
   ]);
   const date = workdayFor('out', now, { [today]: todayPunches, [yesterday]: yesterdayPunches });
   const punches = date === today ? todayPunches : yesterdayPunches;
-  const [face, baseShift, sites, day, devices, settings, calendar, reasons] = await Promise.all([
+  const [face, shiftAt, sites, day, devices, settings, calendar, reasons] = await Promise.all([
     faceStatus(employee._id),
-    shiftFor(employee),
+    shiftsFor(employee),
     sitesFor(employee),
     attendanceDayRepository.find(employee._id, date),
     listDevices(employee._id),
@@ -289,22 +292,23 @@ export async function myStatus(employee, now = new Date()) {
     calendarFacts(employee._id, date, addDays(date, ALARM_PLAN_DAYS - 1), employee.workSites || []),
     myReasons(employee, date),
   ]);
-  const adminLogin = isAdminEmployee(employee, await adminUserIds());
+  const office = await officeUserIds();
   const state = stateAfter(punches);
-  const quiet = quietDays(date, ALARM_PLAN_DAYS, baseShift, calendar);
+  const quiet = quietDays(date, ALARM_PLAN_DAYS, shiftAt, calendar);
   // Once clocked out, the shift shown is the next working day's. The phone plans the coming
   // days' alarms from this one shift, so on the eve of a change of hours it must be the new one.
   const nextWorkday = Array.from({ length: ALARM_PLAN_DAYS - 1 }, (_, i) => addDays(date, i + 1)).find((d) => !quiet[d]);
-  const shift = shiftOn(state === 'out' && nextWorkday ? nextWorkday : date, baseShift);
+  const shown = state === 'out' && nextWorkday ? nextWorkday : date;
+  const shift = shiftOn(shown, shiftAt(shown));
   return {
     date,
     // The live clocks in the app run on this, not on a phone clock that may be wrong.
     now: now.toISOString(),
     face,
     manualAttendance: !!employee.manualAttendance,
-    // An approved home day opens the fence for that day. Apps already installed read
+    // An admin or HR may clock in anywhere. An approved home day opens the fence for that day. Apps already installed read
     // only `anywhereAllowed`, so it is folded in here; newer ones say "from home".
-    anywhereAllowed: !!employee.anywhereAllowed || calendar.homeByDate.has(date),
+    anywhereAllowed: isOffice(employee, office) || !!employee.anywhereAllowed || calendar.homeByDate.has(date),
     workFromHome: calendar.homeByDate.get(date) || null,
     shift: {
       id: shift._id ? String(shift._id) : null,
@@ -327,8 +331,8 @@ export async function myStatus(employee, now = new Date()) {
     },
     devices: devices.filter((d) => d.active || d.pendingApproval),
     alarms: alarmPlan({
-      settings, shift, punches, reasons, quiet, exempt: adminLogin,
-      startByDate: Object.fromEntries(Array.from({ length: ALARM_PLAN_DAYS }, (_, i) => addDays(date, i)).map((d) => [d, shiftOn(d, baseShift).start])),
+      settings, shift, punches, reasons, quiet, exempt: !getsReminders(employee, office) || noClockOn(employee, date),
+      startByDate: Object.fromEntries(Array.from({ length: ALARM_PLAN_DAYS }, (_, i) => addDays(date, i)).map((d) => [d, shiftOn(d, shiftAt(d)).start])),
     }),
   };
 }

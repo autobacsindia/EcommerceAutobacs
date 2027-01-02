@@ -35,7 +35,8 @@ import AppError from '../../../utils/AppError.js';
 import { sendExpoPush, ExpoTransportError, EXPO_TOKEN_RE } from './expoPush.js';
 import { unreadCount } from './inbox.js';
 import { openPathOf } from './openPath.js';
-import { adminUserIds, isAdminEmployee } from '../attendance/adminExempt.js';
+import { isMuted } from './alertChoices.js';
+import { getsReminders, officeUserIds } from '../attendance/adminExempt.js';
 
 export const HR_PUSH_JOB = 'hr-team-push';
 export const MAX_FAILURES = 3;
@@ -123,6 +124,11 @@ export async function deliverNotification(id, { fetchImpl } = {}) {
   if (!employee || employee.status === 'exited') {
     await teamPushRepository.finishNotification(n._id, { status: 'no_device', error: 'employee not active' });
     return { status: 'no_device' };
+  }
+  // Switched off by this admin or HR person: it stays in their list, the phone stays quiet.
+  if (await isMuted(employee, n.type)) {
+    await teamPushRepository.finishNotification(n._id, { status: 'no_device', error: 'switched off by the person' });
+    return { status: 'muted' };
   }
   const already = new Set(n.sentTo || []);
   const tokens = (await teamPushRepository.tokensFor(n.employee)).map((t) => t.token).filter((t) => !already.has(t));
@@ -273,6 +279,18 @@ export function notifyPunchRejected({ employeeId, punchId, date, punchType }) {
   });
 }
 
+/** HR put a day's clock-ins right. One per save. */
+export function notifyDayCorrected({ employeeId, date, editId }) {
+  return notifyEmployee({
+    employeeId,
+    type: 'correction_decided', // installed apps already know this kind
+    key: `day_edit:${employeeId}:${date}:${editId}`,
+    title: 'Your attendance was corrected',
+    body: `HR changed your clock-in times for ${fmtDate(date)}. Open the app to see the day.`,
+    path: '/history',
+  });
+}
+
 /** A payslip was released to the employee. One push per payslip. */
 export function notifyPayslipReady({ employeeId, month, payslipId }) {
   const [y, m] = String(month).split('-').map(Number);
@@ -352,17 +370,17 @@ const istDate = (now) => new Date(now.getTime() + 5.5 * 3600_000).toISOString().
 export async function sendMissedPunchReminders(now = new Date()) {
   const y = istDate(new Date(now.getTime() - 86_400_000));
   const days = await teamPushRepository.autoClosedDays(y);
-  // Admins are never chased about attendance (attendance/adminExempt.js).
-  const admins = days.length ? await adminUserIds() : new Set();
-  const emps = admins.size ? await employeeRepository.list(
+  // Admins and HR are not chased about attendance (attendance/adminExempt.js).
+  const office = days.length ? await officeUserIds() : new Set();
+  const emps = office.size ? await employeeRepository.list(
     { _id: { $in: [...new Set(days.map((d) => String(d.employee)))] } },
-    { select: 'user', sort: { _id: 1 }, limit: days.length },
+    { select: 'user alerts', sort: { _id: 1 }, limit: days.length },
   ) : [];
-  const adminEmployees = new Set(emps.filter((e) => isAdminEmployee(e, admins)).map((e) => String(e._id)));
+  const quiet = new Set(emps.filter((e) => !getsReminders(e, office)).map((e) => String(e._id)));
   let queued = 0;
   let duplicate = 0;
   for (const d of days) {
-    if (adminEmployees.has(String(d.employee))) continue;
+    if (quiet.has(String(d.employee))) continue;
     const r = await notifyMissedPunch({ employeeId: d.employee, date: d.date });
     if (r.status === 'queued') queued += 1;
     else if (r.status === 'duplicate') duplicate += 1;

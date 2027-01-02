@@ -83,7 +83,7 @@ export function summariseAttendanceMonth({
       case 'half_leave':
         if (paidLeave) { pay(0.5); b.paidLeaveDays += 0.5; } else { lop(0.5); b.unpaidLeaveDays += 0.5; }
         // The other half must be worked; not turning up for it is an unapproved half absence.
-        if (d.firstIn) { pay(0.5); b.presentDays += 0.5; } else { lop(0.5); b.absentDays += 0.5; absentUnapproved += 0.5; }
+        if (d.firstIn || d.noClock) { pay(0.5); b.presentDays += 0.5; } else { lop(0.5); b.absentDays += 0.5; absentUnapproved += 0.5; }
         break;
       case 'holiday': case 'holiday_worked': pay(1); b.holidayDays += 1; break;
       case 'weekly_off': pay(1); b.weeklyOffDays += 1; break;

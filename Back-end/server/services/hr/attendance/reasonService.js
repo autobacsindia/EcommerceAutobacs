@@ -21,7 +21,7 @@ import attendanceReasonRepository from '../../../repositories/hr/attendanceReaso
 import employeeRepository from '../../../repositories/hr/employeeRepository.js';
 import teamOverviewRepository from '../../../repositories/hr/teamOverviewRepository.js';
 import userRepository from '../../../repositories/userRepository.js';
-import { adminUserIds, isAdminEmployee } from './adminExempt.js';
+import { isOffice, officeUserIds } from './adminExempt.js';
 import { isAdminUser, isHrOrAdmin, isActiveStaffUser } from '../../../middleware/hrAuth.js';
 import {
   ALARM_KINDS, ALARM_CHOICES_BY_KIND, DATE_RE,
@@ -140,15 +140,13 @@ const CHOICE_TEXT = {
   other: 'outside the work site',
 };
 
-/** Bell note to the employee's active team head(s), never to the person themself. Never throws. */
+/** Bell note to the employee's active team head(s) and `watchers` (profiles), never to the person themself. Never throws. */
 export async function notifyHeads(employee, {
-  key, type, title, body, path = '/today',
+  key, type, title, body, path = '/today', watchers = [],
 }) {
   try {
-    if (!employee?.team) return { sent: 0 };
-    const heads = (await userRepository.findTeamHeads([employee.team])).filter((u) => !sameId(u._id, employee.user));
-    if (!heads.length) return { sent: 0 };
-    const profiles = await employeeRepository.findByUsers(heads.map((u) => u._id));
+    const heads = employee?.team ? (await userRepository.findTeamHeads([employee.team])).filter((u) => !sameId(u._id, employee.user)) : [];
+    const profiles = [...(heads.length ? await employeeRepository.findByUsers(heads.map((u) => u._id)) : []), ...watchers];
     let sent = 0;
     for (const p of profiles) {
       if (p.status === 'exited') continue;
@@ -359,7 +357,9 @@ export async function sendAlarmEscalations(now = new Date()) {
   };
   const repeats = Math.max(1, Number(settings.alarmRepeatTimes) || 3);
   const every = Math.max(1, Number(settings.alarmRepeatMinutes) || 5);
-  const admins = await adminUserIds();
+  const office = await officeUserIds();
+  // Admins and HR who asked to hear about everyone (notify/alertChoices.js).
+  const watchers = (await employeeRepository.findByUsers([...office], 'user status alerts')).filter((p) => p.alerts?.team === true);
 
   // 1. Left the work site, never answered.
   if (settings.alarmLeftArea !== false) {
@@ -373,9 +373,9 @@ export async function sendAlarmEscalations(now = new Date()) {
       const e = byId.get(String(r.employee));
       // Claim first: a second instance finds it taken and sends nothing.
       const claimed = await attendanceReasonRepository.markHeadNotified(r._id, now);
-      if (!claimed.modifiedCount || !e || e.status === 'exited' || isAdminEmployee(e, admins)) continue;
+      if (!claimed.modifiedCount || !e || e.status === 'exited' || isOffice(e, office)) continue;
       if (now - r.eventAt > (ESCALATE_WINDOW_MIN + (repeats - 1) * every) * MINUTE_MS) continue; // stale
-      await notifyHeads(e, { key: `alarm_head:left_area:${r._id}`, type: 'attendance_unanswered', ...ESCALATION_TEXT.left_area(e.name, r.eventAt) });
+      await notifyHeads(e, { key: `alarm_head:left_area:${r._id}`, type: 'attendance_unanswered', ...ESCALATION_TEXT.left_area(e.name, r.eventAt), watchers });
       result.leftArea += 1;
     }
   }
@@ -402,11 +402,11 @@ export async function sendAlarmEscalations(now = new Date()) {
       answersBy.get(k).push(a);
     }
     for (const e of employees) {
-      if (isAdminEmployee(e, admins)) continue; // admins are never chased
+      if (isOffice(e, office)) continue; // admins and HR are never chased
       const id = String(e._id);
-      const shift = shiftOf(e, facts.shifts, facts.defaultShift);
       const holidayDates = holidaysFor(facts.holidays, e.workSites);
       for (const date of dates) {
+        const shift = shiftOf(e, facts.shifts, facts.defaultShift, date);
         for (const kind of kinds) {
           result.checked += 1;
           const r = escalationDue({
@@ -422,7 +422,7 @@ export async function sendAlarmEscalations(now = new Date()) {
           });
           if (!r.due) continue;
           const sent = await notifyHeads(e, {
-            key: `alarm_head:${kind}:${id}:${date}:${r.round}`, type: 'attendance_unanswered', ...ESCALATION_TEXT[kind](e.name, r.at),
+            key: `alarm_head:${kind}:${id}:${date}:${r.round}`, type: 'attendance_unanswered', ...ESCALATION_TEXT[kind](e.name, r.at), watchers,
           });
           if (sent.sent) result.escalated += 1;
         }

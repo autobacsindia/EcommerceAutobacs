@@ -13,7 +13,7 @@ import LeaveType from '../../models/hr/LeaveType.js';
 import OnDutyRequest from '../../models/hr/OnDutyRequest.js';
 import HrHoliday from '../../models/hr/HrHoliday.js';
 
-const EMPLOYEE_FIELDS = 'user name employeeCode team designation manager shift workSites status manualAttendance';
+const EMPLOYEE_FIELDS = 'user name employeeCode team designation manager shift shiftChanges noClock alerts workSites status manualAttendance';
 
 const teamOverviewRepository = {
   /** Employees matching `query`, A→Z (uses hr_employee_status_name / team_status_name). `cap` + 1 to detect truncation. */
@@ -25,7 +25,7 @@ const teamOverviewRepository = {
     .select(EMPLOYEE_FIELDS).sort({ _id: 1 }).limit(limit).lean(),
 
   activeShifts: () => HrShift.find({ active: true })
-    .select('name start end graceMinutes weeklyOff isDefault').limit(200).lean(),
+    .select('name start end graceMinutes weeklyOff isDefault earlier').limit(200).lean(),
 
   /** Non-optional holidays in [from, to] (bounded: a few per month). */
   holidays: (from, to) => HrHoliday.find({ date: { $gte: from, $lte: to }, optional: false, kind: { $ne: 'work_from_home' } })

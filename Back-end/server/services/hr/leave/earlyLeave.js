@@ -107,7 +107,7 @@ const limitText = (n) => `You have used your ${n} early ${n === 1 ? 'leaving' : 
 /** What the form may offer for `date`: { ok, why, end, earliest, … }. The server checks again on submit. */
 export async function earlyLeaveOptions(employee, date = istToday(), now = new Date()) {
   if (!isValidDate(date)) throw fail('date must be a real day, YYYY-MM-DD', 400);
-  const [settings, shift, live] = await Promise.all([getHrSettings(), shiftFor(employee), usedIn(employee._id, date)]);
+  const [settings, shift, live] = await Promise.all([getHrSettings(), shiftFor(employee, date), usedIn(employee._id, date)]);
   const { maxMinutes, perMonth } = limitsOf(settings);
   const { start, end } = shiftOn(date, shift);
   const sameDay = live.find((r) => r.date === date);
@@ -140,7 +140,7 @@ export async function applyEarlyLeave(actor, employee, input = {}, { req = null,
   const existing = await earlyLeaveRequestRepository.findByClientId(employee._id, clientRequestId);
   if (existing) return { request: shapeEarlyLeave(existing), replay: true };
 
-  const [settings, shift] = await Promise.all([getHrSettings(), shiftFor(employee)]);
+  const [settings, shift] = await Promise.all([getHrSettings(), shiftFor(employee, date)]);
   const { maxMinutes, perMonth } = limitsOf(settings);
   if (!perMonth) throw fail('Leaving early is not switched on. Ask HR.', 422);
   const problem = await dayProblem(employee, date, shift, now);
@@ -260,7 +260,7 @@ export async function cancelEarlyLeave(actor, requestId, { asHr = false, reason 
   if (request.status === 'cancelled') return { request: shapeEarlyLeave(request, employee), replay: true };
   if (!LIVE_STATUSES.includes(request.status)) throw fail(`This request is already ${request.status}`, 409);
   const wasApproved = request.status === 'approved';
-  if (wasApproved && !asHr && leaveInstant(request.date, await shiftFor(employee), request.leaveAt) <= now) {
+  if (wasApproved && !asHr && leaveInstant(request.date, await shiftFor(employee, request.date), request.leaveAt) <= now) {
     throw fail('That time has already come. Ask HR to cancel it.', 422);
   }
   const updated = await inTransaction(async (session) => {

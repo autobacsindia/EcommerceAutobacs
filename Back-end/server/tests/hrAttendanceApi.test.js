@@ -623,6 +623,21 @@ describe('punch', () => {
     expect(r.res.body.punch.geo.verdict).toBe('anywhere_allowed');
   });
 
+  test('an admin and HR clock in from anywhere, with a weak signal and after a long jump; a fake location is still refused', async () => {
+    const mk = (who, code) => EmployeeProfile.create({
+      name: who.user.name, user: who.user._id, team: '', status: 'active', employeeCode: `${code}${n}`, createdBy: hr.user._id, workSites: [site.id], joinDate: '2020-01-01',
+    });
+    await mk(hr, 'EMP-H');
+    await enrolFace(hr.agent, [0, 0, 1, 0]);
+    const away = { lat: 19.07, lng: 72.87, accuracyM: 900 };
+    const first = await punchReq(hr.agent, { ...away, emb: [0, 0, 1, 0] });
+    expect(first.res.status).toBe(201);
+    expect(first.res.body.punch).toMatchObject({ status: 'accepted', geo: { verdict: 'anywhere_allowed' } });
+    const jump = await punchReq(hr.agent, { type: 'out', lat: 28.6, lng: 77.2, emb: [0, 0, 1, 0] });
+    expect(jump.res.body.punch.status).toBe('accepted');
+    expect((await punchReq(hr.agent, { ...away, mocked: true })).res.body.code).toBe('mocked_location');
+  });
+
   describe('work from home', () => {
     const FAR = { lat: 13.5, lng: 78.2 };
     const today = () => istDate(new Date());
@@ -980,7 +995,7 @@ describe('HR never decides their own attendance (owner, 2026-12-05)', () => {
   });
 
   test('their own held clock-in: HR is refused, the admin decides', async () => {
-    await enrolFace(hr.agent, ALICE_FACE);
+    await enrolFace(hr.agent, [0, 0, 1, 0]);
     const held = await punchReq(hr.agent, { offline: true, at: new Date(Date.now() - 30 * 3600000), purpose: 'offline' });
     expect(held.res.body.punch.status).toBe('pending_review');
     const id = (await AttendancePunch.findOne({ employee: hrP._id }).lean())._id;

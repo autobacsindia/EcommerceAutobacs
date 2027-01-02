@@ -21,6 +21,7 @@ import { calendarFacts, requestsOn } from './calendar.js';
 import { computeDay } from './dayRules.js';
 import { shapeDay, shiftFor } from './dayService.js';
 import { fail } from './errors.js';
+import { noClockOn } from './workPlan.js';
 import { istDate, shiftOn } from './time.js';
 import { inEmployment } from './viewService.js';
 
@@ -70,7 +71,7 @@ export async function dayDetail(actor, employee, date, now = new Date()) {
 
   const [stored, shift, facts, punches, corrections, reasons, requests] = await Promise.all([
     attendanceDayRepository.find(employee._id, date),
-    shiftFor(employee).then((s) => shiftOn(date, s)),
+    shiftFor(employee, date).then((s) => shiftOn(date, s)),
     calendarFacts(employee._id, date, date, employee.workSites || []),
     attendancePunchRepository.listForDay(employee._id, date),
     attendanceCorrectionRepository.list({ employee: employee._id, date }, { sort: { createdAt: -1, _id: -1 }, limit: MAX_CORRECTIONS }),
@@ -88,6 +89,7 @@ export async function dayDetail(actor, employee, date, now = new Date()) {
       holiday: facts.holidays.has(date),
       onDuty: facts.onDutyByDate.get(date) || null,
       earlyOut: facts.earlyOutByDate?.get(date) || null,
+      noClock: noClockOn(employee, date),
       today,
     }),
     date,

@@ -18,6 +18,8 @@ import employeeRepository from '../repositories/hr/employeeRepository.js';
 import departureRepository from '../repositories/staffDepartureRepository.js';
 import { changeLoginWithHistory } from './staffLoginHistory.js';
 import { publicMember } from './staffService.js';
+import { isClockFree, startClocking, stopClocking } from './hr/attendance/workPlan.js';
+import { recomputeDays } from './hr/attendance/dayService.js';
 import { formatIsoDateIST } from '../utils/datetime.js';
 import { STAFF_TEAMS, STAFF_TEAM_LABELS, GTM_SUB_ROLE_VALUES, isStaffTeam } from '../config/staff.js';
 import {
@@ -173,22 +175,42 @@ export async function restoreLogin(actor, userId, input = {}, req) {
   return shapeLoginRow(actor, saved);
 }
 
+/**
+ * An Admin need not clock in (owner, 2027-01-02): from today when they become one, and
+ * again from tomorrow when they stop. Saved with the change of role itself.
+ */
+async function setClockFree(userId, free, session) {
+  const profile = await employeeRepository.findByUser(userId);
+  if (!profile || free === isClockFree(profile.noClock)) return null;
+  const today = formatIsoDateIST(new Date());
+  const saved = await employeeRepository.setNoClock(profile._id, profile.rev || 0, (free ? stopClocking : startClocking)(profile.noClock, today), session);
+  if (!saved) throw fail(CHANGED, 409);
+  return saved;
+}
+
 /** POST /staff/members/:id/make-admin: an active staff member becomes an Admin. */
 export async function makeAdmin(actor, userId, { reason = '' } = {}, req) {
   if (!isAdminUser(actor)) throw fail('Only an administrator can make someone an Admin.', 403);
   const target = await loginToChange(actor, userId);
   if (isAdminUser(target)) return shapeLoginRow(actor, target);
   if (!isActiveStaffUser(target)) throw fail('Give this person access to a team first.', 409);
+  let excused = null;
   const saved = await changeLoginWithHistory({
     actor, userId: target._id, action: 'login.admin_given', reason, req, endSessions: true,
-    changes: [{ field: 'role', from: 'staff', to: 'admin' }],
-    write: (session) => userRepository.changeLogin(
-      target._id, stillIs(target),
-      // They leave their team: an Admin holds no team work, so their open tasks move on.
-      { set: { role: 'admin', 'staff.active': false, 'staff.deactivatedBy': actor._id, 'staff.deactivatedAt': new Date() }, endSessions: true }, session,
-    ),
+    changes: [{ field: 'role', from: 'staff', to: 'admin' }, { field: 'clockNeeded', from: true, to: false }],
+    write: async (session) => {
+      const user = await userRepository.changeLogin(
+        target._id, stillIs(target),
+        // They leave their team: an Admin holds no team work, so their open tasks move on.
+        { set: { role: 'admin', 'staff.active': false, 'staff.deactivatedBy': actor._id, 'staff.deactivatedAt': new Date() }, endSessions: true }, session,
+      );
+      excused = user ? await setClockFree(target._id, true, session) : null;
+      return user;
+    },
   });
   if (!saved) throw fail(CHANGED, 409);
+  // Today is worked out again without a late mark; any earlier day stays as it was.
+  if (excused) await recomputeDays(excused._id, formatIsoDateIST(new Date()), formatIsoDateIST(new Date()), { storedOnly: true });
   log(req, target, { change: 'admin_given', team: target.staff.team });
   return shapeLoginRow(actor, saved);
 }
@@ -204,7 +226,10 @@ export async function removeAdmin(actor, userId, input = {}, req) {
     changes: [{ field: 'role', from: 'admin', to: 'staff' }, { field: 'team', from: null, to: staff.team }, { field: 'isHead', from: null, to: staff.isHead }],
     write: async (session) => {
       const user = await userRepository.changeLogin(target._id, { role: 'admin' }, { set: { role: 'staff', staff }, endSessions: true }, session);
-      if (user) await keepAnAdmin(session);
+      if (user) {
+        await keepAnAdmin(session);
+        await setClockFree(target._id, false, session);
+      }
       return user;
     },
   });

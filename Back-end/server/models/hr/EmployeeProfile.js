@@ -69,6 +69,30 @@ const EmployeeProfileSchema = new mongoose.Schema({
   workSites: { type: [{ type: ObjectId, ref: 'HrWorkSite' }], default: [] },
   // Field staff: may punch anywhere (still face-checked, marked "outside site").
   anywhereAllowed: { type: Boolean, default: false },
+  // Changes of shift, by first day, oldest first (`shift` above is the one before them). A
+  // day worked before a change keeps the shift it was worked under (attendance/workPlan.js).
+  shiftChanges: {
+    type: [new mongoose.Schema({
+      from: { type: String, required: true, match: DATE_RE },
+      shift: { type: ObjectId, ref: 'HrShift', default: null }, // null = the company hours
+    }, { _id: false })],
+    default: undefined,
+  },
+  // Times when clocking in is not needed (admins): working days count as present. `to` null = still so.
+  noClock: {
+    type: [new mongoose.Schema({
+      from: { type: String, required: true, match: DATE_RE },
+      to: { type: String, default: null, match: DATE_RE },
+    }, { _id: false })],
+    default: undefined,
+  },
+  // Optional phone alerts of an admin or HR person; not set = the defaults (notify/alertChoices.js).
+  alerts: {
+    type: new mongoose.Schema({
+      clock: Boolean, team: Boolean, tasks: Boolean, news: Boolean,
+    }, { _id: false }),
+    default: undefined,
+  },
   // No face consent / can't use the app: HR records attendance by hand.
   manualAttendance: { type: Boolean, default: false },
 

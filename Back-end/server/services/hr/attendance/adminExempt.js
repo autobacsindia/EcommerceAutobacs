@@ -1,20 +1,24 @@
 /**
- * Admins may clock in, take breaks and clock out like anyone (nothing is
- * taken away), but attendance never chases them: no alarm on their phone, no
- * "you haven't clocked in" / "forgot to clock out?" push, no "you did not
- * clock out yesterday", and their team head is never told about an alarm.
+ * Admins and HR may clock in, take breaks and clock out like anyone, but attendance
+ * never chases them (owner: admins 2026-12, HR 2027-01-02): no alarm on their phone, no
+ * "you haven't clocked in" / "forgot to clock out?" push, no "you did not clock out
+ * yesterday", and no head is told about an alarm of theirs. Someone who wants their own
+ * reminders can switch them on (notify/alertChoices.js, `alerts.clock`).
  *
- * "Admin" = the employee's linked login has role 'admin'. A handful of rows,
- * read once per run (rides the role index).
+ * It follows the linked LOGIN: role 'admin', or active staff of the HR team. A handful
+ * of rows, read once per run.
  */
 import userRepository from '../../../repositories/userRepository.js';
+import { STAFF_TEAMS } from '../../../config/staff.js';
 
-export async function adminUserIds() {
-  const rows = await userRepository.findAdmins();
-  return new Set(rows.map((u) => String(u._id)));
+/** Login ids of every admin and HR person. */
+export async function officeUserIds() {
+  const rows = await Promise.all([userRepository.findAdmins(), userRepository.findActiveStaff(STAFF_TEAMS.HR)]);
+  return new Set(rows.flat().map((u) => String(u._id)));
 }
 
-/** True when this employee profile is linked to an admin login. */
-export function isAdminEmployee(employee, admins) {
-  return !!employee?.user && admins.has(String(employee.user));
-}
+/** Is this profile linked to an admin or HR login? */
+export const isOffice = (employee, office) => !!employee?.user && office.has(String(employee.user));
+
+/** May attendance remind this person about their own clock-in? */
+export const getsReminders = (employee, office) => !isOffice(employee, office) || employee.alerts?.clock === true;
