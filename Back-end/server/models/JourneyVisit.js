@@ -40,6 +40,7 @@ const journeyVisitSchema = new mongoose.Schema({
   reason: { type: String, enum: [...Object.keys(REASONS), null], default: undefined },
   pageList: { type: [String], default: [] },
   products: { type: [mongoose.Schema.Types.ObjectId], default: [] },
+  viewCounts: { type: [Number], default: undefined },
   views: { type: Number, default: 0 },
   repeatViews: { type: Boolean, default: false },
   carted: { type: [mongoose.Schema.Types.ObjectId], default: [] },

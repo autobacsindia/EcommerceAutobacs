@@ -99,6 +99,13 @@ export const QUICK_EXIT_SECONDS = 10;
 /** Steps kept of one visit: its start, and always its end. */
 export const MAX_STEPS = 60;
 export const FIRST_STEPS = 15;
+/** The first day anything was recorded (from 11:52, so that day is not a full one). */
+export const RECORDING_STARTED = '2027-01-01';
+/** Product visits: how the chart can be grouped, and the length of its lists. */
+export const PRODUCT_VISIT_UNITS = Object.freeze(['day', 'week', 'month']);
+export const PRODUCTS_RANKED = 100;
+/** "Viewed but not sold" needs this many viewers, or a product seen twice would be on it. */
+export const UNSOLD_MIN_VIEWERS = 10;
 /** Visits listed at a time. */
 export const VISITS_PAGE = 25;
 

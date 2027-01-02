@@ -1,3 +1,4 @@
+import Category from '../models/Category.js';
 import JourneyDay from '../models/JourneyDay.js';
 import JourneyVisit from '../models/JourneyVisit.js';
 import Lead from '../models/Lead.js';
@@ -66,6 +67,30 @@ class JourneyVisitRepository {
   async productNames(ids) {
     const rows = await Product.find({ _id: { $in: ids } }, { name: 1, slug: 1 }).lean();
     return new Map(rows.map((p) => [String(p._id), { name: p.name, slug: p.slug }]));
+  }
+
+  /** Every category, for names and for what sits under what. A few hundred. */
+  allCategories() {
+    return Category.find({}, { name: 1, parent: 1, isActive: 1 }).lean();
+  }
+
+  async productIdsIn(categoryIds) {
+    return (await Product.find({ categories: { $in: categoryIds } }, { _id: 1 }).lean()).map((p) => p._id);
+  }
+
+  productCards(ids) {
+    return Product.find({ _id: { $in: ids } }, { name: 1, slug: 1, price: 1, stock: 1, isActive: 1, categories: 1, images: { $slice: 1 } }).lean();
+  }
+
+  /** Paid orders per product from the order book: on the website, and entered by our team. */
+  async paidOrdersByProduct({ from, to }) {
+    const rows = await Order.aggregate([
+      { $match: { paymentStatus: { $in: PAID_STATUSES }, createdAt: { $gte: from, $lt: to } } },
+      { $project: { web: { $eq: ['$source', 'web'] }, product: { $setUnion: ['$items.product', []] } } },
+      { $unwind: '$product' },
+      { $group: { _id: '$product', web: { $sum: { $cond: ['$web', 1, 0] } }, team: { $sum: { $cond: ['$web', 0, 1] } } } },
+    ]).option({ maxTimeMS: 10_000 });
+    return new Map(rows.map((r) => [String(r._id), { web: r.web, team: r.team }]));
   }
 
   saveDay(day, report) {

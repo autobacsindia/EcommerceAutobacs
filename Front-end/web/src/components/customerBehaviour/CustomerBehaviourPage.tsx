@@ -7,12 +7,14 @@ import { AlertTriangle, Lightbulb, X } from 'lucide-react';
 import apiClient from '@/lib/api';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { useListParams } from '@/lib/hooks/useListParams';
-import { ListClear, ListDateRange, ListSelect } from '@/components/panel/ListControls';
+import { ListClear, ListSelect } from '@/components/panel/ListControls';
 import Customers from './Customers';
+import DateChoice from './DateChoice';
 import Funnel from './Funnel';
 import HowWeCount from './HowWeCount';
 import { Actions, Leaving, Routes } from './Leaving';
 import { Card, Table, Tile } from './parts';
+import ProductVisits from './ProductVisits';
 import Visits from './Visits';
 import type { Action, Area, GroupRow, HistoryDay, PageRow, ProblemRow, ProductRow, Reason, Report, TermRow } from './types';
 import { ACTIONS, AREAS, dayName, DEVICES, istDayOf, istToday, num, problemName, REASONS, share, SOURCES, TYPES } from './words';
@@ -20,7 +22,6 @@ import './customerBehaviour.css';
 
 const DayChart = dynamic(() => import('./DayChart'), { ssr: false, loading: () => <div className="h-[200px] rounded bg-gray-100" aria-hidden /> });
 
-const RANGES = [{ days: 1, label: 'Today' }, { days: 7, label: '7 days' }, { days: 30, label: '30 days' }, { days: 90, label: '90 days' }];
 const options = (names: Record<string, string>) => Object.entries(names).map(([value, label]) => ({ value, label }));
 const REASON_OPTIONS = Object.entries(REASONS).map(([value, r]) => ({ value, label: r.name }));
 const TYPE_OPTIONS = Object.entries(TYPES).map(([value, t]) => ({ value, label: t.name }));
@@ -31,7 +32,30 @@ const TYPE_OPTIONS = Object.entries(TYPES).map(([value, t]) => ({ value, label: 
  * open it, and that only the admin and the marketing head see named customers.
  */
 export default function CustomerBehaviourPage() {
-  return <Suspense><CustomerBehaviour /></Suspense>;
+  return <Suspense><Tabs /></Suspense>;
+}
+
+const TABS = [{ key: '', name: 'Visitor behaviour' }, { key: 'products', name: 'Product visits' }];
+
+/** The tab is in the address, so a link opens the same one. The dates stay when it changes. */
+function Tabs() {
+  const { values: { tab }, set } = useListParams({ tab: '' });
+  const current = TABS.some((t) => t.key === tab) ? tab : '';
+  return (
+    <div className="cb-root space-y-4">
+      <div role="tablist" aria-label="Customer behaviour" className="flex gap-1 border-b border-gray-200">
+        {TABS.map((t) => (
+          <button key={t.key} id={`cb-tab-${t.key}`} type="button" role="tab" aria-selected={current === t.key} aria-controls="cb-panel" onClick={() => set({ tab: t.key })}
+            className={`-mb-px border-b-2 px-3 py-2.5 text-sm font-semibold ${current === t.key ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-600 hover:text-gray-900'}`}>
+            {t.name}
+          </button>
+        ))}
+      </div>
+      <div id="cb-panel" role="tabpanel" aria-labelledby={`cb-tab-${current}`}>
+        {current === 'products' ? <ProductVisits /> : <CustomerBehaviour />}
+      </div>
+    </div>
+  );
 }
 
 function CustomerBehaviour() {
@@ -51,7 +75,7 @@ function CustomerBehaviour() {
   const filtered = Boolean(v.device || v.source || v.type || v.area || v.reason || v.did || v.product);
 
   return (
-    <div className="cb-root space-y-4">
+    <div className="space-y-4">
       <p className="max-w-3xl text-sm text-gray-600">
         What visitors do on the website, where they stop, and what you could try. Staff and robots are not counted.
         A visit appears here about 30 minutes after it ends.
@@ -59,19 +83,7 @@ function CustomerBehaviour() {
 
       <div role="search" aria-label="Choose what to show" className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Dates" className="flex flex-wrap gap-1.5">
-            {RANGES.map((r) => {
-              const start = istToday(r.days - 1);
-              const active = to === today && from === start;
-              return (
-                <button key={r.days} type="button" aria-pressed={active} onClick={() => set({ from: r.days === 7 ? '' : start, to: '' })}
-                  className={`rounded-full px-3 py-1.5 text-sm font-medium ${active ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`}>
-                  {r.label}
-                </button>
-              );
-            })}
-          </div>
-          <ListDateRange label="Dates" from={from} to={to} onChange={(a, b) => set({ from: a, to: b })} />
+          <DateChoice from={from} to={to} onChange={set} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ListSelect label="Kind of visitor" value={v.type} onChange={(type) => set({ type })} options={TYPE_OPTIONS} allLabel="Every kind of visitor" />
@@ -146,8 +158,8 @@ function Figures({ data, onProduct, onLeaving, onAction }: {
           )}
         </Card>
         <div className="min-w-0 space-y-4">
-          <Card title="Visitors each day"><DayChart days={data.days} field="people" name="Visitors" color="var(--cb-main)" kind="line" /></Card>
-          <Card title="Carts each day" hint="People who added something to the cart."><DayChart days={data.days} field="carts" name="Added to cart" color="var(--cb-second)" kind="bar" /></Card>
+          <Card title="Visitors each day"><DayChart rows={data.days} x="day" field="people" name="Visitors" color="var(--cb-main)" kind="line" /></Card>
+          <Card title="Carts each day" hint="People who added something to the cart."><DayChart rows={data.days} x="day" field="carts" name="Added to cart" color="var(--cb-second)" kind="bar" /></Card>
         </div>
       </div>
 
