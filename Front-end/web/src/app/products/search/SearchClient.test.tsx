@@ -360,6 +360,14 @@ describe('SearchClient', () => {
       expect(listCalls).toEqual([]);
     });
 
+    it('keeps the server page when the browser hid a tracking tag the server saw', () => {
+      // Regression: it fell back to "Loading products…" on first paint (React #418).
+      (apiClient.get as jest.Mock).mockResolvedValue({ products: [], total: 0, hasNext: false });
+      render(<SearchPage initial={seedFor({ q: 'seat', fbclid: 'abc123' })} />);
+      expect(screen.getByText('Server 1')).toBeInTheDocument();
+      expect(screen.queryByText('Loading products…')).not.toBeInTheDocument();
+    });
+
     it('ignores a server page that answers a different search', async () => {
       (apiClient.get as jest.Mock).mockResolvedValue({ products: [card(9)], total: 1, hasNext: false });
       render(<SearchPage initial={seedFor({ q: 'mat' })} />);

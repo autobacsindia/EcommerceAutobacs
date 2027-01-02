@@ -19,11 +19,18 @@
 export type SearchParamRecord = Record<string, string | undefined>;
 
 /**
- * Params that only record UI state, never what the search returns. `shown` is how
- * many "Show more" pages are on screen (so Back can rebuild them) — writing it must
- * not count as a new search.
+ * The params that decide what a search returns: exactly the ones
+ * `buildSearchProductsQuery` reads (a test keeps the two in step).
+ *
+ * Everything else must not count as a different search:
+ * - `shown` is how many "Show more" pages are on screen (so Back can rebuild them).
+ * - Tracking tags (fbclid, gclid, utm_* …): some in-app browsers hide them from the
+ *   page, so its URL differs from the one the server saw.
  */
-const NON_QUERY_PARAMS = ['shown'] as const;
+const SEARCH_PARAMS: readonly string[] = [
+  'q', 'search', 'category', 'brand', 'vehicleMake', 'vehicleModel',
+  'minPrice', 'maxPrice', 'inStock', 'rating', 'sort',
+];
 
 /** Next's server `searchParams` values may be arrays (`?q=a&q=b`); the browser reads the first. */
 export function toSearchParamRecord(
@@ -44,14 +51,14 @@ export function toSearchParamRecord(
 }
 
 /**
- * Identity of a search: every param except the UI-only ones, in a stable order.
+ * Identity of a search: the params that change its results, in a stable order.
  * The server tags its first page with this, and the client only uses that page
  * when its own key matches — so a stale server page can never stand in for a
  * different search.
  */
 export function searchQueryKey(params: SearchParamRecord): string {
   const entries = Object.entries(params)
-    .filter(([key, value]) => value !== undefined && !(NON_QUERY_PARAMS as readonly string[]).includes(key))
+    .filter(([key, value]) => value !== undefined && SEARCH_PARAMS.includes(key))
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) as [string, string][];
   return new URLSearchParams(entries).toString();
 }
