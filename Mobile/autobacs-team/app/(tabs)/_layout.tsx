@@ -147,6 +147,9 @@ function useWaitingBadge(enabled: boolean): string | undefined {
 
 export default function TabsLayout() {
   const { caps, ready } = useCapabilityState();
+  const { width } = useWindowDimensions();
+  // HR's seventh tab on a small phone: a little less text size and padding, so no name is cut short.
+  const tight = canSeeStaff(caps) && width < 380;
   const approvals = approvalsTab(caps, ready);
   // Feature switches (Developer head): a switched-off tab leaves the bar.
   const flags = useFeatureFlags();
@@ -170,7 +173,8 @@ export default function TabsLayout() {
           // Web previews have no safe-area inset under the bar; give the labels room.
           ...(Platform.OS === 'web' ? { height: 62, paddingBottom: 8 } : null),
         },
-        tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11 },
+        tabBarLabelStyle: { fontFamily: font.medium, fontSize: tight ? 9.5 : 11, ...(tight ? { marginHorizontal: -5 } : null) },
+        ...(tight ? { tabBarItemStyle: { paddingHorizontal: 0 } } : null),
         // Up to seven tabs on a 320-pt phone: scaled labels would truncate.
         tabBarAllowFontScaling: false,
         sceneStyle: { backgroundColor: colors.bg },
