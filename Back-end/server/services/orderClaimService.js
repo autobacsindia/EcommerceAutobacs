@@ -27,6 +27,7 @@ import auditLogger from './auditLogger.js';
 import { canSell } from '../config/staff.js';
 import { normalizePhone } from '../utils/identity.js';
 import { orderNumber } from '../utils/invoiceFormat.js';
+import { stripOrderPrefix } from '../utils/orderRef.js';
 import { mayReview } from './googleReviewService.js';
 import { creditSellerInSession } from './orderAttributionService.js';
 import { processOrderById, previewOrderPoints } from './incentives/ledgerService.js';
@@ -94,7 +95,7 @@ async function findOrders({ orderRef, phone }) {
     const byId = new Map((ids.length ? await repo.ordersByIds(ids) : []).map((o) => [idOf(o._id), o]));
     return ids.map((id) => byId.get(id)).filter(Boolean);
   };
-  const ref = oneLine(orderRef, LIMITS.orderRef).replace(/^#/, '').replace(/^AB-?/i, '').replace(/\s/g, '').toLowerCase();
+  const ref = stripOrderPrefix(oneLine(orderRef, LIMITS.orderRef).replace(/^#/, '').replace(/^AB\s+/i, 'AB-').replace(/\s/g, '')).toLowerCase();
   if (ref) {
     let rows = [];
     if (repo.isId(ref)) rows = [{ _id: ref }];
