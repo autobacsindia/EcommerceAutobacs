@@ -29,9 +29,9 @@ test('words match the website exactly', () => {
   assert.equal(momentCopy({ key: 'placed' }).title, 'Order placed. Thank you!');
   assert.equal(momentCopy({ key: 'delivered' }).title, 'Delivered. We hope you love it.');
   assert.equal(momentCopy({ key: 'refunded', refund: { amount: 1499.5 } }).body,
-    'We have refunded ₹1,499.50. It can take a few working days to show in your account.');
+    'We have refunded ₹1,499.50. It usually reaches you in 5–9 business days.');
   assert.equal(momentCopy({ key: 'refunded', refund: { amount: 0 } }).body,
-    'We have refunded your payment. It can take a few working days to show in your account.');
+    'We have refunded your payment. It usually reaches you in 5–9 business days.');
   assert.match(momentCopy({ key: 'cancelled', refundDue: true }).body, /refund has started/);
   assert.equal(momentCopy({ key: 'cancelled' }).body, 'No payment was taken for this order.');
 });
