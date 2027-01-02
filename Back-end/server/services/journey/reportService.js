@@ -1,13 +1,14 @@
 /** The Customer behaviour page's data: who may see it, date ranges, caching, daily totals. */
 import AppError from '../../utils/AppError.js';
 import {
-  ACTIONS, AREAS, DEVICES, MAX_RANGE_DAYS, REASONS, REPORT_CACHE_SECONDS, SOURCES, VISIT_KEEP_DAYS, VISIT_TYPES, VISITS_PAGE,
+  ACTIONS, AREAS, DEVICES, MAX_RANGE_DAYS, PRODUCT_VISIT_UNITS, REASONS, REPORT_CACHE_SECONDS, SOURCES, VISIT_KEEP_DAYS, VISIT_TYPES, VISITS_PAGE,
 } from '../../config/journey.js';
 import { isActiveStaffOf, isDeveloperHead } from '../../middleware/authMiddleware.js';
 import journeyVisitRepository from '../../repositories/journeyVisitRepository.js';
 import { getRedisClient, isRedisHealthy } from '../redisClient.js';
 import { insightsOf, MIN_PEOPLE } from './insights.js';
 import { addDays, daysBetween, isDay, istDay } from './istDay.js';
+import { buildProductVisits } from './productVisits.js';
 import { buildReport, matchOf, worstStep } from './report.js';
 
 const fail = (message) => new AppError(message, 400, { expose: true });
@@ -79,6 +80,19 @@ export async function getReport(query, now = Date.now()) {
       insights: filtered ? null : insightsOf(report),
     };
   });
+}
+
+/** The Product visits tab: dates, category and device, grouped by day, week or month. */
+export async function getProductVisits(query, now = Date.now()) {
+  const { from, to, device } = parseFilter({ from: query.from, to: query.to, device: query.device }, now);
+  const oldest = oldestFullDay(now);
+  if (from < oldest) throw fail(`Product visits are kept for ${VISIT_KEEP_DAYS} days.`);
+  const category = query.category || undefined;
+  if (category !== undefined && !/^[0-9a-f]{24}$/.test(category)) throw fail('Unknown category.');
+  const filter = { from, to, device, category, by: oneOf(query.by, PRODUCT_VISIT_UNITS, 'grouping') ?? 'day' };
+  return cached(`journey:products:${Object.values(filter).map((v) => v ?? '').join(':')}`, async () => ({
+    filter, asOf: new Date(now).toISOString(), ...await buildProductVisits(filter, oldest),
+  }));
 }
 
 const HOUR_MS = 60 * 60 * 1000;

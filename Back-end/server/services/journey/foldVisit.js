@@ -120,6 +120,8 @@ export function foldVisit({ visit, events: raw, meta, order = null }) {
     ...leavingOf({ events: judged, stage, signedIn, seconds }),
     pageList: [...new Set(pages.map((e) => e.p))].slice(0, MAX_PRODUCTS),
     products: viewed,
+    // Times each of `products` was opened, in the same order. Left out when all are 1.
+    ...(viewed.some((id) => views[id] > 1) ? { viewCounts: viewed.map((id) => views[id]) } : {}),
     views: Object.values(views).reduce((sum, n) => sum + n, 0),
     repeatViews: Object.values(views).some((n) => n >= INTEREST_PRODUCTS),
     carted,

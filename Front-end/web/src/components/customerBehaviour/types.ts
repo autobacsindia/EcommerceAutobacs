@@ -66,6 +66,27 @@ export interface Report {
   problems: ProblemRow[];
   insights: { enough: boolean; needed: number; items: Insight[] } | null;
 }
+/** What GET /journey/products answers (Back-end/server/services/journey/productVisits.js). */
+export type Unit = 'day' | 'week' | 'month';
+export interface ProductVisitRow {
+  id: string; rank: number; name: string; slug: string | null; image: string | null; price: number | null; stock: string | null;
+  views: number; visitors: number; carted: number; cartPct: number | null;
+  orders: { web: number; team: number };
+  /** Views in the same number of days just before; null when those were not fully recorded. */
+  viewsBefore: number | null;
+}
+export interface ProductVisitsReport {
+  asOf: string;
+  filter: { from: string; to: string; by: Unit };
+  totals: { views: number; visitors: number; products: number; carted: number; sold: number; unsold: number; viewsBefore: number | null };
+  before: { from: string; to: string } | null;
+  chart: { start: string; views: number; visitors: number }[];
+  products: ProductVisitRow[];
+  unsold: ProductVisitRow[];
+  unsoldMin: number;
+  categories: { id: string; name: string; views: number; products: number; soldProducts: number }[];
+  categoryOptions: { id: string; name: string }[];
+}
 export interface HistoryDay { day: string; visits: number; people: number; carts: number; checkouts: number; paid: number; orders: number; conversionPct: number | null }
 export interface Customer {
   id: string; name: string; type: VisitType; visits: number; last: string; products: string[];
