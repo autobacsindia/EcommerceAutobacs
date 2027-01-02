@@ -5,7 +5,7 @@
  * Live categories, scrolls sideways; an unknown category gets a generic icon.
  */
 import { memo } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { PixelRatio, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import type { Category } from '../api/catalogue';
@@ -56,11 +56,14 @@ function CategoryIcons({ categories, loading }: { categories: Category[]; loadin
 
 export default memo(CategoryIcons);
 
+// Wide enough for "Accessories" on one line, also when the phone's text is set large.
+const ITEM = Math.max(TILE + 20, Math.ceil(fs(68) * PixelRatio.getFontScale()));
+
 const s = StyleSheet.create({
   wrap: { marginTop: spacing.md },
-  // Items are wider than their tile (room for "Accessories"), so the row starts 10 earlier.
-  row: { flexDirection: 'row', paddingHorizontal: spacing.lg - 10, paddingTop: 2, paddingBottom: 6 },
-  item: { width: TILE + 20, alignItems: 'center' },
+  // Items are wider than their tile, so the row starts that much earlier.
+  row: { flexDirection: 'row', paddingHorizontal: Math.max(0, spacing.lg - (ITEM - TILE) / 2), paddingTop: 2, paddingBottom: 6 },
+  item: { width: ITEM, alignItems: 'center' },
   tile: {
     width: TILE,
     height: TILE - 6,

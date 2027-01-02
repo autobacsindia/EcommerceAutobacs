@@ -6,7 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const DAYS = /(\d+)\s*(?:-|–|—|to)\s*(\d+)\s*(?:(?:business|working|bank|calendar)\s+)?days?\b/gi;
+const DAYS = /\ba few (?:business|working|bank) days\b|(\d+)\s*(?:-|–|—|to)\s*(\d+)\s*(?:(?:business|working|bank|calendar)\s+)?days?\b/gi;
 
 /** Day ranges near "refund" that are not 5–9. A bank returning a failed payment is not our refund. */
 function wrongRefundTimes(source) {
@@ -19,6 +19,7 @@ function wrongRefundTimes(source) {
 
 test('the check spots the old wording', () => {
   assert.equal(wrongRefundTimes('Refunds take 5–7 business days').length, 1);
+  assert.equal(wrongRefundTimes('We have refunded you. It can take a few working days').length, 1);
   assert.deepEqual(wrongRefundTimes('Refunds take 5–9 business days'), []);
 });
 

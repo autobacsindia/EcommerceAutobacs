@@ -99,7 +99,7 @@ export function momentCopy(moment: OrderMomentData, { shipped = false }: { shipp
       const amount = moment.refund && moment.refund.amount > 0 ? formatRupees(moment.refund.amount, { exact: true }) : null;
       return {
         chip: 'Refund done', tone: 'go', title: 'Your money is on its way back',
-        body: `${amount ? `We have refunded ${amount}.` : 'We have refunded your payment.'} It can take a few working days to show in your account.`,
+        body: `${amount ? `We have refunded ${amount}.` : 'We have refunded your payment.'} It usually reaches you in 5–9 business days.`,
       };
     }
     case 'cancelled':

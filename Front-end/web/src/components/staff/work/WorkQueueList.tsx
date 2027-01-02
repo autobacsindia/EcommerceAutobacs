@@ -17,6 +17,7 @@ import WorkOrderPanel from './WorkOrderPanel';
 import { STAGE_TONE, type WorkQueue, type WorkRow } from './types';
 import { EtaRowBadge } from './ParcelEta';
 import InstallerMark from '@/components/installerRequests/InstallerMark';
+import { dayText } from '@/components/installerRequests/api';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
 import { RowAmount } from '@/components/payments/extras/OrderCollection';
 
@@ -60,6 +61,7 @@ function Row({ order }: { order: WorkRow }) {
           </span>
         )}
         <InstallerMark status={order.installer} />
+        {order.handoverDate && <span className="whitespace-nowrap rounded-full bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-800">Handover {dayText(order.handoverDate)}</span>}
         <EtaRowBadge eta={order.eta} />
         <RowAmount totalAmount={order.totalAmount} extras={order.extras} className="ml-auto sm:ml-0 sm:w-28" />
         <ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${open ? 'rotate-180' : ''}`} />

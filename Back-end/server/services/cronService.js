@@ -43,6 +43,7 @@ import { loadCustomerProgressConfig } from '../config/customerProgress.js';
 import { loadFollowUpConfig, DEFAULT_OFFICE } from '../config/followUp.js';
 import { isOfficeTime } from './followUp/officeClock.js';
 import { isStepAfterOpening } from '../config/officeHours.js';
+import { updateWeeklyVisitors, weeklyVisitorsEnabled } from './presence/weeklyVisitors.js';
 import { closeVisits } from './journey/closeVisits.js';
 import { saveDays } from './journey/reportService.js';
 import { runTaskAlertSweep } from './taskAlertService.js';
@@ -128,11 +129,13 @@ class CronService {
     this.scheduleIncentives();
     this.scheduleCallSweep();
     this.scheduleJourney();
+    this.scheduleWeeklyVisitors();
     this.scheduleFollowUpSweep();
     this.scheduleHotSoup();
     this.scheduleTaskAlerts();
     this.scheduleLeaverTasks();
     this.scheduleLeaverAccess();
+    this.scheduleGoogleConnections();
     this.scheduleCustomerProgress();
     import('./hr/attendance/cronJobs.js').then((m) => m.scheduleHrAttendanceJobs(this)).catch((err) => console.error('[CronService] HR attendance jobs NOT scheduled:', err.message));
     import('./hr/leave/cronJobs.js').then((m) => m.scheduleHrLeaveJobs(this)).catch((err) => console.error('[CronService] HR leave grants NOT scheduled:', err.message));
@@ -515,6 +518,19 @@ class CronService {
     this.scheduledTasks.push({ name: 'chatCallSweep', task, schedule: '* * * * *', description: 'Team chat: end unanswered and abandoned calls' });
   }
 
+  /** The site badge's "visited in the last 7 days", from Google Analytics. Off until GA4_PROPERTY_ID is set. */
+  scheduleWeeklyVisitors() {
+    if (!weeklyVisitorsEnabled()) return;
+    const schedule = '20 * * * *';
+    const task = cron.schedule(schedule, () =>
+      this.withDistributedLock('cron:lock:weeklyVisitors', 300, () =>
+        updateWeeklyVisitors().catch(err => console.error('[CronService] Weekly visitors not updated:', err.message))
+      ),
+      { scheduled: true, timezone: 'Asia/Kolkata' }
+    );
+    this.scheduledTasks.push({ name: 'weeklyVisitors', task, schedule, description: 'Site badge: people in the last 7 days, from Google Analytics' });
+  }
+
   /**
    * Customer behaviour: visits quiet for 30 minutes become one record each
    * (services/journey/closeVisits.js). Runs with the switch off too, so visits already
@@ -706,6 +722,18 @@ class CronService {
       );
     }, { scheduled: true, timezone: 'Asia/Kolkata' });
     this.scheduledTasks.push({ name: 'leaverAccess', task, schedule, description: 'Staff access ends the day after someone\'s last day' });
+  }
+
+  /** Every six hours: does each connected department Google account still work? No account connected = nothing to do. */
+  scheduleGoogleConnections() {
+    const schedule = '40 */6 * * *';
+    const task = cron.schedule(schedule, () =>
+      this.withDistributedLock('cron:lock:googleConnections', 10 * 60, () =>
+        import('./googleConnections/health.js').then((m) => m.checkGoogleConnections())
+          .then((r) => { if (r.failed) console.warn(`[CronService] Google accounts: ${r.ok} fine, ${r.failed} not`); })
+          .catch((err) => console.error('[CronService] Google account check failed:', err.message))
+      ), { scheduled: true, timezone: 'Asia/Kolkata' });
+    this.scheduledTasks.push({ name: 'googleConnections', task, schedule, description: 'Checks the connected department Google accounts' });
   }
 
   /**

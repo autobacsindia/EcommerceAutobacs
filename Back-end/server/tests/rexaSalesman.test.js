@@ -1223,4 +1223,14 @@ describe('a customer never has to repeat themselves (owner 2027-01-02)', () => {
     expect(seen(1)).toMatch(/named for it, so they ARE listed/);
     expect(seen(1)).not.toMatch(/Thar 7D/); // another car's product is never passed off as theirs
   });
+
+  // Live 2027-01-02. The behaviour itself is proven by scripts/rexa-eval chats 15 and 16.
+  it('both channels read a short answer as the answer, and never repeat who will reply', async () => {
+    const { personaFor, instagramPersona } = await import('../config/rexaPersona.js');
+    for (const prompt of [personaFor('', 'salesman'), instagramPersona()]) {
+      expect(prompt).toContain("read the customer's next message first as the answer to it");
+      expect(prompt).toContain('do not say it again in other words');
+    }
+    expect(personaFor('Rexa', 'every_message')).not.toContain('do not say it again in other words');
+  });
 });

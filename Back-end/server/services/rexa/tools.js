@@ -1,5 +1,6 @@
 import orderRepository from '../../repositories/orderRepository.js';
 import { storefrontOrigin, trackOrderUrl } from '../../utils/storefrontUrl.js';
+import { stripOrderPrefix } from '../../utils/orderRef.js';
 import { orderRef } from '../whatsapp/orderWhatsAppService.js';
 import { RefBook, scrub, searchProducts, vehicleFitment } from '../sprocket/tools.js';
 import { MODEL_HANDOFF_REASONS, SOFT_HANDOFF_REASONS } from '../../config/whatsappAssistant.js';
@@ -133,7 +134,7 @@ const day = (d) => {
 };
 
 /** "AB-5ADAB5BF", "#5adab5bf", "5ADAB5BF" → "5ADAB5BF". */
-const refTail = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^AB/, '').slice(-8);
+const refTail = (s) => stripOrderPrefix(String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')).slice(-8);
 
 function orderRow(o, ctx) {
   const parcels = (o.shipments || []).filter((s) => s.status !== 'lost').slice(0, 4).map((s) => {

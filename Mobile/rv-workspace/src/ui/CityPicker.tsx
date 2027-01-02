@@ -13,12 +13,13 @@ export function CityPicker({ value, cities, onPick, clearLabel }: { value: strin
   const found = findCities(cities, word);
   return (
     <View style={{ gap: spacing.sm }}>
-      <Field label="Find the city" value={word} onChangeText={setWord} autoCorrect={false} />
+      {/* The matches sit above the box: below it, the keyboard covers them. */}
       <ChipRow>
         {clearLabel ? <FilterChip label={clearLabel} on={!value} onPress={() => { onPick(''); setOpen(false); }} /> : null}
         {found.map((c) => <FilterChip key={c} label={c} on={c === value} onPress={() => { onPick(c); setOpen(false); }} />)}
       </ChipRow>
       {!found.length ? <T kind="caption">No such city in the list.</T> : null}
+      <Field label="Find the city" value={word} onChangeText={setWord} autoCorrect={false} />
       <Button label="Close" variant="ghost" onPress={() => setOpen(false)} />
     </View>
   );

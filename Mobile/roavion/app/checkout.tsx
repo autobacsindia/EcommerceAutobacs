@@ -12,7 +12,7 @@
  * to the backend.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Modal, ScrollView, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { Linking, Modal, ScrollView, StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -206,6 +206,8 @@ export default function CheckoutScreen() {
   }, [done, queryClient]);
   /** Purely visual: which address field has focus (green outline). */
   const [focused, setFocused] = useState<keyof Address | null>(null);
+  /** The address boxes, so the keyboard's "next" key can move to the following one. */
+  const addressInputs = useRef<Partial<Record<keyof Address, TextInputInstance | null>>>({});
 
   // An error is shown at the end of the form — bring it into view.
   useEffect(() => {
@@ -562,10 +564,11 @@ export default function CheckoutScreen() {
               ['city', 'City', 'e.g. Kochi'],
               ['state', 'State', 'e.g. Kerala'],
               ['postalCode', 'PIN code', '6-digit PIN'],
-            ] as [keyof Address, string, string][]).map(([key, label, placeholder]) => (
+            ] as [keyof Address, string, string][]).map(([key, label, placeholder], i, fields) => (
               <View key={key} style={key === 'city' || key === 'state' ? s.halfField : s.wholeField}>
                 <Text style={s.label}>{label}</Text>
                 <TextInput
+                  ref={(input) => { addressInputs.current[key] = input; }}
                   value={address[key]}
                   onChangeText={set(key)}
                   onFocus={() => setFocused(key)}
@@ -578,7 +581,9 @@ export default function CheckoutScreen() {
                   maxLength={key === 'postalCode' ? 6 : key === 'phone' ? 16 : key === 'addressLine1' ? ADDRESS_LIMITS.street : 100}
                   accessibilityLabel={label}
                   {...AUTOFILL[key]}
-                  returnKeyType={key === 'postalCode' ? 'done' : 'next'}
+                  returnKeyType={i === fields.length - 1 ? 'done' : 'next'}
+                  submitBehavior={i === fields.length - 1 ? 'blurAndSubmit' : 'submit'}
+                  onSubmitEditing={() => { const next = fields[i + 1]; if (next) addressInputs.current[next[0]]?.focus(); }}
                 />
               </View>
             ))}

@@ -12,6 +12,8 @@ import CustomPaymentFields from './CustomPaymentFields';
 import { CUSTOM, customPayload, customProblem, emptyCustom, figures as customFigures, type CustomDraft } from './customPayment';
 import ReimbursementFields, { claimPayload, claimProblem, emptyClaim, TaskPicker, type ClaimDraft, type PickedTask } from './ReimbursementFields';
 import OrderPicker from './OrderPicker';
+import CustomerOrderQuestion, { type ForCustomer } from './CustomerOrderQuestion';
+import { useFeature } from '@/lib/features/useFeature';
 import FilePicker from './FilePicker';
 import BankCodeField, { bankCodePayload, bankCodeProblem, kindOf, type BankCodeKind } from './BankCodeField';
 import CardFields, { cardPayload, EMPTY_CARD, last4Problem, type CardDetails, type PayMethod } from './CardFields';
@@ -98,6 +100,8 @@ export default function PaymentRequestForm({
   const [agreedTotal, setAgreedTotal] = useState('');
   const [completionDate, setCompletionDate] = useState('');
   const [linked, setLinked] = useState<OrderMatch | null>(null);
+  const asksForOrder = useFeature('team-panel', 'life-cycle', false) && Boolean(stock);
+  const [forCustomer, setForCustomer] = useState<ForCustomer>('');
   const [itemIds, setItemIds] = useState<string[]>(supplier ? supplier.lines.map((l) => l.itemId) : []);
   const [amount, setAmount] = useState(initial?.amount ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
@@ -229,6 +233,7 @@ export default function PaymentRequestForm({
     e.preventDefault();
     setError('');
     if (supplier && itemIds.length === 0) { setError('Choose the item(s) this payment is for.'); return; }
+    if (asksForOrder && forCustomer !== 'no') { setError(forCustomer ? 'Raise this payment from the customer’s order.' : 'Say whether this is for a customer’s order.'); return; }
     // An expense may go to a saved supplier with no pay details yet: accounts fills them in.
     if (paysSupplier && picked?.payment.method === 'none') { setError(`Add how we pay ${picked.name} (bank or UPI) in Suppliers first.`); return; }
     if (stock && !picked && !saveSupplier) { setError('Pick the supplier from the list, or tick “Save as a new supplier” — so it shows under that supplier and can be paid together.'); return; }
@@ -289,6 +294,7 @@ export default function PaymentRequestForm({
       if (supplier.partId) form.append('partId', supplier.partId);
       if (!picked && saveSupplier) form.append('saveSupplier', 'true');
     } else if (stock) {
+      if (asksForOrder) form.append('forCustomerOrder', forCustomer);
       // No orderId: the server raises it as a supplier payment not for one order.
       if (!picked && saveSupplier) form.append('saveSupplier', 'true');
     } else {
@@ -387,6 +393,8 @@ export default function PaymentRequestForm({
           )}
         </div>
       )}
+
+      {asksForOrder && <CustomerOrderQuestion value={forCustomer} onChange={setForCustomer} />}
 
       {steerToSupplier && (
         <div role="note" className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">

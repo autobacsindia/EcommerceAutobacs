@@ -1,6 +1,7 @@
 import SearchService from '../searchService.js';
 import orderRepository from '../../repositories/orderRepository.js';
 import { effectivePrice } from '../../utils/productPrice.js';
+import { stripOrderPrefix } from '../../utils/orderRef.js';
 import { scrub } from '../sprocket/tools.js';
 import { orderRef } from '../whatsapp/orderWhatsAppService.js';
 import { MAX_CARDS } from '../../config/rexaWeb.js';
@@ -176,7 +177,7 @@ const day = (d) => {
     : null;
 };
 
-const refTail = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^AB/, '').slice(-8);
+const refTail = (s) => stripOrderPrefix(String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')).slice(-8);
 
 const ORDER_FIELDS = '_id createdAt status paymentStatus items.name items.quantity shipments.status shipments.carrier.name shipments.trackingNumber shipments.estimatedDelivery shipments.deliveredAt trackingNumber carrier.name estimatedDelivery deliveredAt';
 

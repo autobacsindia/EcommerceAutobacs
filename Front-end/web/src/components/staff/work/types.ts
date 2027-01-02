@@ -112,6 +112,8 @@ export type WorkRow = {
   needs: string[];
   /** "Customer needs an installer" (null when nobody marked it). */
   installer?: InstallerStatus | null;
+  /** YYYY-MM-DD GTM agreed with the customer; absent when there is none. */
+  handoverDate?: string;
   /** Parcels in transit vs their expected delivery date; null when none is in transit. */
   eta?: {
     overdue: number; dueToday: number; missing: number; earliest: string | null;

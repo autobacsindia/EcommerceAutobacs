@@ -1617,8 +1617,9 @@ export const updateOrderStatus = async (req, res) => {
 
       // No userId: the updateOrderStatus call directly below records this admin's
       // action once. See deliverAllOutstanding's note on why it rolls up nothing itself.
-      ({ delivered: parcelsDelivered } =
-        await shipmentService.deliverAllOutstanding(req.params.id));
+      const moved = await shipmentService.deliverAllOutstanding(req.params.id);
+      if (moved.blocked) return res.status(400).json({ success: false, message: moved.blocked });
+      parcelsDelivered = moved.delivered;
     }
 
     // An order with earlier per-line cancellations must cancel its remainder per line
@@ -2017,7 +2018,12 @@ export const bulkUpdateStatus = async (req, res) => {
           results.failed.push({ orderId, error: blocked });
           return;
         }
-        ({ delivered: parcelsNotified } = await shipmentService.deliverAllOutstanding(orderId));
+        const moved = await shipmentService.deliverAllOutstanding(orderId);
+        if (moved.blocked) {
+          results.failed.push({ orderId, error: moved.blocked });
+          return;
+        }
+        parcelsNotified = moved.delivered;
       }
 
       if (status === 'shipped') {
@@ -2042,7 +2048,12 @@ export const bulkUpdateStatus = async (req, res) => {
         }
         // Everything is already boxed — dispatching needs no new courier data, because
         // each parcel keeps the AWB it was packed with.
-        ({ dispatched: parcelsNotified } = await shipmentService.dispatchAllPacked(orderId));
+        const moved = await shipmentService.dispatchAllPacked(orderId);
+        if (moved.blocked) {
+          results.failed.push({ orderId, error: moved.blocked });
+          return;
+        }
+        parcelsNotified = moved.dispatched;
 
         /*
           Nothing left to dispatch and the order already reads `shipped` — every parcel

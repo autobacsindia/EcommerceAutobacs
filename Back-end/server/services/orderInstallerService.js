@@ -32,9 +32,11 @@ import { canViewAllOrders } from '../middleware/authMiddleware.js';
 import { canViewWorkflowOrder } from './teamWorkflowService.js';
 import { normalizePhone } from './installerService.js';
 import { journeyOn } from './installerJourney/switch.js';
+import { isInLifeCycle } from './lifeCycle/rules.js';
+import { lifeCycleSince } from './lifeCycle/switch.js';
 import { tellTeams } from './installerJourney/alerts.js';
 import { customerMessagesOn, customerToldView, queueCustomerMessage } from './installerJourney/customerMessage.js';
-import { journeyView, JOURNEY_ACTION } from './installerJourney/view.js';
+import { journeyAction, journeyView } from './installerJourney/view.js';
 import { afterInstallerChange, journeyOf, newRound, currentStage, waiting, MAX_ROUNDS } from './installerJourney/rules.js';
 import { afterClause, and, decodeCursor, encodeCursor, istDayStart, plainQuery, searchWords } from '../utils/listQuery.js';
 
@@ -58,7 +60,7 @@ const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 // ── The order behind a record ──────────────────────────────────────────────
 
 // What the view rules, the list row and "is it still live" read; nothing about money but its status.
-const ORDER_SELECT = 'orderNumber createdAt status paymentStatus workflow.enteredAt paidAt buyerTypeCheck.status '
+const ORDER_SELECT = 'orderNumber createdAt source status paymentStatus workflow.enteredAt paidAt buyerTypeCheck.status '
   + 'salesUser user shippingAddress items.name items.variantLabel items.quantity';
 const ORDER_POPULATE = [{ path: 'user', select: 'name phone' }, { path: 'salesUser', select: 'name' }];
 
@@ -151,7 +153,7 @@ export async function view(actor, order, r) {
     },
     journey,
     history: (r?.history || []).slice().reverse().map((h) => ({
-      at: h.at, by: h.byName || 'Staff', team: h.team || '', action: ACTION[h.action] || JOURNEY_ACTION[h.action] || h.action, note: h.note || '',
+      at: h.at, by: h.byName || 'Staff', team: h.team || '', action: ACTION[h.action] || journeyAction(h.action, r) || h.action, note: h.note || '',
     })),
   };
 }
@@ -333,12 +335,32 @@ export async function loadActive(actor, orderId) {
 /** Marks the order. Marking it twice is one mark; someone else's note is never replaced. */
 export async function markNeeded(actor, orderId, input = {}, req) {
   const order = await loadOrder(actor, orderId);
+  return view(actor, order, await saveMark(actor, order, input, req));
+}
+
+/** The customer asked for fitting on the call: mark it, unless somebody already has. */
+export async function markOrder(actor, order, note, req) {
+  const current = await orderInstallerRepository.findByOrder(order._id);
+  if (!isActive(current)) await saveMark(actor, order, { note }, req);
+}
+
+/** Has Operations already found somebody (or is the fitting done)? Then only they take the mark off. */
+export const installerFound = async (orderId) => [S.FOUND, S.DONE].includes((await orderInstallerRepository.findByOrder(orderId))?.status);
+
+/** The customer wants no fitting: the mark comes off, unless Operations has found somebody. */
+export async function unmarkOrder(actor, order, reason, req) {
+  const current = await orderInstallerRepository.findByOrder(order._id);
+  if (current?.status === S.NEEDED) await change(actor, order, current, current.rev, { status: S.REMOVED }, 'removed', reason, req);
+}
+
+async function saveMark(actor, order, input, req) {
   const note = cleanText(input.note, MAX_NOTE, 'note');
   if (CLOSED.has(order.status)) throw fail(`This order is ${order.status}, so it does not need an installer.`, 409);
 
   const fresh = {
     status: S.NEEDED, note, neededAt: new Date(), neededBy: actor._id, neededByName: actor.name || '', neededByTeam: teamOf(actor),
     installer: null, operationsNote: '', updatedByName: actor.name || '',
+    lifeCycle: isInLifeCycle(order, await lifeCycleSince()),
   };
   // Twice at most: a lost race leaves a record behind, which the second look finds.
   for (let attempt = 0; attempt < 2; attempt += 1) {
@@ -352,7 +374,7 @@ export async function markNeeded(actor, orderId, input = {}, req) {
       if (note && note !== current.note) {
         throw fail(`${current.neededByName || 'Someone'} has already marked this order. Add your words to that note instead.`, 409);
       }
-      return view(actor, order, current);
+      return current;
     }
     let saved = null;
     if (current) {
@@ -367,7 +389,7 @@ export async function markNeeded(actor, orderId, input = {}, req) {
     if (saved) {
       audit(req, order, 'needed', { status: saved.status });
       void tellTeams({ actor, order, before: null, after: saved, live: isLiveForOperations(order) });
-      return view(actor, order, saved);
+      return saved;
     }
   }
   throw fail(CHANGED, 409);
