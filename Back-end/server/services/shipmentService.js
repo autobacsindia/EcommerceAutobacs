@@ -41,6 +41,7 @@ import * as Sentry from '@sentry/node';
 import { enqueueOrderWhatsApp } from './whatsapp/orderWhatsAppService.js';
 import { onParcelPacked } from './orderProgressService.js';
 import { isPayLaterDue } from '../config/payLater.js';
+import { dispatchStop, dispatchStopById } from './lifeCycle/gate.js';
 import { afterDispatch as payLaterAfterDispatch } from './payLaterService.js';
 
 // Bounded retries for the compare-and-set. A conflict means another admin shipped
@@ -93,6 +94,9 @@ class ShipmentService {
       if (order.paymentStatus !== 'paid' && !isPayLaterDue(order)) {
         return { success: false, message: 'Cannot ship an order that has not been paid for.' };
       }
+      // GTM's call to the customer comes first (services/lifeCycle/gate.js). Packing may go on.
+      const stop = dispatch ? await dispatchStop(order) : '';
+      if (stop) return { success: false, message: stop };
 
       // Default: everything still owed. This is what makes the pre-existing
       // "mark the order shipped" action keep behaving exactly as it always did —
@@ -315,6 +319,9 @@ class ShipmentService {
    * second dispatch email.
    */
   async dispatchShipment(orderId, shipmentId, payload = {}, opts = {}) {
+    const stop = await dispatchStopById(orderId);
+    if (stop) return { success: false, message: stop };
+
     const extra = {};
     if (payload.trackingNumber) extra.trackingNumber = payload.trackingNumber;
     if (payload.carrier) extra.carrier = payload.carrier;
@@ -382,7 +389,8 @@ class ShipmentService {
    * So attribution is the caller's job here, and accepting a `userId` we then ignore
    * would advertise a guarantee this method does not make.
    *
-   * @returns {Promise<{delivered: number}>} how many parcels this actually moved
+   * @returns {Promise<{delivered: number, blocked?: string}>} how many parcels this actually
+   *   moved, or why none may: a packed parcel would have to be dispatched on the way
    */
   async deliverAllOutstanding(orderId) {
     const order = await orderRepository.findById(orderId);
@@ -390,6 +398,9 @@ class ShipmentService {
 
     const pending = (order.shipments || []).filter(
       (sh) => sh.status === SHIPMENT_STATUS.SHIPPED || sh.status === SHIPMENT_STATUS.PACKED);
+
+    const stop = pending.some((sh) => sh.status === SHIPMENT_STATUS.PACKED) ? await dispatchStop(order) : '';
+    if (stop) return { delivered: 0, blocked: stop };
 
     let delivered = 0;
     for (const parcel of pending) {
@@ -428,13 +439,16 @@ class ShipmentService {
    * The caller runs its own status update immediately afterwards and owns attribution;
    * rolling up here as well would double every side effect. See that method's note.
    *
-   * @returns {Promise<{dispatched: number}>} how many parcels this actually moved
+   * @returns {Promise<{dispatched: number, blocked?: string}>} how many parcels this actually moved, or why none may
    */
   async dispatchAllPacked(orderId) {
     const order = await orderRepository.findById(orderId);
     if (!order) return { dispatched: 0 };
 
     const packed = (order.shipments || []).filter((sh) => sh.status === SHIPMENT_STATUS.PACKED);
+
+    const stop = packed.length ? await dispatchStop(order) : '';
+    if (stop) return { dispatched: 0, blocked: stop };
 
     let dispatched = 0;
     for (const parcel of packed) {

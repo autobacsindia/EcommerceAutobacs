@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarCheck, PhoneCall } from 'lucide-react';
+import { CalendarCheck, Hand, PhoneCall } from 'lucide-react';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { useFeature } from '@/lib/features/useFeature';
@@ -11,6 +11,7 @@ import { dayText } from '@/components/installerRequests/api';
 import { primary, secondary } from '@/components/installerRequests/styles';
 import { lifeCycleApi } from './api';
 import CallForm from './CallForm';
+import ReleaseForm from './ReleaseForm';
 
 type Change = () => ReturnType<typeof lifeCycleApi.get>;
 
@@ -26,7 +27,7 @@ export default function LifeCycleCard({ orderId }: { orderId: string }) {
 function Card({ orderId }: { orderId: string }) {
   const queryClient = useQueryClient();
   const key = staffKeys.lifeCycle(orderId);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<'call' | 'release' | null>(null);
   const [error, setError] = useState('');
   const q = useQuery({ queryKey: key, queryFn: () => lifeCycleApi.get(orderId), retry: 1, refetchInterval: 60_000 });
 
@@ -34,7 +35,7 @@ function Card({ orderId }: { orderId: string }) {
   const change = useMutation({
     mutationFn: (run: Change) => run(),
     onSuccess: (res) => {
-      setOpen(false);
+      setOpen(null);
       setError('');
       queryClient.setQueryData(key, res);
       queryClient.invalidateQueries({ queryKey: staffKeys.customerCalls() });
@@ -64,6 +65,7 @@ function Card({ orderId }: { orderId: string }) {
   if (!data) return null;
 
   const { call } = data;
+  const close = () => { setOpen(null); setError(''); };
   const toCall = data.waiting.find((w) => w.key === 'call');
   return (
     <section aria-label="Customer call" className={`space-y-3 rounded-lg border p-3 text-sm ${call ? 'border-gray-200 bg-gray-50' : 'border-amber-200 bg-amber-50/60'}`}>
@@ -80,9 +82,16 @@ function Card({ orderId }: { orderId: string }) {
         <p className="flex items-center gap-2 font-semibold text-gray-900"><PhoneCall className="h-4 w-4 shrink-0 text-amber-700" aria-hidden /> {toCall || data.can.call ? 'The customer has not been called yet' : 'No customer call was recorded'}</p>
       )}
       {!call && toCall && !data.can.call && <p className="text-xs text-gray-700">GTM is calling the customer. The handover date will show here.</p>}
-      {open && data.can.call
-        ? <CallForm call={call} busy={change.isPending} onSave={(requestId, answers) => send(() => lifeCycleApi.call(orderId, data.rev, requestId, answers))} onCancel={() => { setOpen(false); setError(''); }} />
-        : data.can.call && <button type="button" className={call ? secondary : primary} onClick={() => setOpen(true)}>{call ? 'Change' : 'Record the call'}</button>}
+      {data.held && (
+        <p className="flex items-start gap-2 rounded-lg border border-red-200 bg-white p-2 text-sm text-red-800"><Hand className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> Do not dispatch yet. {data.held}</p>
+      )}
+      {data.release && <p className="break-words text-xs text-gray-700"><span className="font-medium">Dispatch allowed before the call</span> by {data.release.by} · {formatDateTimeIST(data.release.at)}: {data.release.reason}</p>}
+      {open === 'call' && data.can.call
+        ? <CallForm call={call} busy={change.isPending} onSave={(requestId, answers) => send(() => lifeCycleApi.call(orderId, data.rev, requestId, answers))} onCancel={close} />
+        : open === null && data.can.call && <button type="button" className={call ? secondary : primary} onClick={() => setOpen('call')}>{call ? 'Change' : 'Record the call'}</button>}
+      {open === 'release' && data.can.release
+        ? <ReleaseForm busy={change.isPending} onSave={(requestId, reason) => send(() => lifeCycleApi.release(orderId, data.rev, requestId, reason))} onCancel={close} />
+        : open === null && data.can.release && <button type="button" className={`${secondary} ${data.can.call ? 'ml-2' : ''}`} onClick={() => setOpen('release')}>Allow dispatch without the call</button>}
       {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
       {data.history.length > 1 && (
         <details className="text-xs text-gray-600">

@@ -15,22 +15,24 @@ import mongoose from 'mongoose';
 import AppError from '../../utils/AppError.js';
 import auditLogger from '../auditLogger.js';
 import orderRepository from '../../repositories/orderRepository.js';
+import orderInstallerRepository from '../../repositories/orderInstallerRepository.js';
 import orderLifeCycleRepository from '../../repositories/orderLifeCycleRepository.js';
 import { CALL_STATUSES } from '../../config/lifeCycle.js';
 import { STAFF_TEAMS } from '../../config/staff.js';
 import { canViewAllOrders } from '../../middleware/authMiddleware.js';
 import { canViewWorkflowOrder } from '../teamWorkflowService.js';
-import { installerFound, isFittingDay, markOrder, reachedOperations, unmarkOrder } from '../orderInstallerService.js';
+import { installerFound, isActive, isFittingDay, markOrder, reachedOperations, unmarkOrder } from '../orderInstallerService.js';
 import { afterClause, and, decodeCursor, encodeCursor, plainQuery } from '../../utils/listQuery.js';
 import { istDay } from '../../utils/parcelEta.js';
 import { tellDateMoved, refreshScreens } from './alerts.js';
-import { isClosed, isInLifeCycle, isTeamSale, waiting } from './rules.js';
+import { dispatchBlocked, isClosed, isInLifeCycle, isTeamSale, waiting } from './rules.js';
 import { lifeCycleSince } from './switch.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const CHANGED = 'Someone else just changed this. Check the latest details and try again.';
 const REQUEST_ID = /^[\w-]{8,64}$/;
 const MAX_NEEDS = 500;
+const MAX_REASON = 300;
 const PAGE_SIZE = 25;
 const SCAN_BATCH = 50;
 const MAX_SCAN = 500;
@@ -42,6 +44,8 @@ const isAdmin = (u) => u?.role === 'admin';
 const isActiveStaff = (u) => u?.role === 'staff' && u.staff?.active === true;
 const isGtm = (u) => isActiveStaff(u) && u.staff.team === STAFF_TEAMS.SALES;
 const mayCall = (u) => isAdmin(u) || isGtm(u);
+/** Who may let goods leave before the call: any team's head, or an admin. */
+const mayRelease = (u) => isAdmin(u) || (isActiveStaff(u) && u.staff.isHead === true);
 const teamOf = (u) => (isAdmin(u) ? 'admin' : u?.staff?.team || '');
 const textOf = (raw) => (typeof raw === 'string' || typeof raw === 'number' ? String(raw).trim() : '');
 
@@ -61,12 +65,14 @@ async function loadOrder(actor, orderId, since) {
   return order;
 }
 
-const ACTION = Object.freeze({ call: 'Called the customer', call_changed: 'Changed the customer call' });
+const ACTION = Object.freeze({ call: 'Called the customer', call_changed: 'Changed the customer call', release: 'Allowed dispatch before the call' });
 
 const callView = (c) => (c ? { at: c.at, by: c.byName || 'Staff', needs: c.needs, fitting: c.fitting, handoverDate: c.handoverDate } : null);
 
-function view(actor, order, r) {
+async function view(actor, order, r) {
   const open = !isClosed(order);
+  const fitting = isActive(await orderInstallerRepository.findByOrder(order._id));
+  const held = open && order.status !== 'delivered' ? dispatchBlocked(order, r, { fitting }) : '';
   const mine = (team) => !isAdmin(actor) && team === actor.staff?.team;
   return {
     orderId: idOf(order),
@@ -74,7 +80,10 @@ function view(actor, order, r) {
     teamSale: isTeamSale(order),
     call: callView(r?.call),
     waiting: waiting(order, r, { live: reachedOperations(order) }).map((w) => ({ ...w, mine: mine(w.team) })),
-    can: { call: open && mayCall(actor) },
+    /** Why the goods may not leave yet; '' when nothing holds them. */
+    held,
+    release: r?.release ? { at: r.release.at, by: r.release.byName || 'Staff', reason: r.release.reason } : null,
+    can: { call: open && mayCall(actor), release: !!held && mayRelease(actor) },
     history: (r?.history || []).slice().reverse().map((h) => ({
       at: h.at, by: h.byName || 'Staff', team: h.team || '', action: ACTION[h.action] || h.action, note: h.note || '',
     })),
@@ -155,6 +164,40 @@ export async function recordCall(actor, orderId, input = {}, req = null) {
   await followFitting(actor, order, details.fitting, req);
   void refreshScreens();
   if (before && before.handoverDate !== details.handoverDate) void tellDateMoved({ actor, order, rev: saved.rev, date: details.handoverDate });
+  return view(actor, order, saved);
+}
+
+// ── Dispatch before the call ───────────────────────────────────────────────
+
+/** A head or an admin lets the goods leave without the call. The reason stays on the order for everyone. */
+export async function releaseDispatch(actor, orderId, input = {}, req = null) {
+  const since = await lifeCycleSince();
+  const order = await loadOrder(actor, orderId, since);
+  if (!mayRelease(actor)) throw fail('Only a team head or an admin can allow this.', 403);
+  const requestId = textOf(input.requestId);
+  if (!REQUEST_ID.test(requestId)) throw fail('Please reload the page and try again.', 400);
+  const reason = textOf(input.reason);
+  if (!reason) throw fail('Write why the goods may leave before the call.', 400);
+  if (reason.length > MAX_REASON) throw fail(`Keep the reason under ${MAX_REASON} characters.`, 400);
+  const current = await orderLifeCycleRepository.findByOrder(order._id);
+  if (current?.lastRequest === requestId) return view(actor, order, current);
+  const fitting = isActive(await orderInstallerRepository.findByOrder(order._id));
+  if (!isInLifeCycle(order, since) || isClosed(order) || !dispatchBlocked(order, current, { fitting })) {
+    throw fail('Nothing is holding this order.', 409);
+  }
+  if (Number(input.rev) !== (current?.rev ?? 0)) throw fail(CHANGED, 409);
+
+  const signed = { at: new Date(), by: actor._id, byName: actor.name || '' };
+  const saved = await orderLifeCycleRepository.save(order._id, current?.rev ?? 0, { release: { ...signed, reason }, lastRequest: requestId }, {
+    ...signed, team: teamOf(actor), action: 'release', note: reason,
+  });
+  if (!saved) {
+    const latest = await orderLifeCycleRepository.findByOrder(order._id);
+    if (latest?.lastRequest !== requestId) throw fail(CHANGED, 409);
+    return view(actor, order, latest);
+  }
+  auditLogger.logAction(req, 'UPDATE', 'OrderLifeCycle', order._id, { action: 'release', reason });
+  void refreshScreens();
   return view(actor, order, saved);
 }
 
