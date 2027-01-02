@@ -1,6 +1,15 @@
 import mongoose from 'mongoose';
 import { encryptField } from '../utils/fieldEncryption.js';
 
+/** Where they are, for the team: a copy of the names picked (services/locations/supplierLocations.js). */
+const LocationSchema = new mongoose.Schema({
+  stateCode: { type: String, required: true, maxlength: 3 },
+  state: { type: String, required: true, maxlength: 60 },
+  districtCode: { type: String, required: true, maxlength: 6 },
+  district: { type: String, required: true, maxlength: 80 },
+  place: { type: String, default: '', maxlength: 80 },
+}, { _id: false });
+
 /**
  * A supplier procurement buys from — saved once, picked from a list when a
  * supplier payment is raised (services/supplierService.js).
@@ -28,6 +37,9 @@ const SupplierSchema = new mongoose.Schema(
     // sets it. The ONLY supplier fact a customer may ever read, as "Partner warehouse, Delhi".
     // An order copies it when procurement confirms (Order.workflow.shipsFrom).
     shipsFromCity: { type: String, default: '', maxlength: 60 },
+    // State, district and town. null on suppliers saved before 2027-01 and on those abroad.
+    // Never shown to a customer; choosing one also sets shipsFromCity from its district.
+    location: { type: LocationSchema, default: null },
     notes: { type: String, default: '', maxlength: 6000 },
 
     payment: {

@@ -26,6 +26,21 @@ router.get('/ships-from-cities', (req, res) => {
   res.json({ success: true, cities: SHIPS_FROM_CITIES });
 });
 
+// ── Where a supplier is: state → district → town (services/locations) — before /:id ──
+// GET  /suppliers/locations                    states with their districts, and may this person add a town
+router.get('/locations', (req, res) => {
+  res.json({ success: true, ...suppliers.locationList(req.user) });
+});
+// GET  /suppliers/locations/places?district=564   that district's towns
+router.get('/locations/places', asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await suppliers.districtPlaces(req.user, req.query.district)) });
+}));
+// POST /suppliers/locations/places { stateCode, districtCode, name }   a town the list does not have
+router.post('/locations/places', asyncHandler(async (req, res) => {
+  const out = await suppliers.addLocationPlace(req.user, req.body || {}, req);
+  res.status(out.created ? 201 : 200).json({ success: true, ...out });
+}));
+
 // ── Supplier credit (services/supplierLedgerService.js) — before /:id ───────────
 // GET /suppliers/credit/pending?after=   accounts' queue
 router.get('/credit/pending', asyncHandler(async (req, res) => {

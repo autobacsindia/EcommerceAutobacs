@@ -28,6 +28,8 @@ import { STAFF_TEAMS } from '../config/staff.js';
 import { and, keysetPage, plainQuery, searchClauses, searchWords } from '../utils/listQuery.js';
 import { nameKeyOf } from '../utils/supplierParts.js';
 import { canonicalCity } from '../config/shipsFromCities.js';
+import { STATES } from './locations/indiaPlaces.js';
+import { addPlace, checkLocation, customerCityOfDistrict, locationText, placesOf } from './locations/supplierLocations.js';
 import { cleanRichTextWithin } from '../utils/richText.js';
 import { ratingsBeside } from './supplierFeedbackService.js';
 
@@ -59,6 +61,7 @@ const FIELD_LABELS = Object.freeze({ name: 'name', contactPerson: 'contact perso
 /** Which fields an update changes, in words (never the account number itself). */
 function changedFields(before, clean, changedBank) {
   const out = Object.keys(FIELD_LABELS).filter((k) => k in clean && String(clean[k] ?? '') !== String(before[k] ?? '')).map((k) => FIELD_LABELS[k]);
+  if ('location' in clean && locationText(clean.location) !== locationText(before.location)) out.push('location');
   if (changedBank) out.push('payment details');
   return out;
 }
@@ -108,6 +111,43 @@ function cleanShipsFromCity(raw) {
   return city;
 }
 
+/**
+ * Where they are, and the city customers read for it. Only what this edit changes:
+ *   - not sent, or what is already saved (even a city no longer on the list): left alone;
+ *   - a location: checked, and the customer's city follows from its district;
+ *   - a location cleared (null): both are cleared;
+ *   - only a city, and another one (an RV Workspace app from before locations): the saved
+ *     location says otherwise, so it goes.
+ */
+async function cleanWhere(input, before = null) {
+  const saved = before?.location || null;
+  if (input.location) return (await checkLocation(input.location, saved)) || {};
+  if (input.location === null && saved) return { location: null, shipsFromCity: '' };
+  if (input.shipsFromCity === undefined) return {};
+  if (before && String(input.shipsFromCity ?? '').trim() === (before.shipsFromCity || '')) return {};
+  const shipsFromCity = cleanShipsFromCity(input.shipsFromCity);
+  return { shipsFromCity, ...(saved && shipsFromCity !== before.shipsFromCity ? { location: null } : {}) };
+}
+
+/** States and districts, and whether this person may add a town. */
+export function locationList(actor) {
+  if (!maySeeSuppliers(actor)) throw fail('Not authorized.', 403);
+  return { states: STATES, canAdd: mayEditSuppliers(actor) };
+}
+/** The towns of one district. */
+export async function districtPlaces(actor, districtCode) {
+  if (!maySeeSuppliers(actor)) throw fail('Not authorized.', 403);
+  return { places: await placesOf(districtCode), customerCity: customerCityOfDistrict(districtCode) };
+}
+/** A town the list does not have: procurement and the admin. */
+export async function addLocationPlace(actor, input, req) {
+  if (!mayEditSuppliers(actor)) throw fail('Only procurement (or an admin) adds places.', 403);
+  const isSupplierName = async (name) => Boolean(await supplierRepository.findByNameKey(nameKeyOf(name)));
+  const out = await addPlace(actor, input, { isSupplierName });
+  if (out.created) auditLogger.logAction(req, 'CREATE', 'SupplierPlace', null, { name: out.place.name, districtCode: input.districtCode });
+  return out;
+}
+
 /** The supplier's details, checked. Payment details go through the same check as a payment. */
 function cleanSupplier(input = {}) {
   const name = text(input.name, 120).replace(/\s+/g, ' ');
@@ -124,8 +164,6 @@ function cleanSupplier(input = {}) {
     email,
     gstin,
     address: text(input.address, 500),
-    // Only when sent: a form that does not know the field must not blank it.
-    ...(input.shipsFromCity === undefined ? {} : { shipsFromCity: cleanShipsFromCity(input.shipsFromCity) }),
     notes: cleanNotes(input.notes),
     payment: cleanPayment(input.payment, name),
   };
@@ -163,6 +201,7 @@ export function shape(s, viewer) {
     gstin: s.gstin || '',
     address: s.address || '',
     shipsFromCity: s.shipsFromCity || '',
+    location: s.location || null,
     notes: s.notes || '',
     payment: {
       method: s.payment?.method,
@@ -200,7 +239,7 @@ export const phoneKeyOf = (phone) => {
  */
 export async function createFromPayment(actor, input, req) {
   if (!mayPickSuppliers(actor)) throw fail('Not authorized.', 403);
-  const clean = cleanSupplier(input);
+  const clean = { ...cleanSupplier(input), ...(await cleanWhere(input)) };
   const phoneKey = phoneKeyOf(clean.phone);
   const same = await supplierRepository.findByNameKey(clean.nameKey)
     || (phoneKey ? await supplierRepository.findByPhoneKey(phoneKey) : null);
@@ -214,7 +253,7 @@ export async function createFromPayment(actor, input, req) {
 
 export async function create(actor, input, req) {
   if (!mayEditSuppliers(actor)) throw fail('Only procurement (or an admin) adds suppliers.', 403);
-  return insert(actor, cleanSupplier(input), req);
+  return insert(actor, { ...cleanSupplier(input), ...(await cleanWhere(input)) }, req);
 }
 
 async function insert(actor, clean, req) {
@@ -232,7 +271,7 @@ export async function update(actor, id, input, req) {
   if (!mayCorrect(actor)) throw fail('Only procurement, accounts or an admin edit suppliers.', 403);
   const why = accountsReason(actor, input);
   const before = await load(id, { account: true });
-  const clean = cleanSupplier(keepHiddenAccount(before, input));
+  const clean = { ...cleanSupplier(keepHiddenAccount(before, input)), ...(await cleanWhere(input, before)) };
   const set = { ...clean, updatedByName: actor.name || '' };
   if (typeof input.active === 'boolean') set.active = input.active;
   // Adding the first details to a 'none' supplier is not a change of destination (as on create).
@@ -370,7 +409,7 @@ const PICKER_SIZE = 10;
 function pickShape(s) {
   const full = shape(s, null);
   return {
-    ...full, contactPerson: '', email: '', gstin: '', address: '', notes: '', credit: [],
+    ...full, contactPerson: '', email: '', gstin: '', address: '', location: null, notes: '', credit: [],
     can: { edit: false, revealAccount: false },
   };
 }
