@@ -5,6 +5,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { HR_NAV } from '@/components/hr/hrNav';
 import { ADMIN_NAV, activeAdminHref, allAdminNavItems, readOpenGroups, writeOpenGroups } from './adminNav';
 
 // The menu before the regroup (Dec 2026). Nothing may drop out.
@@ -51,6 +52,9 @@ const OLD_MENU = [
   '/admin/pre-orders',
   // Added Dec 2026: how suppliers did on past orders, rated by Procurement.
   '/admin/supplier-ratings',
+  // Added Jan 2027: everything in the HR panel, so an admin can run HR when HR is away.
+  '/hr', '/hr/leave', '/hr/fixes', '/hr/reasons', '/hr/late-early', '/hr/workflows', '/hr/employees', '/hr/payroll',
+  '/hr/announcements', '/hr/history', '/hr/leave-types', '/hr/holidays', '/hr/rules', '/hr/settings',
   // Added Jan 2027: department Google accounts and who may use them.
   '/admin/google-accounts',
 ];
@@ -61,7 +65,13 @@ it('keeps every page the old menu had, and adds none that does not exist', () =>
   expect([...hrefs].sort()).toEqual([...OLD_MENU].sort());
 });
 
-it('every menu link is a real page in app/admin', () => {
+it('the HR section has every screen of the HR panel (Careers by its admin address)', () => {
+  const hr = ADMIN_NAV.find((g) => g.id === 'hr')!;
+  expect(hr.title).toBe('HR');
+  expect(hr.items.map((i) => i.href)).toEqual(HR_NAV.map((i) => (i.href === '/hr/careers' ? '/admin/careers' : i.href)));
+});
+
+it('every menu link is a real page', () => {
   for (const href of hrefs) {
     const dir = path.join(__dirname, '..', ...href.split('/').filter(Boolean));
     expect(fs.existsSync(path.join(dir, 'page.tsx'))).toBe(true);
@@ -103,6 +113,10 @@ describe('activeAdminHref', () => {
     ['/admin/careers/applications', '/admin/careers'],
     ['/admin/profile', null],
     ['/admin/warehouses', null],
+    ['/hr', '/hr'],
+    ['/hr/employees/abc', '/hr/employees'],
+    ['/hr/leave-types', '/hr/leave-types'],
+    ['/hr/calendar', null],
     ['/team', null],
   ])('%s → %s', (pathname, expected) => {
     expect(activeAdminHref(pathname)).toBe(expected);

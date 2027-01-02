@@ -8,6 +8,7 @@
  * the log by forgetting to.
  */
 import hrAuditRepository from '../../repositories/hr/hrAuditRepository.js';
+import { isAdminUser, isHrUser, isActiveStaffUser } from '../../middleware/hrAuth.js';
 
 // Fields whose values are never written to the log (only "changed").
 const MASKED = new Set(['pan', 'panEnc', 'bankAccount', 'bank.accountEnc', 'upi', 'bank.upiEnc', 'templateEnc', 'aadhaar']);
@@ -31,9 +32,18 @@ export function diffFields(prev = {}, next = {}) {
   return changes;
 }
 
+/** What the person was acting as, kept on the row: an admin standing in for HR must be told apart from HR. */
+export const actorRoleOf = (actor) => {
+  if (!actor) return 'system';
+  if (isAdminUser(actor)) return 'admin';
+  if (isHrUser(actor)) return 'hr';
+  return isActiveStaffUser(actor) && actor.staff.isHead === true ? 'head' : 'employee';
+};
+
 const actorOf = (actor) => ({
   actor: actor?._id || null,
   actorName: actor ? (actor.name || actor.email || 'user') : 'system',
+  actorRole: actorRoleOf(actor),
 });
 
 export async function recordHrAudit({

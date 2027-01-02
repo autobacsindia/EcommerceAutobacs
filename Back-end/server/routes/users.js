@@ -5,8 +5,13 @@ import { protect, admin } from "../middleware/authMiddleware.js";
 import { validateIdParam, validateUserUpdate } from "../middleware/validationMiddleware.js";
 import auditLogger from "../services/auditLogger.js";
 import { escapeRegex, phoneSearchPattern } from "../utils/identity.js";
+import employeeRepository from "../repositories/hr/employeeRepository.js";
+import { revokeAllRefreshTokens } from "../utils/sessionManager.js";
 
 const router = express.Router();
+
+/** Admins, and anyone who is or ever was staff: managed as a login (services/staffLoginAdmin.js), never here. */
+const isTeamLogin = (user) => user.role !== 'customer' || !!user.staff?.team || !!user.companyAccount;
 
 // @route   GET /users
 // @desc    Get all users with pagination
@@ -113,6 +118,13 @@ router.put("/:id", protect, admin, validateUserUpdate, asyncHandler(async (req, 
     });
   }
 
+  // This screen is for customer accounts. Roles, and the address a staff login is tied to, change
+  // only through the login rules, which protect Admins, end sessions and keep a history.
+  if ((role && role !== user.role) || (email && email.toLowerCase() !== user.email && isTeamLogin(user))) {
+    return res.status(409).json({ success: false, message: 'Change staff and Admin logins in HR → Logins.' });
+  }
+  const emailChanged = !!email && email.toLowerCase() !== user.email;
+
   // Capture previous state for audit log
   const previousState = {
     name: user.name,
@@ -126,7 +138,6 @@ router.put("/:id", protect, admin, validateUserUpdate, asyncHandler(async (req, 
   // Update user fields
   if (name) user.name = name;
   if (email) user.email = email.toLowerCase();
-  if (role) user.role = role;
   if (typeof isActive !== 'undefined') user.isActive = isActive;
   // Sales CRM staffing (not session-sensitive — no version bump needed).
   if (typeof isSalesRep !== 'undefined') user.isSalesRep = isSalesRep;
@@ -135,14 +146,11 @@ router.put("/:id", protect, admin, validateUserUpdate, asyncHandler(async (req, 
   const updatedUser = await user.save();
 
   // CRITICAL: Atomic increment of session version on security-sensitive changes
-  // This invalidates all existing sessions when email/role changes
-  if (email || role) {
-    await User.updateOne(
-      { _id: user._id },
-      { $inc: { sessionVersion: 1 } }
-    );
+  // This invalidates all existing sessions when the email changes
+  if (emailChanged) {
+    await revokeAllRefreshTokens(user);
     
-    console.log(`[Users] Session version incremented for user ${user._id} (email/role changed)`);
+    console.log(`[Users] Session version incremented for user ${user._id} (email changed)`);
   }
 
   // Log audit event
@@ -190,6 +198,14 @@ router.delete("/:id", protect, admin, validateIdParam, asyncHandler(async (req, 
     return res.status(400).json({
       success: false,
       message: 'Cannot delete your own account'
+    });
+  }
+
+  // Attendance, payslips, orders and chats name this person for good: access is removed, never the account.
+  if (isTeamLogin(user) || await employeeRepository.findByUser(user._id)) {
+    return res.status(409).json({
+      success: false,
+      message: 'This is a staff or Admin login, so it cannot be deleted. Remove their access in HR → Logins; their records stay.'
     });
   }
 

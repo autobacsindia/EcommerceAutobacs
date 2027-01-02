@@ -16,13 +16,14 @@ import {
   Handshake, History, Home, MapPin, Hourglass, IdCard, Images, Inbox, KeyRound, Landmark, LayoutDashboard, Lightbulb, ListTodo,
   MailCheck, Megaphone, MessageCircleQuestion, MessageSquareQuote, MessagesSquare, Package, PackageCheck, Percent, PhoneIncoming, Printer, ReceiptText, ScanSearch, Settings, ShieldCheck,
   ShoppingBag, Sparkles, SquarePen, Star, Tag, Target, ThumbsUp, TicketPercent, Timer, Trophy, Truck, Undo2,
-  UserMinus, UserRoundCog, Users, Wallet, Zap,
+  UserCheck, UserMinus, UserRoundCog, Users, Wallet, Zap,
   BarChart3,
   QrCode,
   Wrench,
 } from 'lucide-react';
 import SprocketIcon from '@/components/sprocket/SprocketIcon';
 import type { LucideIcon } from 'lucide-react';
+import { HR_NAV, isHrPageActive } from '@/components/hr/hrNav';
 
 export interface AdminNavItem {
   href: string;
@@ -42,6 +43,19 @@ export interface AdminNavGroup {
   hint?: string;
   items: AdminNavItem[];
 }
+
+const CAREERS: AdminNavItem = { href: '/admin/careers', label: 'Careers', icon: GraduationCap, keywords: 'jobs hiring' };
+
+/**
+ * Everything in the HR panel, for when HR is away: the same screens at the same
+ * addresses (app/hr/layout.tsx keeps an admin inside this panel). Built from HR's
+ * own menu, so a new HR screen appears here by itself. Two differences: Careers is
+ * the admin page that was always here, and "Workflows" is already the admin's own.
+ */
+const HR_ITEMS: AdminNavItem[] = HR_NAV.map((item) => {
+  if (item.href === '/hr/careers') return CAREERS;
+  return item.href === '/hr/workflows' ? { ...item, label: 'HR guides', keywords: 'workflows how to steps' } : item;
+});
 
 export const ADMIN_NAV: AdminNavGroup[] = [
   {
@@ -168,8 +182,15 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     ],
   },
   {
+    id: 'hr',
+    title: 'HR',
+    icon: UserCheck,
+    hint: 'Attendance, leave, salary, people',
+    items: HR_ITEMS,
+  },
+  {
     id: 'team',
-    title: 'Team & HR',
+    title: 'Team',
     icon: Users,
     hint: 'Staff, training, handover',
     items: [
@@ -202,7 +223,6 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: '/admin/festival-theme', label: 'Festival theme', icon: Sparkles, keywords: 'christmas diwali' },
       { href: '/admin/media', label: 'Media library', icon: Images, keywords: 'images photos' },
       { href: '/admin/installers', label: 'Installers', icon: MapPin, keywords: 'fitting partners dealers map installer finder' },
-      { href: '/admin/careers', label: 'Careers', icon: GraduationCap, keywords: 'jobs hiring' },
       { href: '/admin/seo', label: 'Page SEO (Google)', icon: Globe, keywords: 'pages seo' },
       // Problems customers hit on the website (crashes, failed payments, careers uploads).
       { href: '/admin/customer-behaviour', label: 'Customer behaviour', icon: ChartLine, keywords: 'funnel visitors drop off abandoned cart searches website traffic conversion' },
@@ -249,7 +269,7 @@ export function activeAdminHref(pathname: string): string | null {
   const path = pathname === '/admin/dashboard' || pathname.startsWith('/admin/dashboard/') ? '/admin' : pathname;
   let best: string | null = null;
   for (const { href } of allAdminNavItems()) {
-    const hit = href === '/admin' ? path === '/admin' : path === href || path.startsWith(href + '/');
+    const hit = href === '/admin' ? path === '/admin' : isHrPageActive(path, href);
     if (hit && (!best || href.length > best.length)) best = href;
   }
   return best;

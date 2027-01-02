@@ -27,7 +27,7 @@ const employeeRepository = {
    * CAS link/unlink of the login. Linking also ticks the 'login' onboarding item
    * in the SAME write (arrayFilters match nothing when the item is absent or done).
    */
-  setLoginIfRev: (id, rev, set, actorId, { tickLogin = false, at = new Date() } = {}) => EmployeeProfile.findOneAndUpdate(
+  setLoginIfRev: (id, rev, set, actorId, { tickLogin = false, at = new Date(), session = null } = {}) => EmployeeProfile.findOneAndUpdate(
     { _id: id, rev, status: { $ne: 'exited' } },
     {
       $set: {
@@ -37,7 +37,7 @@ const employeeRepository = {
       },
       $inc: { rev: 1 },
     },
-    { new: true, runValidators: true, ...(tickLogin ? { arrayFilters: [{ 'ob.key': 'login', 'ob.done': false }] } : {}) },
+    { new: true, runValidators: true, session, ...(tickLogin ? { arrayFilters: [{ 'ob.key': 'login', 'ob.done': false }] } : {}) },
   ).lean(),
   setOnboardingItem: (id, key, done, actorId, at) => EmployeeProfile.findOneAndUpdate(
     { _id: id, 'onboarding.key': key, status: { $ne: 'exited' } },

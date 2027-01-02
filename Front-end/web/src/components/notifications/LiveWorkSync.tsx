@@ -31,6 +31,7 @@ import { approvalKeys, chatKeys, notificationKeys, staffKeys, taskKeys } from '@
 import { soupKeys } from '@/components/hotSoup/keys';
 import { paymentKeys } from '@/components/payments/api';
 import { creditKeys } from '@/components/payments/credit';
+import { hrKeys } from '@/lib/hr/keys';
 
 /** Pages that list someone's work. Root keys, so every list/detail under them is covered. */
 export const WORK_LIST_KEYS: readonly QueryKey[] = [
@@ -53,6 +54,11 @@ export const AWAY_MS = 30_000;
 export function refreshWorkLists(qc: QueryClient, withBell: boolean) {
   if (withBell) void qc.invalidateQueries({ queryKey: notificationKeys.all });
   for (const queryKey of WORK_LIST_KEYS) void qc.invalidateQueries({ queryKey });
+}
+
+/** An HR change was saved (by HR, an admin or an employee): only the HR screens and the Approvals counts show it. */
+export function refreshHr(qc: QueryClient) {
+  for (const queryKey of [hrKeys.all, approvalKeys.all]) void qc.invalidateQueries({ queryKey });
 }
 
 type Summary = { items?: { key: string; count: number }[]; total?: number; alerts?: { id: string }[] };
@@ -81,7 +87,9 @@ export default function LiveWorkSync() {
   const canChat = useCanChat();
   const connects = useRef(0);
 
-  const refreshAll = useDebounced(() => refreshWorkLists(qc, true), WORK_DEBOUNCE_MS);
+  const refreshWork = useDebounced(() => refreshWorkLists(qc, true), WORK_DEBOUNCE_MS);
+  const refreshHrPages = useDebounced(() => refreshHr(qc), WORK_DEBOUNCE_MS);
+  const refreshAll = useCallback(() => { refreshWork(); refreshHrPages(); }, [refreshWork, refreshHrPages]);
   const refreshLists = useDebounced(() => refreshWorkLists(qc, false), WORK_DEBOUNCE_MS);
   const refreshChat = useDebounced(() => { void qc.invalidateQueries({ queryKey: chatKeys.channels() }); }, CHAT_DEBOUNCE_MS);
 
@@ -89,7 +97,7 @@ export default function LiveWorkSync() {
   useChatStream({
     enabled: canChat,
     onMessage: (event: ChatStreamEvent) => {
-      if (event.type === 'work') refreshAll();
+      if (event.type === 'work') { if (event.what === 'hr') refreshHrPages(); else refreshWork(); }
       else if (event.type === 'message') refreshChat();
     },
     // The first connect is the page loading (it just fetched); a later one means

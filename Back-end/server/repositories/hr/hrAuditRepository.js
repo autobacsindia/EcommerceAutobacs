@@ -7,8 +7,12 @@ const hrAuditRepository = {
     const [row] = await HrAuditLog.create([doc], session ? { session } : {});
     return row;
   },
-  listForSubject: (subjectId, { limit = 50 } = {}) => HrAuditLog.find({ subject: subjectId })
-    .sort({ createdAt: -1, _id: -1 }).limit(Math.min(limit, 200)).lean(),
+  /**
+   * One page of the history, newest first. About one person it rides
+   * hr_audit_subject_created; about everyone it walks the _id index (ids are made
+   * in time order), so neither needs a new index.
+   */
+  page: (query, { sort, limit }) => HrAuditLog.find(query).sort(sort).limit(limit).lean(),
 
   /**
    * What changed on the company calendar from HR's side, newest first: holidays, a month's salary

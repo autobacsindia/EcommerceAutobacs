@@ -37,6 +37,7 @@ import {
 } from '../services/storage/careersUploadTargets.js';
 import { cleanRichTextWithin } from '../utils/richText.js';
 import { sendCareersReply, ReplyError } from '../services/careersReplyService.js';
+import { recordCareers } from '../services/hr/careersAudit.js';
 
 const MB = 1024 * 1024;
 const VIDEO_MAX_BYTES = 30 * MB;
@@ -383,6 +384,7 @@ export const getApplication = async (req, res) => {
 export const updateApplication = async (req, res) => {
   const app = await jobApplicationRepository.findById(req.params.id);
   if (!app) return res.status(404).json({ success: false, message: 'Application not found' });
+  const before = { status: app.status, adminNotes: app.adminNotes || '' };
 
   if (req.body.status !== undefined) {
     if (!STATUSES.includes(req.body.status)) {
@@ -413,6 +415,14 @@ export const updateApplication = async (req, res) => {
     app.adminNotes = value;
   }
   await app.save();
+
+  // The notes' words stay on the application; the history only says they changed.
+  const changes = [];
+  if (app.status !== before.status) changes.push({ field: 'status', from: before.status, to: app.status });
+  if ((app.adminNotes || '') !== before.adminNotes) changes.push({ field: 'notes', from: null, to: null });
+  if (changes.length) {
+    await recordCareers(req, 'application_updated', 'JobApplication', app._id, [{ field: 'job', from: null, to: app.roleTitle }, ...changes]);
+  }
 
   // Mail the candidate the rejection notice whenever the application is rejected
   // and hasn't been emailed yet — async + idempotent. Keying on rejectionEmailedAt
@@ -447,6 +457,7 @@ export const replyToApplication = async (req, res) => {
     if (outcome === 'duplicate' && reply?.status === 'failed') {
       return res.status(502).json({ success: false, outcome, message: reply.error || 'The email could not be sent.', reply, replies });
     }
+    if (outcome === 'sent') await recordCareers(req, 'reply_sent', 'JobApplication', req.params.id);
     return res.json({ success: true, outcome, reply, replies });
   } catch (err) {
     if (err instanceof ReplyError) return res.status(err.status).json({ success: false, message: err.message });

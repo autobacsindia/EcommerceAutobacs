@@ -11,7 +11,7 @@ import apiClient from '@/lib/api-client';
 import { postForm } from '@/lib/postForm';
 import { ApiError } from '@/lib/api-types';
 import type {
-  AwayInput,
+  AwayInput, HrHistoryItem,
   EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision, ExitAsset, ExitCase, ExitInput, EmployeeDocument, EmployeeDocumentKind, PayslipRow, Holiday, HolidayInput, HolidaySaved, HomeDaysResult, Announcement, AnnouncementInput, AnnouncementSeenReport,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
   AttendanceReason, CompOffAdjustInput, CompOffBalanceRow, CompOffSummary, FaceStatus, ManualPunchInput, LeaveBalance, LeaveDecision, LeaveType, LeaveTypeInput, LeaveRequest, EarlyLeaveRequest, OnDutyRequest, Page, Payslip, PayrollRun, PolicySettingsInput, YearEndPreview, YearEndResult, PayrollAdjustment, PayrollAdjustmentInput, LeaveAdjustInput, LeaveApplyInput,
@@ -144,6 +144,9 @@ export const hrApi = {
   /** `rev` is the request HR was shown: a changed one is refused (409), never decided blind. */
   decideFix: (id: string, decision: FixDecision, rev: number, note = '') =>
     apiClient.post<{ correction: AttendanceFix }>(`/hr/corrections/${seg(id)}/decide`, { decision, rev, note }, WRITE),
+  /** Who changed what in HR, newest first. */
+  history: (employee?: string, cursor?: string | null) =>
+    apiClient.get<Page<HrHistoryItem>>(`/hr/history${qs({ employee, cursor, limit: HR_PAGE_SIZE })}`),
   heldPunches: (cursor?: string | null) =>
     apiClient.get<Page<HeldPunch>>(`/hr/punches/review${qs({ cursor, limit: HR_PAGE_SIZE })}`),
   /** A short-lived private link to the photo taken at a failed face check (404 when there is none). */

@@ -14,6 +14,7 @@ import { redirect } from 'next/navigation';
 import { fetchMe } from '@/app/team/staffSession';
 import { hrAccessFor } from '@/lib/hr/access';
 import HrLayoutClient from '@/components/hr/HrLayoutClient';
+import AdminLayoutClient from '@/app/admin/AdminLayoutClient';
 import PanelUnavailable from '@/components/staff/PanelUnavailable';
 import HrNoAccess from '@/components/hr/HrNoAccess';
 
@@ -31,9 +32,7 @@ export default async function HrLayout({ children }: { children: ReactNode }) {
   if (access === 'signin') redirect('/login?redirect=/hr');
   if (access === 'denied') return <HrNoAccess />;
 
-  return (
-    <HrLayoutClient userName={user?.name || user?.email || 'HR'} isAdmin={user?.role === 'admin'}>
-      {children}
-    </HrLayoutClient>
-  );
+  // An admin runs HR from the admin panel: the same screens, inside the menu they know.
+  if (user?.role === 'admin') return <AdminLayoutClient userName={user.name || user.email || ''}>{children}</AdminLayoutClient>;
+  return <HrLayoutClient userName={user?.name || user?.email || 'HR'}>{children}</HrLayoutClient>;
 }

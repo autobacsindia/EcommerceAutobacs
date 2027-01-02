@@ -24,6 +24,7 @@ import { EmployeeAttendance, FacePanel } from './EmployeeAttendance';
 import StatusChip from './StatusChip';
 import Initials from './Initials';
 import { STATUS_CHIP, teamLabel } from './EmployeesList';
+import { HrHistoryList } from './HrHistory';
 import { HrErrorState, HrLoading, hrBtnGhost, hrCard } from './HrStates';
 
 const last4 = (v: string | undefined) => (v ? `•••• ${v}` : '');
@@ -177,21 +178,25 @@ function LeaveBalances({ employeeId }: { employeeId: string }) {
 
 export default function EmployeeDetail({ id }: { id: string }) {
   const qc = useQueryClient();
-  const [editing, setEditing] = useState(false);
+  // The record as it was when Edit was pressed. The page refreshes by itself when someone else
+  // (HR or an admin) saves, and the form must not take their newer version as its own: saving
+  // against the old one is refused (409) instead of quietly undoing their change.
+  const [editing, setEditing] = useState<Employee | null>(null);
   const q = useQuery({ queryKey: hrKeys.employee(id), queryFn: () => hrApi.getEmployee(id), retry: false });
 
   const save = async (input: EmployeeInput) => {
-    if (!q.data) return;
-    const { employee } = await hrApi.updateEmployee(id, q.data.employee.rev, input);
+    if (!editing) return;
+    const { employee } = await hrApi.updateEmployee(id, editing.rev, input);
     qc.setQueryData(hrKeys.employee(id), { employee });
     // Under employees(): this page is read again too (the manager's name comes with the read).
     qc.invalidateQueries({ queryKey: hrKeys.employees() });
-    setEditing(false);
+    setEditing(null);
   };
 
   const back = <Link href="/hr/employees" className="mb-3 inline-flex items-center gap-1 text-sm text-gray-600 hover:text-gray-900"><ArrowLeft className="h-4 w-4" aria-hidden="true" /> All employees</Link>;
   if (q.isPending) return <div className="max-w-5xl">{back}<HrLoading /></div>;
-  if (q.isError) return <div className="max-w-5xl">{back}<HrErrorState error={q.error} onRetry={() => q.refetch()} /></div>;
+  // A failed refresh in the background keeps the page (and a half-filled form); only a first load shows the error.
+  if (!q.data) return <div className="max-w-5xl">{back}<HrErrorState error={q.error} onRetry={() => q.refetch()} /></div>;
   const e = q.data.employee;
   const chip = STATUS_CHIP[e.status];
 
@@ -208,13 +213,13 @@ export default function EmployeeDetail({ id }: { id: string }) {
           <StatusChip tone={chip.tone}>{chip.label}</StatusChip>
         </div>
         {!editing && e.status !== 'exited' && (
-          <button type="button" className={hrBtnGhost} onClick={() => setEditing(true)}><Pencil className="h-4 w-4" aria-hidden="true" /> Edit</button>
+          <button type="button" className={hrBtnGhost} onClick={() => setEditing(e)}><Pencil className="h-4 w-4" aria-hidden="true" /> Edit</button>
         )}
       </div>
 
       {editing ? (
         <div className={`${hrCard} p-4`}>
-          <EmployeeForm employee={e} submitLabel="Save changes" onSubmit={save} onCancel={() => setEditing(false)} />
+          <EmployeeForm employee={editing} submitLabel="Save changes" onSubmit={save} onCancel={() => setEditing(null)} />
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -235,6 +240,10 @@ export default function EmployeeDetail({ id }: { id: string }) {
           <div className="lg:col-span-2"><SalaryPanel employeeId={e.id} readOnly={e.status === 'exited'} /></div>
           <EmployeeDocuments employeeId={e.id} readOnly={e.status === 'exited'} />
           <EmployeePayslips employeeId={e.id} />
+          <section className={`${hrCard} lg:col-span-2`}>
+            <h2 className="px-4 pt-4 text-sm font-bold text-gray-900">History</h2>
+            <HrHistoryList employeeId={e.id} />
+          </section>
         </div>
       )}
     </div>

@@ -18,7 +18,7 @@ export const validateUserUpdate = [
     .normalizeEmail(),
   body('role')
     .optional()
-    .isIn(['user', 'admin'])
+    .isIn(['customer', 'staff', 'admin'])
     .withMessage('Invalid role'),
   body('isActive')
     .optional()

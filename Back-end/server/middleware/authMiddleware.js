@@ -55,6 +55,11 @@ export const protect = asyncHandler(async (req, res, next) => {
       });
     }
 
+    // Paused by HR or an admin. Pausing also ends every session; this covers a token made any other way.
+    if (req.user.loginPausedAt) {
+      return res.status(401).json({ success: false, message: 'Your access is paused. Please ask HR or an admin.', code: 'LOGIN_PAUSED' });
+    }
+
     // CRITICAL: Check token issued time against security events
     // Prevents token replay if tokenInvalidBefore is set
     if (req.user.tokenInvalidBefore) {
@@ -292,7 +297,7 @@ export const optionalAuth = asyncHandler(async (req, res, next) => {
     // Session version check — revoked tokens must not grant user context
     const tokenSessionVersion = decoded.sessionVersion || 0;
     const dbSessionVersion = req.user.sessionVersion || 0;
-    if (tokenSessionVersion !== dbSessionVersion) {
+    if (tokenSessionVersion !== dbSessionVersion || req.user.loginPausedAt) {
       req.user = null;
       return next();
     }

@@ -1,5 +1,5 @@
 import { keywordsFor, pageKey, searchNav, typoDistance, type SearchableNavSection } from './navSearch';
-import { HR_NAV_GROUPS } from '@/components/hr/HrLayoutClient';
+import { HR_NAV_GROUPS } from '@/components/hr/hrNav';
 
 type Item = { href: string; label: string; keywords?: string };
 const hrefs = (sections: SearchableNavSection<Item>[], q: string) => searchNav(sections, q).map((h) => h.item.href);

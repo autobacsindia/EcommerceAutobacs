@@ -1,26 +1,22 @@
 /**
  * Staff access: invites, team lists, deactivation and invite redemption.
  *
- * The capability rules live here and nowhere else, so every entry point (team
- * panel, admin screen, tests) enforces the same ones:
- *
- *   - An ADMIN may invite heads or members to any team and remove anyone's access.
- *   - An active team HEAD may invite MEMBERS to their own team and remove members
- *     of their own team. A head can never create a head or an admin, can never act
- *     on another team, and can never remove another head or themselves.
- *   - Everyone else (members, customers) can grant nothing.
+ * Who may manage whose login is decided in services/staffAuthority.js: an admin
+ * everyone, HR everyone but admins, an active team head the MEMBERS of their own
+ * team. A head can never create a head, act on another team, or remove another
+ * head. Members and customers can grant nothing. Pausing, restoring, signing out
+ * and making admins live in services/staffLoginAdmin.js.
  *
  * Two ways in:
  *   - an INVITE to the person's own email, granted when they redeem the link
  *     (proves they control the address); the account stays theirs;
- *   - a COMPANY ACCOUNT (username + password set by an admin or head), which the
- *     company owns: only an admin or head can reset its password, and removing
- *     access blocks its login. See config/staff.js.
+ *   - a COMPANY ACCOUNT (username + password set by whoever manages it), which the
+ *     company owns: the person cannot change its password, and removing access
+ *     blocks its login. See config/staff.js.
  * Removing access revokes every session immediately.
  *
- * Passwords: an encrypted copy of every staff password is kept (staffPasswordView,
- * utils/fieldEncryption.js) so the admin can look any of them up, and a head those
- * of their own team's members — the owner's decision. Every look-up is audit-logged.
+ * Passwords: only the one-way hash is stored (owner, 2 Jan 2027; readable copies
+ * were kept before that). Nobody can look a password up; they set a new one.
  */
 
 import bcrypt from 'bcryptjs';
@@ -31,8 +27,13 @@ import staffInviteRepository from '../repositories/staffInviteRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import { generateTokenPair, hashToken } from '../utils/tokenUtils.js';
 import { revokeAllRefreshTokens } from '../utils/sessionManager.js';
-import { encryptField, decryptField } from '../utils/fieldEncryption.js';
 import { staffInviteEmail } from '../utils/emailTemplates.js';
+import { changeLoginWithHistory } from './staffLoginHistory.js';
+import { recordHrAudit } from './hr/audit.js';
+import { withTx } from './hr/attendance/tx.js';
+import {
+  isAdminUser as isAdmin, isActiveStaffUser as isActiveStaff, isActiveHead, isHrUser, isSelf, managesEveryTeam, mayManageLogin, loginPaused,
+} from './staffAuthority.js';
 import {
   STAFF_TEAM_LABELS, STAFF_INVITE_TTL_MS, isStaffTeam,
   companyEmailFor, isCompanyEmail, normaliseUsername, isValidStaffUsername, STAFF_USERNAME_HINT,
@@ -40,10 +41,6 @@ import {
 } from '../config/staff.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
-
-const isAdmin = (actor) => actor?.role === 'admin';
-const isActiveStaff = (actor) => actor?.role === 'staff' && actor.staff?.active === true;
-const isActiveHead = (actor) => isActiveStaff(actor) && actor.staff.isHead === true;
 
 const publicInvite = (invite) => ({
   id: String(invite._id),
@@ -56,33 +53,7 @@ const publicInvite = (invite) => ({
   createdAt: invite.createdAt,
 });
 
-/**
- * May `actor` look up `target`'s password? The admin: any staff member. A head: the
- * members of their own team — not another head, and not their own (the admin's).
- */
-export const canViewPassword = (actor, target) => {
-  if (!target || target.role !== 'staff' || target.staff?.active !== true) return false;
-  if (isAdmin(actor)) return true;
-  return isActiveHead(actor)
-    && target.staff.team === actor.staff.team
-    && !target.staff.isHead
-    && String(target._id) !== String(actor._id);
-};
-
-/**
- * The encrypted copy to store beside a new password. Never blocks setting the
- * password itself: without FIELD_ENCRYPTION_KEY no copy is kept and "Show" says so.
- */
-const passwordCopy = (password) => {
-  try {
-    return encryptField(String(password)) || null;
-  } catch (err) {
-    console.error('[Staff] Password copy not stored:', err.message);
-    return null;
-  }
-};
-
-const publicMember = (user) => ({
+export const publicMember = (user) => ({
   id: String(user._id),
   name: user.name,
   // A company account's address is internal (`.invalid`) — show its username instead.
@@ -95,6 +66,7 @@ const publicMember = (user) => ({
   subRole: gtmRoleOf(user) && gtmRoleOf(user) !== 'head' ? gtmRoleOf(user) : null,
   roleLabel: staffRoleLabel(user),
   addedAt: user.staff?.addedAt || user.createdAt,
+  paused: !!user.loginPausedAt,
 });
 
 /** The staff profile the /team panel renders from. */
@@ -112,10 +84,14 @@ export const describeStaff = (user) => (isActiveStaff(user)
 
 /**
  * Resolve which team an actor is acting on, refusing anything outside their scope.
- * Admins must name a team; heads and members are pinned to their own.
+ * Admins must name a team; HR may name any (their own by default); heads and members are pinned to theirs.
  */
 function resolveTeamScope(actor, requestedTeam) {
   if (isAdmin(actor)) {
+    if (!isStaffTeam(requestedTeam)) throw fail('Choose a team.', 400);
+    return requestedTeam;
+  }
+  if (isHrUser(actor) && requestedTeam) {
     if (!isStaffTeam(requestedTeam)) throw fail('Choose a team.', 400);
     return requestedTeam;
   }
@@ -142,9 +118,10 @@ export async function listTeam(actor, requestedTeam) {
   return {
     team,
     teamLabel: STAFF_TEAM_LABELS[team],
-    canManage: isAdmin(actor) || isActiveHead(actor),
+    canManage: managesEveryTeam(actor) || isActiveHead(actor),
     members: members.map((m) => ({
-      ...publicMember(m), canViewPassword: canViewPassword(actor, m),
+      ...publicMember(m),
+      canViewPassword: false, // no readable copy exists; older screens and apps still read this
       // Their last day, once it has passed: they are only listed so access can be removed.
       leftOn: lastDays.get(String(m._id)) || null,
     })),
@@ -163,13 +140,13 @@ export async function inviteMember(actor, input, req) {
   const wantsHead = input.isHead === true;
 
   let team;
-  if (isAdmin(actor)) {
+  if (managesEveryTeam(actor)) {
     team = resolveTeamScope(actor, input.team);
   } else if (isActiveHead(actor)) {
     team = resolveTeamScope(actor, input.team);
-    if (wantsHead) throw fail('Only an administrator can add a team head.', 403);
+    if (wantsHead) throw fail('Only HR or an administrator can add a team head.', 403);
   } else {
-    throw fail('Only a team head or an administrator can add people.', 403);
+    throw fail('Only a team head, HR or an administrator can add people.', 403);
   }
 
   if (email === String(actor.email || '').toLowerCase()) {
@@ -193,7 +170,7 @@ export async function inviteMember(actor, input, req) {
     name,
     phone,
     team,
-    isHead: isAdmin(actor) ? wantsHead : false,
+    isHead: managesEveryTeam(actor) ? wantsHead : false,
     invitedBy: actor._id,
     tokenHash: hashedToken,
     expiresAt: new Date(Date.now() + STAFF_INVITE_TTL_MS),
@@ -235,7 +212,7 @@ export async function revokeInvite(actor, inviteId, req) {
   const invite = await staffInviteRepository.findById(inviteId);
   if (!invite || invite.acceptedAt || invite.revokedAt) throw fail('Invite not found or already closed.', 404);
 
-  if (!isAdmin(actor)) {
+  if (!managesEveryTeam(actor)) {
     if (!isActiveHead(actor) || invite.team !== actor.staff.team || invite.isHead) {
       throw fail('You cannot withdraw this invite.', 403);
     }
@@ -251,24 +228,22 @@ export async function revokeInvite(actor, inviteId, req) {
  * Remove someone's staff access. They become an ordinary customer account and are
  * signed out everywhere at once (access token AND refresh tokens).
  */
-export async function deactivateMember(actor, userId, req) {
+export async function deactivateMember(actor, userId, req, { reason = '' } = {}) {
   const target = await userRepository.findById(userId);
   if (!isActiveStaff(target)) throw fail('Staff member not found.', 404);
-  if (String(target._id) === String(actor._id)) throw fail('You cannot remove your own access.', 400);
+  if (isSelf(actor, target)) throw fail('You cannot remove your own access.', 400);
 
-  if (!isAdmin(actor)) {
-    if (!isActiveHead(actor) || target.staff.team !== actor.staff.team) {
-      throw fail('You can only remove members of your own team.', 403);
-    }
-    if (target.staff.isHead) throw fail('Only an administrator can remove a team head.', 403);
+  if (!mayManageLogin(actor, target)) {
+    throw fail(isActiveHead(actor) && target.staff.team === actor.staff.team
+      ? 'Only HR or an administrator can remove a team head.' : 'You can only remove members of your own team.', 403);
   }
 
-  const updated = await userRepository.revokeStaff(target._id, actor._id);
+  const updated = await changeLoginWithHistory({
+    actor, userId: target._id, action: 'login.removed', reason, req, endSessions: true,
+    changes: [{ field: 'access', from: 'on', to: 'off' }],
+    write: (session) => userRepository.revokeStaff(target._id, actor._id, new Date(), session),
+  });
   if (!updated) throw fail('Staff member not found.', 404);
-
-  // Kill refresh tokens too: bumping sessionVersion alone leaves the refresh path
-  // able to mint new access tokens (see the password-reset route).
-  await revokeAllRefreshTokens(updated);
 
   auditLogger.logAction(req, 'UPDATE', 'User', target._id, {
     change: 'staff_access_removed', team: target.staff.team, wasHead: target.staff.isHead,
@@ -285,9 +260,12 @@ export async function deactivateMember(actor, userId, req) {
  * False when they no longer have staff access. Moving their tasks is left to the hourly check.
  */
 export async function removeLeaverAccess(userId, lastDay) {
-  const updated = await userRepository.revokeStaff(userId, null);
+  const updated = await changeLoginWithHistory({
+    actor: null, userId, action: 'login.removed', reason: `Last day was ${lastDay}`, endSessions: true,
+    changes: [{ field: 'access', from: 'on', to: 'off' }],
+    write: (session) => userRepository.revokeStaff(userId, null, new Date(), session),
+  });
   if (!updated) return false;
-  await revokeAllRefreshTokens(updated);
   auditLogger.logAction(null, 'UPDATE', 'User', userId, {
     change: 'staff_access_removed', team: updated.staff.team, wasHead: updated.staff.isHead, automatic: true, lastDay,
   });
@@ -295,8 +273,9 @@ export async function removeLeaverAccess(userId, lastDay) {
 }
 
 /**
- * Admin edits a team member: name, mobile, username (company logins), team,
- * head, GTM role. Their history stays attached — it is the same account.
+ * An admin or HR edits a login: name, mobile, username (company logins), team,
+ * head, GTM role. Their history stays attached: it is the same account. HR cannot
+ * edit an Admin's login, and nobody changes their own team, role or username here.
  *
  * Name / mobile only: nothing else changes. A change to team, head or GTM role
  * changes what they may do, so every session ends and they sign in again under
@@ -304,9 +283,10 @@ export async function removeLeaverAccess(userId, lastDay) {
  * internal address) with it.
  */
 export async function updateMember(actor, userId, input = {}, req) {
-  if (!isAdmin(actor)) throw fail('Only an administrator can edit team members.', 403);
+  if (!managesEveryTeam(actor)) throw fail('Only HR or an administrator can edit team members.', 403);
   const target = await userRepository.findById(userId);
-  if (!isActiveStaff(target)) throw fail('Staff member not found.', 404);
+  if (!isActiveStaff(target) && !isAdmin(target)) throw fail('Staff member not found.', 404);
+  if (!mayManageLogin(actor, target)) throw fail('Only an administrator can change an Admin login.', 403);
 
   const set = {};
   const changed = [];
@@ -326,6 +306,13 @@ export async function updateMember(actor, userId, input = {}, req) {
     }
   }
 
+  if (isAdmin(target)) {
+    if (input.team !== undefined || input.isHead !== undefined || input.subRole !== undefined) {
+      throw fail('An Admin has no team. Take away Admin access first.', 400);
+    }
+    return saveMember({ actor, target, set, changed, permissionsChange: false, req });
+  }
+
   const team = input.team !== undefined ? input.team : target.staff.team;
   if (!isStaffTeam(team)) throw fail('Choose a team.', 400);
   const isHead = input.isHead !== undefined ? input.isHead === true : !!target.staff.isHead;
@@ -342,22 +329,43 @@ export async function updateMember(actor, userId, input = {}, req) {
     set['staff.subRole'] = subRole ?? undefined;
     changed.push('role');
   }
+  return saveMember({ actor, target, set, changed, permissionsChange, req });
+}
+
+/** The write behind updateMember: one line in the history, naming what moved. */
+async function saveMember({ actor, target, set, changed, permissionsChange, req }) {
   if (changed.length === 0) return publicMember(target);
+  const endSessions = permissionsChange || changed.includes('username');
+  if (endSessions && isSelf(actor, target)) throw fail('Someone else must change your own team, role or username.', 403);
+
+  const shown = { name: 'name', phone: 'phone', username: 'username', 'staff.team': 'team', 'staff.isHead': 'isHead', 'staff.subRole': 'subRole' };
+  const changes = Object.entries(shown).filter(([path]) => path in set)
+    .map(([path, field]) => ({ field, from: target.get(path) ?? null, to: set[path] ?? null }))
+    .filter((c) => c.from !== c.to);
+  const unset = Object.keys(set).filter((k) => set[k] === undefined);
+  const put = Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined));
 
   let updated;
   try {
-    updated = await userRepository.updateActiveStaff(target._id, set, { bumpSession: permissionsChange || changed.includes('username') });
+    updated = await changeLoginWithHistory({
+      actor, userId: target._id, action: 'login.edited', changes, req, endSessions,
+      write: (session) => userRepository.changeLogin(
+        target._id,
+        // Still what it was when we read it: an edit never lands on someone who was just moved, promoted or removed.
+        isAdmin(target) ? { role: 'admin' } : { role: 'staff', 'staff.active': true, 'staff.team': target.staff.team, 'staff.isHead': target.staff.isHead ? true : { $ne: true } },
+        { set: put, unset, endSessions }, session,
+      ),
+    });
   } catch (err) {
     if (err?.code === 11000) throw fail('That username is already taken.', 409);
     throw err;
   }
-  if (!updated) throw fail('Staff member not found.', 404);
-  if (permissionsChange || changed.includes('username')) await revokeAllRefreshTokens(updated);
+  if (!updated) throw fail('This login was changed by someone else. Reload and try again.', 409);
 
   auditLogger.logAction(req, 'UPDATE', 'User', target._id, {
     change: 'staff_member_edited', fields: changed,
-    from: { team: target.staff.team, isHead: !!target.staff.isHead, subRole: target.staff.subRole ?? null, username: target.username ?? null },
-    to: { team, isHead, subRole: subRole ?? null, username: set.username ?? target.username ?? null },
+    from: Object.fromEntries(changes.map((c) => [c.field, c.from])),
+    to: Object.fromEntries(changes.map((c) => [c.field, c.to])),
   });
   return publicMember(updated);
 }
@@ -368,7 +376,8 @@ export async function updateMember(actor, userId, input = {}, req) {
  */
 async function inviterStillAuthorised(invite) {
   const inviter = await userRepository.findById(invite.invitedBy);
-  if (isAdmin(inviter)) return true;
+  if (!inviter || loginPaused(inviter)) return false;
+  if (managesEveryTeam(inviter)) return true;
   return isActiveHead(inviter) && inviter.staff.team === invite.team && !invite.isHead;
 }
 
@@ -405,7 +414,6 @@ export async function acceptInvite(token, password, req) {
 
   try {
     const passwordHash = await bcrypt.hash(password, await bcrypt.genSalt(10));
-    const passwordView = passwordCopy(password);
     const staff = {
       team: invite.team,
       isHead: invite.isHead,
@@ -420,7 +428,7 @@ export async function acceptInvite(token, password, req) {
     }
 
     if (user) {
-      user = await userRepository.grantStaff(user._id, { passwordHash, staff, phone: invite.phone, passwordView });
+      user = await userRepository.grantStaff(user._id, { passwordHash, staff, phone: invite.phone });
       if (!user) throw fail('This account cannot be added to a team.', 409);
       // A password just changed on an existing account: end every old session.
       await revokeAllRefreshTokens(user);
@@ -430,7 +438,6 @@ export async function acceptInvite(token, password, req) {
         email: invite.email,
         phone: invite.phone,
         passwordHash,
-        ...(passwordView && { staffPasswordView: passwordView }),
         role: 'staff',
         staff,
         isVerified: true,
@@ -458,9 +465,12 @@ const hashPassword = async (password) => bcrypt.hash(String(password), await bcr
  * Create a company-owned staff login. Same authority as an invite: an admin for
  * any team (heads or members), a head for members of their own team only. The
  * password is the creator's and stays theirs to manage: the person signs in with
- * it as given, and only an admin (or their head) changes it.
+ * it as given, and only HR, an admin or their head changes it.
+ *
+ * `alsoInTx(user, session)` is saved with the account or not at all (linking it to
+ * `employee`, services/hr/employeeLogin.js).
  */
-export async function createCompanyAccount(actor, input, req) {
+export async function createCompanyAccount(actor, input, req, { alsoInTx = null, employee = null } = {}) {
   const name = String(input.name || '').trim();
   const phone = String(input.phone || '').trim();
   const username = normaliseUsername(input.username);
@@ -468,13 +478,13 @@ export async function createCompanyAccount(actor, input, req) {
   const subRole = input.subRole ? String(input.subRole) : null;
 
   let team;
-  if (isAdmin(actor)) {
+  if (managesEveryTeam(actor)) {
     team = resolveTeamScope(actor, input.team);
   } else if (isActiveHead(actor)) {
     team = resolveTeamScope(actor, input.team);
-    if (wantsHead) throw fail('Only an administrator can add a team head.', 403);
+    if (wantsHead) throw fail('Only HR or an administrator can add a team head.', 403);
   } else {
-    throw fail('Only a team head or an administrator can add people.', 403);
+    throw fail('Only a team head, HR or an administrator can add people.', 403);
   }
 
   if (subRole && (team !== STAFF_TEAMS.SALES || !GTM_SUB_ROLE_VALUES.includes(subRole))) {
@@ -485,32 +495,40 @@ export async function createCompanyAccount(actor, input, req) {
   const email = companyEmailFor(username);
   if (await userRepository.findByEmail(email)) throw fail('That username is already taken.', 409);
 
-  const passwordView = passwordCopy(input.password);
+  const doc = {
+    name,
+    email,
+    username,
+    phone,
+    passwordHash: await hashPassword(input.password),
+    role: 'staff',
+    companyAccount: true,
+    isVerified: true,
+    staff: {
+      team,
+      isHead: managesEveryTeam(actor) ? wantsHead : false,
+      // GTM: a head has no sub-role; a member defaults to lead.
+      ...(team === STAFF_TEAMS.SALES && !wantsHead && subRole ? { subRole } : {}),
+      active: true,
+      addedBy: actor._id,
+      addedAt: new Date(),
+    },
+  };
+
   let user;
   try {
-    user = await userRepository.create({
-      name,
-      email,
-      username,
-      phone,
-      passwordHash: await hashPassword(input.password),
-      ...(passwordView && { staffPasswordView: passwordView }),
-      role: 'staff',
-      companyAccount: true,
-      isVerified: true,
-      staff: {
-        team,
-        isHead: isAdmin(actor) ? wantsHead : false,
-        // GTM: a head has no sub-role; a member defaults to lead.
-        ...(team === STAFF_TEAMS.SALES && !(isAdmin(actor) && wantsHead) && subRole ? { subRole } : {}),
-        active: true,
-        addedBy: actor._id,
-        addedAt: new Date(),
-      },
+    user = await withTx(async (session) => {
+      const made = await userRepository.createInSession(doc, session);
+      await recordHrAudit({
+        action: 'login.created', entity: 'User', entityId: made._id, subject: employee?._id ?? null, actor, req, session,
+        changes: [{ field: 'username', from: null, to: username }, { field: 'team', from: null, to: team }, { field: 'isHead', from: null, to: doc.staff.isHead }],
+      });
+      if (alsoInTx) await alsoInTx(made, session);
+      return made;
     });
   } catch (err) {
     // Two people creating the same username at once: the unique index decides.
-    if (err?.code === 11000) throw fail('That username is already taken.', 409);
+    if (err?.code === 11000 && !err.keyPattern?.user) throw fail('That username is already taken.', 409);
     throw err;
   }
 
@@ -528,23 +546,25 @@ export async function createCompanyAccount(actor, input, req) {
  */
 export async function resetCompanyPassword(actor, userId, password, req) {
   const target = await userRepository.findById(userId);
-  if (!isActiveStaff(target)) throw fail('Staff member not found.', 404);
+  if (!isActiveStaff(target) && !isAdmin(target)) throw fail('Staff member not found.', 404);
+  if (isSelf(actor, target)) throw fail('Change your own password from your profile.', 400);
+  if (!mayManageLogin(actor, target)) {
+    if (isAdmin(target)) throw fail('Only an administrator can change an Admin login.', 403);
+    throw fail(isActiveHead(actor) && target.staff.team === actor.staff.team
+      ? 'Only HR or an administrator can reset a team head\'s password.' : 'You can only reset passwords for your own team.', 403);
+  }
   if (!target.companyAccount) {
     throw fail('This person signs in with their own email — they can reset it from the login page.', 400);
   }
-  if (String(target._id) === String(actor._id)) throw fail('Change your own password from your profile.', 400);
-  if (!isAdmin(actor)) {
-    if (!isActiveHead(actor) || target.staff.team !== actor.staff.team) {
-      throw fail('You can only reset passwords for your own team.', 403);
-    }
-    if (target.staff.isHead) throw fail('Only an administrator can reset a team head\'s password.', 403);
-  }
 
-  const updated = await userRepository.setStaffPassword(target._id, await hashPassword(password), passwordCopy(password));
+  const passwordHash = await hashPassword(password);
+  const updated = await changeLoginWithHistory({
+    actor, userId: target._id, action: 'login.password_reset', req, endSessions: true,
+    write: (session) => userRepository.setStaffPassword(target._id, passwordHash, session),
+  });
   if (!updated) throw fail('Staff member not found.', 404);
-  await revokeAllRefreshTokens(updated);
 
-  auditLogger.logAction(req, 'UPDATE', 'User', target._id, { change: 'staff_password_reset', team: target.staff.team });
+  auditLogger.logAction(req, 'UPDATE', 'User', target._id, { change: 'staff_password_reset', team: target.staff?.team ?? null });
   return publicMember(updated);
 }
 
@@ -564,49 +584,13 @@ export async function changeOwnPassword(actor, { currentPassword, newPassword },
   }
   if (String(currentPassword) === String(newPassword)) throw fail('Choose a password different from the current one.', 400);
 
-  const updated = await userRepository.setStaffPassword(user._id, await hashPassword(newPassword), passwordCopy(newPassword));
+  const updated = await userRepository.setStaffPassword(user._id, await hashPassword(newPassword));
   if (!updated) throw fail('Not authorized.', 403);
   // Other devices sign out; this one gets fresh cookies from the route.
   await revokeAllRefreshTokens(updated);
   auditLogger.logAction(req, 'UPDATE', 'User', user._id, { change: 'staff_password_changed' });
   return updated;
 }
-
-/**
- * Look up a staff member's current password (team panel "Show"). The admin: anyone;
- * a head: their own team's members (canViewPassword). Audit-logged every time.
- *
- * The copy is checked against the login password before it is shown, so a password
- * set some other way since (a "forgot password" link, or before this existed) reads
- * `{ password: null, reason: 'not_saved' }` — "set a new one" — never a stale value.
- *
- * @returns {Promise<{ password: string|null, reason: 'not_saved'|null }>}
- */
-export async function getMemberPassword(actor, userId, req) {
-  const target = await userRepository.findStaffPasswordView(userId);
-  if (!target || target.role !== 'staff' || target.staff?.active !== true) throw fail('Staff member not found.', 404);
-  if (!canViewPassword(actor, target)) {
-    throw fail(isAdmin(actor) || isActiveHead(actor)
-      ? 'You can see passwords for your own team\'s members only.'
-      : 'Only an administrator or the team head can see passwords.', 403);
-  }
-
-  let password = null;
-  if (target.staffPasswordView && target.passwordHash) {
-    try {
-      const plain = decryptField(target.staffPasswordView);
-      if (await bcrypt.compare(String(plain), target.passwordHash)) password = String(plain);
-    } catch (err) {
-      console.error(`[Staff] Could not read the password copy for ${target._id}:`, err.message);
-    }
-  }
-
-  auditLogger.logAction(req, 'READ_SENSITIVE', 'User', target._id, {
-    change: 'staff_password_viewed', team: target.staff.team, shown: !!password,
-  });
-  return { password, reason: password ? null : 'not_saved' };
-}
-
 
 /**
  * Everyone in the panels who has a profile photo, as { userId: url } — one small

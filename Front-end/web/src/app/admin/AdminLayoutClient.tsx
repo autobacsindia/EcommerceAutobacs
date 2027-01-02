@@ -17,6 +17,7 @@ import { ChatStreamProvider } from '@/hooks/useChatStream';
 import NewWorkPopup from '@/components/notifications/NewWorkPopup';
 import LiveWorkSync from '@/components/notifications/LiveWorkSync';
 import EmailOutageBanner from '@/components/notifications/EmailOutageBanner';
+import { useHrWaiting } from '@/components/hr/useHrWaiting';
 
 interface AdminLayoutClientProps {
   children: React.ReactNode;
@@ -49,6 +50,10 @@ export default function AdminLayoutClient({ children, userName }: AdminLayoutCli
     setOpenGroups((prev) => ({ ...prev, [id]: open }));
   };
 
+  // HR decides these; the admin sees the number only with the HR section open, when standing in.
+  const hrWaiting = useHrWaiting(!!openGroups.hr);
+  const counts: Record<string, number | undefined> = { '/admin/chat': chatUnread, '/hr/leave': hrWaiting };
+
   const isLinkActive = (href?: string) => !!href && href === activeHref;
 
   const handleLogout = async () => {
@@ -80,7 +85,7 @@ export default function AdminLayoutClient({ children, userName }: AdminLayoutCli
       icon: item.icon,
       keywords: item.keywords,
       active: isLinkActive(item.href),
-      count: item.href === '/admin/chat' ? chatUnread : undefined,
+      count: counts[item.href],
     })),
   }));
 

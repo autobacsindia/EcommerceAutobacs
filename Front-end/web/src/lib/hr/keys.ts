@@ -64,5 +64,7 @@ export const hrKeys = {
   sites: () => [...hrKeys.all, 'sites'] as const,
   holidays: (year: number) => [...hrKeys.all, 'holidays', year] as const,
   shifts: () => [...hrKeys.all, 'shifts'] as const,
+  /** HR history (useInfiniteQuery): everyone's, or one employee's. */
+  history: (employeeId?: string) => [...hrKeys.all, 'history', employeeId || 'all'] as const,
   settings: () => [...hrKeys.all, 'settings'] as const,
 };

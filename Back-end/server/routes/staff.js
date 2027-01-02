@@ -29,6 +29,9 @@ import {
   validateAcceptInvite,
   validateCompanyAccount,
   validatePasswordReset,
+  validateLoginList,
+  validateLoginAction,
+  validateLoginPlace,
   validateOwnPasswordChange,
   validateSalesProductSearch,
   validatePaidOrdersQuery, validateOrderExport,
@@ -149,10 +152,10 @@ import {
   acceptInvite,
   createCompanyAccount,
   resetCompanyPassword,
-  getMemberPassword,
   changeOwnPassword,
   listPanelPhotos,
 } from '../services/staffService.js';
+import * as loginAdmin from '../services/staffLoginAdmin.js';
 import {
   generateTokenPair as generateSessionTokenPair,
   storeRefreshToken,
@@ -317,11 +320,34 @@ router.post('/members/:id/password', validatePasswordReset, validateRequest, asy
   res.json({ success: true, member });
 }));
 
-// @route  GET /staff/members/:id/password — the admin (anyone) or the head (own team's members). Logged.
-router.get('/members/:id/password', validateMemberIdParam, validateRequest, asyncHandler(async (req, res) => {
+// @route  GET /staff/members/:id/password — RETIRED 2027-01-02: readable passwords are no longer
+// kept. Answers "not saved, set a new one", which screens and apps already out there can show.
+router.get('/members/:id/password', validateMemberIdParam, validateRequest, (_req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json({ success: true, ...(await getMemberPassword(req.user, req.params.id, req)) });
+  res.json({ success: true, password: null, reason: 'not_saved' });
+});
+
+// ── Logins across the company: HR and admins (services/staffLoginAdmin.js) ──
+
+// @route  GET /staff/logins?state=current|removed
+router.get('/logins', validateLoginList, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, logins: await loginAdmin.listLogins(req.user, { state: req.query.state }) });
 }));
+
+// @route  POST /staff/members/:id/{pause|resume|sign-out|make-admin} { reason? }
+// @route  POST /staff/members/:id/{restore|remove-admin} { team, isHead?, subRole?, password?, reason? }
+for (const [path, validate, act] of [
+  ['pause', validateLoginAction, loginAdmin.pauseLogin],
+  ['resume', validateLoginAction, loginAdmin.resumeLogin],
+  ['sign-out', validateLoginAction, loginAdmin.signOutEverywhere],
+  ['make-admin', validateLoginAction, loginAdmin.makeAdmin],
+  ['restore', validateLoginPlace, loginAdmin.restoreLogin],
+  ['remove-admin', validateLoginPlace, loginAdmin.removeAdmin],
+]) {
+  router.post(`/members/:id/${path}`, validate, validateRequest, asyncHandler(async (req, res) => {
+    res.json({ success: true, login: await act(req.user, req.params.id, req.body, req) });
+  }));
+}
 
 // @route  GET /staff/team?team= — members + open invites
 router.get('/team', validateTeamQuery, validateRequest, asyncHandler(async (req, res) => {
@@ -341,14 +367,14 @@ router.delete('/invites/:id', validateInviteIdParam, validateRequest, asyncHandl
   res.json({ success: true, invite });
 }));
 
-// @route  POST /staff/members/:id/deactivate — remove someone's staff access
-// @route  PUT /staff/members/:id — admin edits name, mobile, username, team, head, GTM role
+// @route  PUT /staff/members/:id — HR or an admin edits name, mobile, username, team, head, GTM role
 router.put('/members/:id', validateMemberUpdate, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, member: await updateMember(req.user, req.params.id, req.body, req) });
 }));
 
-router.post('/members/:id/deactivate', validateMemberIdParam, validateRequest, asyncHandler(async (req, res) => {
-  const member = await deactivateMember(req.user, req.params.id, req);
+// @route  POST /staff/members/:id/deactivate { reason? } — remove someone's staff access
+router.post('/members/:id/deactivate', validateLoginAction, validateRequest, asyncHandler(async (req, res) => {
+  const member = await deactivateMember(req.user, req.params.id, req, { reason: req.body?.reason });
   res.json({ success: true, member });
 }));
 

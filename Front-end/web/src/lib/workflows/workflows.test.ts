@@ -11,8 +11,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { navFor } from '@/app/team/TeamLayoutClient';
 import { allAdminNavItems } from '@/app/admin/adminNav';
-import { HR_NAV } from '@/components/hr/HrLayoutClient';
-import { ALL_WORKFLOWS, workflowFor, workflowsFor } from './index';
+import { HR_NAV } from '@/components/hr/hrNav';
+import { ALL_WORKFLOWS, HR_GUIDES_FOR_ADMIN, workflowFor, workflowsFor } from './index';
 import type { Viewer, Workflow } from './types';
 
 const SRC = path.resolve(__dirname, '../..');
@@ -25,8 +25,7 @@ const ROLES: [string, Viewer][] = [
 
 /** The pages this person has in the menu, plus the calendar, whose link is the icon at the top. HR has two panels. */
 function menuOf(v: Viewer): Set<string> {
-  // The payroll page is in the HR panel, which an admin may open (lib/hr/access.ts).
-  if (v.role === 'admin') return new Set([...allAdminNavItems().map((i) => i.href), '/hr/payroll']);
+  if (v.role === 'admin') return new Set(allAdminNavItems().map((i) => i.href));
   return new Set([...navFor(v.team, v.isHead, v.canSell).map((i) => i.href), '/team/company-calendar', ...(v.team === 'hr' ? [...HR_NAV.map((i) => i.href), '/hr/calendar'] : [])]);
 }
 const linksOf = (w: Workflow) => [w.page, ...w.steps.flatMap((s) => (s.link ? [s.link.href] : []))];
@@ -43,6 +42,12 @@ describe.each(ROLES)('%s', (_name, viewer) => {
 });
 
 describe('who sees what', () => {
+  it('an admin standing in for HR gets every HR guide, with links an admin can open', () => {
+    const ok = new Set([...menuOf({ role: 'admin' }), '/hr/careers', '/admin/company-calendar']);
+    const hrOwn = workflowsFor(staff('hr', true)).filter((w) => w.for.some((a) => a.team === 'hr')).map((w) => w.id);
+    expect(HR_GUIDES_FOR_ADMIN.map((w) => w.id)).toEqual(expect.arrayContaining(hrOwn));
+    expect(HR_GUIDES_FOR_ADMIN.flatMap(linksOf).filter((h) => !ok.has(h) || !fs.existsSync(pageFile(h)))).toEqual([]);
+  });
   it('head-only and seller-only guides stay with them', () => {
     const [head, lead, support] = ROLES.map(([, v]) => v);
     expect(workflowFor(head, 'approve-discounts')).toBeTruthy();

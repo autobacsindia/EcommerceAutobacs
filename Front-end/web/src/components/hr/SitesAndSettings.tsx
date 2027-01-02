@@ -34,13 +34,15 @@ function SiteForm({ site, onDone }: { site?: WorkSite; onDone: () => void }) {
   const qc = useQueryClient();
   const [f, setF] = useState<SiteDraft>(() => toDraft(site));
   const [paste, setPaste] = useState('');
+  // The version being edited: a live refresh must not let this form overwrite someone else's newer save.
+  const [rev] = useState(site?.rev);
   const [error, setError] = useState<string | null>(null);
   const point = parseLatLng(f.lat, f.lng);
   const radius = Number(f.radiusM);
   const save = useMutation({
     mutationFn: () => {
       const body = { name: f.name.trim(), address: f.address.trim(), lat: Number(f.lat), lng: Number(f.lng), radiusM: radius };
-      return site ? hrApi.updateSite(site.id, site.rev, body) : hrApi.createSite(body);
+      return site ? hrApi.updateSite(site.id, rev ?? site.rev, body) : hrApi.createSite(body);
     },
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: hrKeys.sites() });
