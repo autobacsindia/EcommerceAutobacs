@@ -500,6 +500,10 @@ describe('helpers', () => {
   test('orderClause and customerClause', () => {
     expect(orderClause('')).toBeNull();
     expect(orderClause('ab-1a2b3c4d')).toEqual({ orderRef: 'AB-1A2B3C4D' });
+    // An order number that itself starts with AB keeps all 8 characters.
+    for (const typed of ['ABFDCBF9', 'AB-ABFDCBF9', 'ABABFDCBF9', 'ab abfdcbf9']) {
+      expect(orderClause(typed)).toEqual({ orderRef: 'AB-ABFDCBF9' });
+    }
     expect(customerClause('  ')).toBeNull();
     expect(customerClause('9876543210').$or[0].recipient.$in).toEqual(['+919876543210']);
   });

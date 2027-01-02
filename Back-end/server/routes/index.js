@@ -99,6 +99,7 @@ import clientErrorRoutes from './clientErrors.js';
 import journeyRoutes from './journey.js';
 import helpfulRoutes from './helpful.js';
 import featureRoutes from './features.js';
+import googleConnectionRoutes from './googleConnections.js';
 import customerMessageRoutes from './customerMessages.js';
 import instagramAutoDmRoutes from './instagramAutoDm.js';
 
@@ -360,6 +361,8 @@ apiRouter.use('/helpful', helpfulRoutes);
 // Feature switches: each app reads its own (public or staff); only the Developer head
 // changes them, admins view. Guards are in-route — see routes/features.js.
 apiRouter.use('/features', featureRoutes);
+// Department Google accounts (sales@ → Google Calendar): admins manage, staff read their own. Guards in-route.
+apiRouter.use('/google-connections', googleConnectionRoutes);
 // Every email / WhatsApp message to a customer and whether it went: admin + marketing, read only.
 apiRouter.use('/customer-messages', customerMessageRoutes);
 apiRouter.use('/instagram-autodm', instagramAutoDmRoutes);

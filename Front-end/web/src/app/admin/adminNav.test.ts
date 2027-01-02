@@ -57,6 +57,8 @@ const OLD_MENU = [
   '/hr/announcements', '/hr/history', '/hr/leave-types', '/hr/holidays', '/hr/rules', '/hr/settings',
   // Added Jan 2027: every login in one place.
   '/hr/logins',
+  // Added Jan 2027: department Google accounts and who may use them.
+  '/admin/google-accounts',
 ];
 
 const hrefs = allAdminNavItems().map((i) => i.href);
