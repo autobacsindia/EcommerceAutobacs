@@ -57,7 +57,7 @@ function CategoryIcons({ categories, loading }: { categories: Category[]; loadin
 export default memo(CategoryIcons);
 
 // Wide enough for "Accessories" on one line, also when the phone's text is set large.
-const ITEM = Math.max(TILE + 20, Math.ceil(fs(60) * PixelRatio.getFontScale()));
+const ITEM = Math.max(TILE + 20, Math.ceil(fs(68) * PixelRatio.getFontScale()));
 
 const s = StyleSheet.create({
   wrap: { marginTop: spacing.md },
