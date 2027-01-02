@@ -151,6 +151,9 @@ function place({ team, isHead, subRole }) {
 export async function restoreLogin(actor, userId, input = {}, req) {
   const target = await loginToChange(actor, userId);
   if (roleOf(target) !== 'removed') throw fail('This person already has access.', 409);
+  // With the record still closed, the daily check would take the access away again.
+  const record = await employeeRepository.findByUser(target._id);
+  if (record?.status === 'exited') throw fail('Their employee record is closed. Use "Came back" on it first, then give access back.', 409);
   const at = new Date();
   const staff = { ...place(input), active: true, addedBy: actor._id, addedAt: at };
   if (target.companyAccount && !input.password) throw fail('Set a new password for this login.', 400);

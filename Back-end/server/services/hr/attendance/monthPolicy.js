@@ -38,7 +38,7 @@ export async function monthAttendanceSummary(employeeId, month, { now = new Date
     month,
     days,
     leaveByDate: facts.leaveByDate,
-    employment: { joinDate: employee.joinDate, exitDate: employee.exitDate },
+    employment: employee,
     shiftMinutes: shiftLengthMinutes(shift, month),
     marksPerHalfDayLop: settings.marksPerHalfDayLop ?? 3,
   });

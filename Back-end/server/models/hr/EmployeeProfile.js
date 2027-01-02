@@ -43,6 +43,15 @@ const EmployeeProfileSchema = new mongoose.Schema({
   employmentType: { type: String, enum: EMPLOYMENT_TYPES, default: 'full_time' },
   joinDate: { type: String, default: null, match: DATE_RE },
   exitDate: { type: String, default: null, match: DATE_RE },
+  // Left and came back: the days in between, both ends included. Not employed on them, so
+  // never absent and never paid. `joinDate` stays the first one (exit/rejoin.js).
+  gaps: {
+    type: [new mongoose.Schema({
+      from: { type: String, required: true, match: DATE_RE },
+      to: { type: String, required: true, match: DATE_RE },
+    }, { _id: false })],
+    default: undefined,
+  },
   dob: { type: String, default: null, match: DATE_RE },
   gender: { type: String, enum: ['male', 'female', 'other', ''], default: '' },
   address: { type: String, default: '', maxlength: 500 },

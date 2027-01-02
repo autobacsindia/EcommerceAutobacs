@@ -63,7 +63,7 @@ export const shapeExit = (c, employee = null) => (c ? {
 } : null);
 
 /** exitDate decides the pay of its month, so it may move only while that month's payroll is a draft. */
-async function assertPayrollOpen(dates, session) {
+export async function assertPayrollOpen(dates, session) {
   for (const month of [...new Set(dates.filter(Boolean).map((d) => d.slice(0, 7)))]) {
     const run = await payrollRepository.findRun(month, session);
     if (run && run.status !== 'draft') {

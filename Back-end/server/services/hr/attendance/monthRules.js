@@ -6,6 +6,7 @@
  *
  * All dates are IST calendar days ('YYYY-MM-DD'); the month is 'YYYY-MM'.
  */
+import { isEmployedOn } from './employment.js';
 import { monthDates, shiftWindow, MINUTE_MS } from './time.js';
 
 /**
@@ -44,15 +45,13 @@ export function marksLop(marks, per) {
   return Math.floor(marks / per) * 0.5;
 }
 
-const inEmployment = ({ joinDate, exitDate } = {}, date) => (!joinDate || date >= joinDate) && (!exitDate || date <= exitDate);
-
 /**
  * Pure core.
  * @param {object} a
  * @param {string} a.month
  * @param {Array}  a.days        shaped days (shapeDay + date), up to today, one per date
  * @param {Map}    [a.leaveByDate] date → { halves, paid } (paid defaults to true)
- * @param {object} [a.employment] { joinDate, exitDate }
+ * @param {object} [a.employment] { joinDate, exitDate, gaps }
  * @param {number} a.shiftMinutes
  * @param {number} a.marksPerHalfDayLop
  * @returns {AttendanceMonthSummary}
@@ -70,7 +69,7 @@ export function summariseAttendanceMonth({
   const lop = (n) => { lopDays += n; };
 
   for (const d of days) {
-    if (!inEmployment(employment, d.date)) continue;
+    if (!isEmployedOn(employment, d.date)) continue;
     employedDays += 1;
     const paidLeave = leaveByDate.get(d.date)?.paid !== false;
     switch (d.status) {

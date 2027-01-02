@@ -87,6 +87,15 @@ describe('Login control', () => {
     expect((await EmployeeProfile.findById(p._id).lean()).noClock[0].to).toBe(free[0].from);
   });
 
+  it('access is not given back while the employee record is still closed', async () => {
+    const p = await profile(other.id, { status: 'exited', exitDate: '2026-12-01' });
+    await asHr.post(`/staff/members/${other.id}/deactivate`);
+    const again = () => asHr.post(`/staff/members/${other.id}/restore`, { team: 'sales', subRole: 'support', password: NEW });
+    expect((await again()).status).toBe(409);
+    await EmployeeProfile.updateOne({ _id: p._id }, { $set: { status: 'active', exitDate: null } });
+    expect((await again()).status).toBe(200);
+  });
+
   const history = (action) => HrAuditLog.find({ action }).lean();
   const ACTIONS = ['pause', 'resume', 'sign-out', 'make-admin', 'restore', 'remove-admin'];
   const act = (who, id, path, body = { team: 'operations' }) => who.post(`/staff/members/${id}/${path}`, body);

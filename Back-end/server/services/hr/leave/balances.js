@@ -18,6 +18,7 @@ import employeeRepository from '../../../repositories/hr/employeeRepository.js';
 import { MONTH_RE } from '../../../config/hr.js';
 import { recordHrAudit } from '../audit.js';
 import { proRatedQuota, monthlyShare, firstAccrualMonth, istToday, yearOf } from './calendar.js';
+import { countedFrom } from '../attendance/employment.js';
 import { shapeLeaveType } from './types.js';
 import {
   fail, isDup, isId, inTransaction,
@@ -139,7 +140,7 @@ async function forEachEmployeeBatch(fn) {
   let after = null;
   for (;;) {
     const query = { status: { $in: CURRENT }, ...(after ? { _id: { $gt: after } } : {}) };
-    const rows = await employeeRepository.list(query, { select: '_id joinDate status name employeeCode', sort: { _id: 1 }, limit: EMPLOYEE_BATCH });
+    const rows = await employeeRepository.list(query, { select: '_id joinDate gaps status name employeeCode', sort: { _id: 1 }, limit: EMPLOYEE_BATCH });
     if (!rows.length) return;
     await fn(rows);
     if (rows.length < EMPLOYEE_BATCH) return;
@@ -161,7 +162,7 @@ export async function yearlyGrant(year) {
     const docs = [];
     for (const e of emps) {
       for (const t of types) {
-        const delta = proRatedQuota(t.annualQuotaHalfDays, y, e.joinDate);
+        const delta = proRatedQuota(t.annualQuotaHalfDays, y, countedFrom(e));
         if (delta > 0) {
           docs.push({
             employee: e._id, leaveType: t._id, year: y, deltaHalfDays: delta, reason: 'grant', key: `grant:${e._id}:${t._id}:${y}`, note: `${y} grant`,
@@ -186,7 +187,7 @@ export async function monthlyGrant(month) {
   await forEachEmployeeBatch(async (emps) => {
     const docs = [];
     for (const e of emps) {
-      if (m < firstAccrualMonth(y, e.joinDate)) continue;
+      if (m < firstAccrualMonth(y, countedFrom(e))) continue;
       for (const t of types) {
         const delta = monthlyShare(t.annualQuotaHalfDays, m);
         if (delta > 0) {

@@ -57,6 +57,7 @@ const ACTIONS = {
   'correction.cancelled': 'Attendance fix request cancelled',
   'correction.approved': 'Attendance fix approved',
   'correction.rejected': 'Attendance fix rejected',
+  'employee.rejoined': 'Came back to work',
   'employee.alerts': 'Notification choices changed',
   'attendance.day_corrected': 'Clock-in times corrected',
   'punch.manual': 'Clock-in or clock-out added by hand',

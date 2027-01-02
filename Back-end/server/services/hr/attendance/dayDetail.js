@@ -21,6 +21,7 @@ import { calendarFacts, requestsOn } from './calendar.js';
 import { computeDay } from './dayRules.js';
 import { shapeDay, shiftFor } from './dayService.js';
 import { fail } from './errors.js';
+import { inGap } from './employment.js';
 import { noClockOn } from './workPlan.js';
 import { istDate, shiftOn } from './time.js';
 import { inEmployment } from './viewService.js';
@@ -47,7 +48,7 @@ export function placeOf(punch, { siteNames = new Map(), home = false } = {}) {
  */
 export function dayNote({ employee, date, status, punches, firstPunchDate }) {
   if (employee.joinDate && date < employee.joinDate) return 'before_joining';
-  if (employee.exitDate && date > employee.exitDate) return 'after_leaving';
+  if ((employee.exitDate && date > employee.exitDate) || inGap(employee, date)) return 'after_leaving';
   if (status === 'absent' && !punches.length && (!firstPunchDate || date < firstPunchDate)) return 'before_first_punch';
   return null;
 }

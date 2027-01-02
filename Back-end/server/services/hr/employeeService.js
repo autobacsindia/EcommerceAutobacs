@@ -61,6 +61,7 @@ export function shapeEmployee(p) {
     employmentType: p.employmentType,
     joinDate: p.joinDate || null,
     exitDate: p.exitDate || null,
+    gaps: (p.gaps || []).map((g) => ({ from: g.from, to: g.to })),
     dob: p.dob || null,
     gender: p.gender || '',
     address: p.address || '',

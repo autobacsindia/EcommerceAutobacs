@@ -48,6 +48,8 @@ const { default: ExitCase } = await import('../models/hr/ExitCase.js');
 const { default: Payslip } = await import('../models/hr/Payslip.js');
 const { default: HrAuditLog } = await import('../models/hr/HrAuditLog.js');
 const { loadHrModels } = await import('../scripts/create-hr-indexes.js');
+const { default: PayrollRun } = await import('../models/hr/PayrollRun.js');
+const { notEmployedDays, countedFrom } = await import('../services/hr/attendance/employment.js');
 const exitService = await import('../services/hr/exit/exitService.js');
 
 const PW = 'SecurePass123!';
@@ -227,6 +229,41 @@ describe('HR exit flow', () => {
     expect((await hr.agent.post(`/api/v1/hr/exits/${x.id}/withdraw`).send({ rev: done.body.exit.rev, reason: 'Too late' })).status).toBe(409);
     expect((await hr.agent.get('/api/v1/hr/exits')).body.items).toEqual([]);
     expect((await hr.agent.get('/api/v1/hr/exits?status=all')).body.items).toHaveLength(2);
+  });
+
+  test('came back: the time away is a gap, never absent or paid; the past stays; employees and heads are refused', async () => {
+    await EmployeeProfile.updateOne({ _id: aliceP.id }, { $set: { status: 'exited', exitDate: '2025-10-10' } });
+    const before = await profile();
+    const back = (who, body = {}) => who.agent.post(`/api/v1/hr/employees/${aliceP.id}/rejoin`).send({ rejoinDate: '2025-10-21', reason: 'Joined us again', ...body });
+    expect((await back(alice)).status).toBe(403);
+    expect((await back(head)).status).toBe(403);
+    for (const bad of [{ rejoinDate: '2025-10-10' }, { rejoinDate: '2099-01-01' }, { rejoinDate: 'x' }, { reason: '' }]) expect((await back(hr, bad)).status).toBe(400);
+    expect((await profile()).status).toBe('exited');
+
+    const r = await back(hr);
+    expect(r.status).toBe(200);
+    expect(r.body.employee).toMatchObject({ status: 'active', exitDate: null, joinDate: before.joinDate, gaps: [{ from: '2025-10-11', to: '2025-10-20' }] });
+    expect((await back(hr)).status).toBe(409);
+    expect(await HrAuditLog.countDocuments({ action: 'employee.rejoined', reason: 'Joined us again' })).toBe(1);
+
+    const now = await profile();
+    expect(notEmployedDays('2025-10', now)).toBe(10);
+    expect(notEmployedDays('2025-09', now)).toBe(notEmployedDays('2025-09', before));
+    expect(notEmployedDays('2025-12', now)).toBe(0);
+    expect(countedFrom(now)).toBe('2025-10-21');
+    const view = await alice.agent.get(`/api/v1/hr/employees/${aliceP.id}/attendance?month=2025-10`);
+    expect(view.status).toBe(200);
+    const day = (d) => view.body.days.find((x) => x.date === d);
+    expect(day('2025-10-15').outsideEmployment).toBe(true);
+    expect(day('2025-10-22').outsideEmployment).toBeUndefined();
+  });
+
+  test('coming back into a month payroll has locked is refused', async () => {
+    await EmployeeProfile.updateOne({ _id: aliceP.id }, { $set: { status: 'exited', exitDate: '2025-10-10' } });
+    await PayrollRun.create({ month: '2025-11', status: 'locked', createdBy: hr.user._id, preparedBy: hr.user._id });
+    const r = await hr.agent.post(`/api/v1/hr/employees/${aliceP.id}/rejoin`).send({ rejoinDate: '2025-11-03', reason: 'Joined us again' });
+    expect(r.status).toBe(409);
+    expect((await profile()).status).toBe('exited');
   });
 
   test('unknown or malformed exit id → 404', async () => {

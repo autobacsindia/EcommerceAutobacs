@@ -21,6 +21,7 @@ import { computeDay, stateAfter, NEXT_TYPES } from './dayRules.js';
 import { shapeDay, shiftsFor } from './dayService.js';
 import { calendarFacts } from './calendar.js';
 import { noClockOn } from './workPlan.js';
+import { isEmployedOn } from './employment.js';
 import { shapePunch, workdayFor } from './punchService.js';
 import { listDevices } from './devices.js';
 import { istDate, monthDates, addDays, weekday, shiftOn } from './time.js';
@@ -67,8 +68,7 @@ async function monthDays(employee, month, now = new Date()) {
   return (await loadMonth(employee, month, now)).days;
 }
 
-export const inEmployment = (employee, date) => (!employee.joinDate || date >= employee.joinDate)
-  && (!employee.exitDate || date <= employee.exitDate);
+export const inEmployment = isEmployedOn;
 
 function summarise(employee, month, days) {
   const s = {
@@ -117,7 +117,7 @@ export async function monthView(employee, month, now = new Date()) {
     month,
     days,
     leaveByDate: facts.leaveByDate,
-    employment: { joinDate: employee.joinDate, exitDate: employee.exitDate },
+    employment: employee,
     shiftMinutes: shiftLengthMinutes(shift, month),
     marksPerHalfDayLop: settings.marksPerHalfDayLop ?? 3,
   });
