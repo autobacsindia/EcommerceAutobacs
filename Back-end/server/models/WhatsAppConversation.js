@@ -124,6 +124,22 @@ export const WhatsAppConversationSchema = new mongoose.Schema(
       by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     },
 
+    // "What happened in this chat?" as a salesperson last asked for it
+    // (services/rexa/catchUpService.js). Good while `lastMessage` is still the newest one.
+    catchUp: {
+      type: new mongoose.Schema({
+        customer: String,
+        wants: [String],
+        discussed: [String],
+        promised: [String],
+        pending: [String],
+        unreadable: Number,
+        lastMessage: String,
+        at: Date,
+      }, { _id: false }),
+      default: undefined,
+    },
+
     // The sales lead for this number (services/rexa/enquiryLeadService.js), and when it
     // was last refreshed from an inbound message — at most once per LEAD_SYNC_EVERY_MS.
     lead: { type: mongoose.Schema.Types.ObjectId, ref: 'Lead', default: null },
