@@ -551,6 +551,16 @@ it.each([['/team/company-calendar', 'Company calendar'], ['/team/profile', 'My p
   expect(screen.queryByRole('heading', { name: 'GTM Team' })).toBeNull();
 });
 
+it('the customers to call are on the GTM menu only once the life cycle is switched on', () => {
+  mockFlags = { 'life-cycle': false };
+  const { unmount } = shell(false);
+  expect(screen.queryByRole('link', { name: /Customers to call/ })).toBeNull();
+  unmount();
+  mockFlags = { 'life-cycle': true };
+  shell(false);
+  expect(screen.getByRole('link', { name: /Customers to call/ })).toHaveAttribute('href', '/team/customer-calls');
+});
+
 it('the installer page is on the GTM menu only once the installer journey is switched on', () => {
   mockFlags = { 'installer-journey': false };
   const { unmount } = shell(false);

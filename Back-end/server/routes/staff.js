@@ -105,6 +105,7 @@ import staffPreOrderRoutes from './staffPreOrders.js';
 import staffLeadRoutes from './staffLeads.js';
 import staffCheckoutRescueRoutes from './staffCheckoutRescue.js';
 import staffOrderInstallerRoutes from './staffOrderInstallers.js';
+import staffLifeCycleRoutes from './staffLifeCycle.js';
 import staffGtmMetricsRoutes from './staffGtmMetrics.js';
 import staffScorecardRoutes from './staffScorecard.js';
 import staffSalesActivityRoutes from './staffSalesActivity.js';
@@ -256,6 +257,8 @@ router.use('/leads', staffLeadRoutes);
 router.use('/checkout-rescue', staffCheckoutRescueRoutes);
 // "Customer needs an installer" on an order (services/orderInstallerService.js decides who may do what).
 router.use('/order-installers', staffOrderInstallerRoutes);
+// The order life cycle: the customer call and handover date (services/lifeCycle/).
+router.use('/life-cycle', staffLifeCycleRoutes);
 // GTM reply time and closing rate: admin + GTM head (routes/staffGtmMetrics.js).
 router.use('/gtm-metrics', staffGtmMetricsRoutes);
 // Weekly role scorecard: own card, a head's team, the admin's every team (routes/staffScorecard.js).

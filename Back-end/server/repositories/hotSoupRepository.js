@@ -22,6 +22,7 @@ import SupplierEnquiry from '../models/SupplierEnquiry.js';
 import StaffProblem from '../models/StaffProblem.js';
 import Order from '../models/Order.js';
 import OrderInstallerRequest, { INSTALLER_STATUS } from '../models/OrderInstallerRequest.js';
+import { CALL_STATUSES } from '../config/lifeCycle.js';
 import { gstInvoiceWaitingQuery } from '../config/gstInvoice.js';
 import { OPEN_LEAD_STATUSES, WEBSITE_LEAD } from '../config/leadConstants.js';
 
@@ -98,6 +99,10 @@ const hotSoupRepository = {
   installerOrders: (ids) => (ids.length
     ? Order.find({ _id: { $in: ids } }).select('orderNumber status paymentStatus paidAt salesUser workflow.enteredAt').limit(ids.length).lean()
     : []),
+
+  /** Orders in the life cycle (placed since `since`) that are still being worked on — `{ status, createdAt }`. */
+  lifeCycleOrders: (cursor, limit, since) => page(Order, { status: { $in: CALL_STATUSES }, createdAt: { $gte: since }, source: { $ne: 'woocommerce' } }, 'createdAt', cursor, limit,
+    'orderNumber createdAt source status paymentStatus paidAt salesUser workflow.enteredAt'),
 
   /** Returns still moving — `{ status, createdAt }`. */
   returns: (cursor, limit) => page(ReturnRequest, { status: { $in: ['pending', 'approved', 'courier_booked', 'received'] } }, 'createdAt', cursor, limit,

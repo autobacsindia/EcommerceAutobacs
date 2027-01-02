@@ -21,6 +21,7 @@ const PATHS = Object.freeze({
   order: (id) => `/orders/${id}`,
   gst_invoice: (id) => `/orders/${id}`, // the row's ref is the order
   order_installer: (id) => `/orders/${id}`, // …and so is this one's
+  life_cycle: (id) => `/orders/${id}`, // …and this one's
   task: (id) => `/tasks/${id}`,
   meta_lead: (id) => `/meta-leads/${id}`,
   lead: (id) => `/leads/${id}`,

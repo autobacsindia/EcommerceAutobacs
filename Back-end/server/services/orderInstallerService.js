@@ -333,6 +333,25 @@ export async function loadActive(actor, orderId) {
 /** Marks the order. Marking it twice is one mark; someone else's note is never replaced. */
 export async function markNeeded(actor, orderId, input = {}, req) {
   const order = await loadOrder(actor, orderId);
+  return view(actor, order, await saveMark(actor, order, input, req));
+}
+
+/** The customer asked for fitting on the call: mark it, unless somebody already has. */
+export async function markOrder(actor, order, note, req) {
+  const current = await orderInstallerRepository.findByOrder(order._id);
+  if (!isActive(current)) await saveMark(actor, order, { note }, req);
+}
+
+/** Has Operations already found somebody (or is the fitting done)? Then only they take the mark off. */
+export const installerFound = async (orderId) => [S.FOUND, S.DONE].includes((await orderInstallerRepository.findByOrder(orderId))?.status);
+
+/** The customer wants no fitting: the mark comes off, unless Operations has found somebody. */
+export async function unmarkOrder(actor, order, reason, req) {
+  const current = await orderInstallerRepository.findByOrder(order._id);
+  if (current?.status === S.NEEDED) await change(actor, order, current, current.rev, { status: S.REMOVED }, 'removed', reason, req);
+}
+
+async function saveMark(actor, order, input, req) {
   const note = cleanText(input.note, MAX_NOTE, 'note');
   if (CLOSED.has(order.status)) throw fail(`This order is ${order.status}, so it does not need an installer.`, 409);
 
@@ -352,7 +371,7 @@ export async function markNeeded(actor, orderId, input = {}, req) {
       if (note && note !== current.note) {
         throw fail(`${current.neededByName || 'Someone'} has already marked this order. Add your words to that note instead.`, 409);
       }
-      return view(actor, order, current);
+      return current;
     }
     let saved = null;
     if (current) {
@@ -367,7 +386,7 @@ export async function markNeeded(actor, orderId, input = {}, req) {
     if (saved) {
       audit(req, order, 'needed', { status: saved.status });
       void tellTeams({ actor, order, before: null, after: saved, live: isLiveForOperations(order) });
-      return view(actor, order, saved);
+      return saved;
     }
   }
   throw fail(CHANGED, 409);
