@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * "Edit address" on the admin order page.
+ * "Edit address" on the admin order page, and a GTM seller's "Edit" on their own
+ * order (components/staff/sales/EditOrderButton.tsx passes its own `endpoint`).
  *
  * Only name, phone, alternate phone, street lines and city change. PIN code and
  * state are shown read-only: they set the delivery charge the customer already
@@ -28,7 +29,7 @@ export type OrderShippingAddress = {
   country: string;
 };
 
-type Saved = { shippingAddress: OrderShippingAddress; addressEditable: boolean };
+export type SavedAddress = { shippingAddress: OrderShippingAddress; addressEditable: boolean };
 
 const FIELDS: Array<{ key: keyof OrderShippingAddress; label: string; required?: boolean; inputMode?: 'tel'; placeholder?: string }> = [
   { key: 'fullName', label: 'Full name', required: true },
@@ -41,15 +42,17 @@ const FIELDS: Array<{ key: keyof OrderShippingAddress; label: string; required?:
   { key: 'city', label: 'City', required: true },
 ];
 
-// apiClient puts the server's JSON body on `rawData`; its message is written for the admin.
+// apiClient puts the server's JSON body on `rawData`; its message is written for staff.
 const errorText = (err: unknown) =>
   (err as { rawData?: { message?: string } })?.rawData?.message
   || 'Could not save the address. Please try again.';
 
-export default function EditOrderAddress({ orderId, address, onSaved, onCancel }: {
+export default function EditOrderAddress<T = SavedAddress>({ orderId, address, onSaved, onCancel, endpoint }: {
   orderId: string;
+  /** Where to save; the admin's route when left out. */
+  endpoint?: string;
   address: OrderShippingAddress;
-  onSaved: (saved: Saved) => void;
+  onSaved: (saved: T) => void;
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState<OrderShippingAddress>({
@@ -73,9 +76,11 @@ export default function EditOrderAddress({ orderId, address, onSaved, onCancel }
     try {
       const body = {
         address: Object.fromEntries(FIELDS.map(({ key }) => [key, draft[key] ?? ''])),
+        // What the form opened with: the server refuses the save if someone changed it since.
+        was: Object.fromEntries(FIELDS.map(({ key }) => [key, address[key] ?? ''])),
         reason: reason.trim(),
       };
-      const res = await apiClient.patch<Saved>(`/orders/${encodeURIComponent(orderId)}/shipping-address`, body);
+      const res = await apiClient.patch<T>(endpoint ?? `/orders/${encodeURIComponent(orderId)}/shipping-address`, body);
       onSaved(res);
     } catch (err) {
       setError(errorText(err));

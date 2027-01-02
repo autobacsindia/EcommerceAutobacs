@@ -11,6 +11,7 @@ import { RowAmount } from '@/components/payments/extras/OrderCollection';
 import { staffKeys } from '@/hooks/queries/keys';
 import { formatDateIST, formatDateTimeIST } from '@/lib/datetime';
 import HoldControl from './HoldControl';
+import EditOrderButton from './EditOrderButton';
 import ProductLink from '@/components/staff/ProductLink';
 import PaymentLinkCard from './PaymentLinkCard';
 import BankTransferForm from './BankTransferForm';
@@ -168,6 +169,7 @@ function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; 
       </button>
       {/* Beside the pin, not inside the row's button (a button cannot hold a button). */}
       <div className="mr-3 mt-3 flex items-center gap-1">
+        {mode === 'sales' && <EditOrderButton orderId={order.id} orderNumber={order.orderNumber} />}
         <CopyId value={order.orderNumber} label="Order number" />
         <PinButton orderId={order.id} pinned={!!order.pinned} />
       </div>

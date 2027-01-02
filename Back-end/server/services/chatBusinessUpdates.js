@@ -21,6 +21,7 @@
  *   refund failed at the gateway  #accounts      accounts or an admin — retry it
  *   shipped                       #operations    operations — follow to delivery
  *   delivered                     #sales         the seller — close the loop
+ *   delivery details corrected    #procurement   procurement — use the new ones when packing
  *   ship before payment approved  #procurement   procurement — stock check; and #sales, the seller who asked
  *   supplier change reviewed      #procurement   whoever made the change — go on, or sort it out
  *   B2B / B2C approved, changed   #sales         the seller — so they know what the order is now
@@ -297,6 +298,13 @@ const WORKFLOW_EVENTS = {
     space: SPACE.procurement,
     key: keyOf(`customer-waits-${idOf(order._id)}-${itemId}`, jobId),
     text: `⏳ ${customerOf(order)} will wait for ${itemName(order, itemId)} on ${orderNumber(order)}${by ? ` (recorded by ${by})` : ''}. Procurement: please source it when it is back.`,
+  }),
+
+  // The seller (or the admin) corrected the name, number or street before dispatch.
+  address_changed: async (order, { by }, { jobId }) => orderPost(order, {
+    space: SPACE.procurement,
+    key: keyOf(`address-changed-${idOf(order._id)}`, jobId),
+    text: `📍 Delivery details changed on ${orderNumber(order)}${by ? ` by ${by}` : ''}. Procurement: please open the order and use the new ones, and tell any supplier who sends it straight to the customer.`,
   }),
 
   // The marketing head put another product in an out-of-stock one's place (customer agreed).

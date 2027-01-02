@@ -151,6 +151,7 @@ export type SalesOrder = {
   shippingAddress: {
     fullName?: string;
     phone?: string;
+    alternatePhone?: string;
     houseNumber?: string;
     addressLine1?: string;
     addressLine2?: string;
@@ -158,6 +159,7 @@ export type SalesOrder = {
     city?: string;
     state?: string;
     postalCode?: string;
+    country?: string;
   } | null;
   salesPerson: string;
   /** Sales-panel order, or a website order (team workflow). */
@@ -195,6 +197,15 @@ export type SalesOrder = {
   /** How the customer is told to pay besides (or instead of) a Razorpay link. */
   payDetails?: PayDetails | null;
   hold?: SalesHold | null;
+  /** What the seller may edit now, and why the rest is locked (single-order read only). */
+  edit?: SalesOrderEdit;
+};
+
+export type SalesOrderEdit = {
+  delivery: { allowed: boolean; reason: string | null };
+  products: { allowed: boolean; reason: string | null; quotationId: string | null };
+  /** Saved corrections to the delivery details, newest first. */
+  changes: { at: string; by: string; reason: string; fields: { label: string; from: string; to: string }[] }[];
 };
 
 export type QuotationLine = {

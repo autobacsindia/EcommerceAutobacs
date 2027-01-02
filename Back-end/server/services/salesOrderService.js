@@ -24,7 +24,7 @@ import orderStatusService from './orderStatusService.js';
 import pricingService from './pricingService.js';
 import orderRepository from '../repositories/orderRepository.js';
 import userRepository from '../repositories/userRepository.js';
-import salesQuotationRepository from '../repositories/salesQuotationRepository.js';
+import salesQuotationRepository, { byOrderFilter } from '../repositories/salesQuotationRepository.js';
 import salesRepRepository from '../repositories/salesRepRepository.js';
 import { createOfflineOrderRecord, PAYMENT_LINK_TTL_MS } from './offlineOrderService.js';
 import SearchService from './searchService.js';
@@ -47,6 +47,8 @@ import { orderNet } from '../utils/orderNet.js';
 import { shapePayDetails } from '../utils/salesPayDetails.js';
 import { isPayLaterDue } from '../config/payLater.js';
 import { shapePayLater } from '../utils/payLater.js';
+import { updateShippingAddress } from './orderAddressService.js';
+import { salesOrderEditState } from './salesOrderEditState.js';
 import { installerMarks } from './orderInstallerMarks.js';
 import { followsPayLater, paidOrdersFilter, payLaterOrdersFilter, paymentGroupFor, withoutPayLaterDetails } from '../utils/teamOrderPayment.js';
 
@@ -602,8 +604,45 @@ export async function getSalesOrder(actor, orderId) {
     // The header: original + extras = total to collect, paid so far, balance due.
     collection: orderCollection(order, extras),
     quotation: from ? { id: String(from._id), number: from.version > 1 ? `${from.number}-v${from.version}` : from.number } : null,
+    // What the "Edit" window offers, and why the rest is locked.
+    edit: salesOrderEditState(order, from),
   };
 }
+
+/**
+ * A seller corrects the delivery details on their OWN order; the GTM head on any
+ * sales-panel order (the same reach as hold, cancel and re-link). Name, numbers,
+ * street and city only, until a parcel leaves: no money, product or PIN code. The
+ * lock, the reason and the kept history are orderAddressService's.
+ */
+export async function editSalesOrderDelivery(actor, orderId, body, req) {
+  if (!canSell(actor)) throw fail('Not authorized.', 403);
+  const order = await orderRepository.findById(orderId);
+  if (!order || !order.salesUser) throw fail('Order not found.', 404);
+  const own = String(order.salesUser) === String(actor._id);
+  if (!own && !isSalesHead(actor)) throw fail('You can only manage your own orders.', 403);
+
+  // The seller is pinned into the write too: an order credited to someone else
+  // between this check and the save is refused.
+  const saved = await updateShippingAddress(req, orderId, body, {
+    ownerId: isSalesHead(actor) ? null : actor._id, team: STAFF_TEAMS.SALES,
+  });
+  // The quotation behind an unpaid order is what "edit the products" opens, and its
+  // address becomes the next order's: without this an edit would bring the old one back.
+  const mirrored = await salesQuotationRepository.model.updateOne(
+    { ...byOrderFilter(order._id), status: 'accepted' },
+    {
+      $set: {
+        ...Object.fromEntries(QUOTATION_STREET_FIELDS.map((f) => [`shippingAddress.${f}`, saved.shippingAddress[f] || ''])),
+        'customer.alternatePhone': saved.shippingAddress.alternatePhone || '',
+      },
+    },
+  ).catch((err) => err);
+  if (mirrored instanceof Error) console.error(`[sales] quotation address not updated for order ${orderId}:`, mirrored.message);
+  return getSalesOrder(actor, String(order._id));
+}
+/** Name and mobile stay the quotation's own: they decide whose account the order joins. */
+const QUOTATION_STREET_FIELDS = Object.freeze(['houseNumber', 'addressLine1', 'addressLine2', 'landmark', 'city']);
 
 /**
  * "On hold — customer thinking" for an unpaid sales order. Changes nothing about

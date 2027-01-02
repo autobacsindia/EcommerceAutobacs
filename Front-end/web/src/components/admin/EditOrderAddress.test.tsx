@@ -28,6 +28,7 @@ describe('EditOrderAddress', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(saved));
     expect(patch).toHaveBeenCalledWith('/orders/o1/shipping-address', {
       address: { fullName: 'Ravi', phone: '9876543210', alternatePhone: '', houseNumber: 'Flat 4B', addressLine1: '12B Marine Drive', landmark: 'Opp. Lulu Mall', addressLine2: '', city: 'Kochi' },
+      was: { fullName: 'Ravi', phone: '9876543210', alternatePhone: '', houseNumber: 'Flat 4B', addressLine1: 'Marine Drive, Ernakulam', landmark: 'Opp. Lulu Mall', addressLine2: '', city: 'Kochi' },
       reason: 'Right flat number',
     });
   });
