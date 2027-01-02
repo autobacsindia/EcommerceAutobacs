@@ -113,6 +113,19 @@ describe('sending', () => {
     expect(JSON.parse(beacon.mock.calls[0][1]).e).toHaveLength(1);
   });
 
+  it('leaving the page ends its time; an old tab closed later starts no new visit', () => {
+    const state = jest.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    const kinds = () => beacon.mock.calls.flatMap(([, body]) => JSON.parse(body).e.map((e: { k: string }) => e.k));
+    start();
+    note('page', { p: '/' });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(kinds()).toEqual(['page', 'hide']);
+    jest.setSystemTime(Date.now() + 2 * IDLE_MS);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(kinds()).toEqual(['page', 'hide']);
+    state.mockRestore();
+  });
+
   it('never throws into the page, even when everything is broken', async () => {
     fetchMock.mockImplementation(() => { throw new Error('blocked'); });
     beacon.mockImplementation(() => { throw new Error('blocked'); });

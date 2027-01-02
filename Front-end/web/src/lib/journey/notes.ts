@@ -10,7 +10,8 @@
 export type NoteKind =
   | 'page' | 'product' | 'search' | 'cart_add' | 'cart_remove' | 'checkout'
   | 'login_away' | 'login_ok' | 'login_fail' | 'signup_ok' | 'signup_fail'
-  | 'pay_open' | 'pay_close' | 'pay_fail' | 'order' | 'error' | 'contact';
+  | 'pay_open' | 'pay_close' | 'pay_fail' | 'order' | 'error' | 'contact'
+  | 'filter' | 'wish_add' | 'pay_method' | 'hide';
 
 export type NoteDetail = Record<string, string | number | null | undefined>;
 export interface Note { k: NoteKind; at: number; d: NoteDetail }
@@ -57,6 +58,8 @@ export function noteCapture(event: string, p: Record<string, unknown> = {}): voi
     case 'product_view': return note('product', { id: text(p.product_id) });
     case 'add_to_cart': return note('cart_add', { id: text(p.product_id) });
     case 'remove_from_cart': return note('cart_remove', { id: text(p.product_id) });
+    case 'add_to_wishlist': return note('wish_add', { id: text(p.product_id) });
+    case 'add_payment_info': return note('pay_method', { r: text(p.payment_method) });
     case 'login': return note('login_ok');
     case 'sign_up': return note('signup_ok');
     case 'begin_checkout': return note('checkout', { s: 'cart' });
