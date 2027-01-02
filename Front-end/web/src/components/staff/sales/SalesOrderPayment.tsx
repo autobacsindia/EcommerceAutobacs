@@ -17,6 +17,7 @@ import HoldControl from './HoldControl';
 import QuoteDiscountSummary from './QuoteDiscountSummary';
 import OrderNetSummary from '@/components/orders/OrderNetSummary';
 import OrderInstallerCard from '@/components/installerRequests/OrderInstallerCard';
+import LifeCycleCard from '@/components/lifeCycle/LifeCycleCard';
 import DownloadSummaryButton from '@/components/staff/DownloadSummaryButton';
 import PaymentLinkCard from './PaymentLinkCard';
 import { PayDetailsCard, PayDetailsForm } from './PayDetails';
@@ -251,6 +252,7 @@ export default function SalesOrderPayment({ id, startWithDetails = false }: { id
         )}
       </section>
 
+      <LifeCycleCard orderId={o.id} />
       <OrderInstallerCard orderId={o.id} />
 
       {transferWaiting && (

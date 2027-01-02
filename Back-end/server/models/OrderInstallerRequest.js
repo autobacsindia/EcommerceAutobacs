@@ -51,7 +51,12 @@ const problem = {
   photos: { type: [PhotoSchema], default: [] },
   closed: only({ ...signed, how: { type: String, enum: ['replaced', 'fine'], required: true } }),
 };
-const product = { before: only(check), arrived: only({ ...signed, date: day }), after: only(check), problem: only(problem) };
+const product = {
+  before: only(check),
+  /** Life cycle: a head or an admin let the goods go to the garage without the usual steps, and why. */
+  release: only(signed),
+  arrived: only({ ...signed, date: day }), after: only(check), problem: only(problem),
+};
 const JourneySchema = new mongoose.Schema({
   customer: only({ ...signed, date: day }),       // GTM: the day the customer can come
   ask: only(signed),                              // Operations asked GTM for another day, and why
@@ -102,6 +107,12 @@ const OrderInstallerRequestSchema = new mongoose.Schema({
   },
   operationsNote: { type: String, default: '', maxlength: 500 },
   updatedByName: { type: String, default: '' },
+  /**
+   * The order is in the life cycle (services/lifeCycle/): the product is checked when it
+   * reaches us, and goes to the garage only once that check and the garage are confirmed.
+   * Set when the order is marked and kept: a record never changes rules half way.
+   */
+  lifeCycle: { type: Boolean, default: false },
   journey: { type: JourneySchema, default: null },
   /** The customer's date email (services/installerJourney/customerMessage.js): what they were last told, and the sender's claim. */
   customerMessage: only({ hash: { type: String, default: '' }, at: Date, claimHash: { type: String, default: '' }, claimedAt: Date }),

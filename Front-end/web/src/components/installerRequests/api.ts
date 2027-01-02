@@ -15,7 +15,7 @@ export type FoundInstaller = {
 // ── The installer journey: from "needed" to "vehicle delivered" ─────────────
 export type StageState = 'done' | 'now' | 'problem' | 'later';
 export type Stage = { key: string; label: string; state: StageState; at: string | null };
-export type StepName = 'customer' | 'ask' | 'agree' | 'before' | 'arrived' | 'after' | 'problem' | 'resolve' | 'fitted' | 'handover' | 'undo';
+export type StepName = 'customer' | 'ask' | 'agree' | 'before' | 'release' | 'arrived' | 'after' | 'problem' | 'resolve' | 'fitted' | 'handover' | 'undo';
 export type Waiting = { key: StepName | 'find'; team: string; text: string; mine?: boolean; date?: string };
 export type Signed = { at: string; by: string; note: string; date?: string };
 export type CheckPhoto = { id: string; contentType: string; name: string };
@@ -25,8 +25,10 @@ export type ProductCheck = Signed & {
 export type ProductProblem = Signed & {
   source: 'before' | 'after' | 'later'; points: string; photos: CheckPhoto[]; closed: (Signed & { how: 'replaced' | 'fine' }) | null;
 };
-type Product = { before: ProductCheck | null; arrived: Signed | null; after: ProductCheck | null; problem: ProductProblem | null };
+type Product = { before: ProductCheck | null; release?: Signed | null; arrived: Signed | null; after: ProductCheck | null; problem: ProductProblem | null };
 export type Journey = Product & {
+  /** In the order life cycle: checked when it reaches us, and only then sent to the garage. */
+  lifeCycle?: boolean;
   stages: Stage[];
   /** The order was cancelled or returned: nothing is waiting on anyone. */
   stopped: boolean;

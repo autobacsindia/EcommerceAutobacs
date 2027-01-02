@@ -22,6 +22,7 @@ import SupplierEnquiry from '../models/SupplierEnquiry.js';
 import StaffProblem from '../models/StaffProblem.js';
 import Order from '../models/Order.js';
 import OrderInstallerRequest, { INSTALLER_STATUS } from '../models/OrderInstallerRequest.js';
+import { CALL_STATUSES } from '../config/lifeCycle.js';
 import { gstInvoiceWaitingQuery } from '../config/gstInvoice.js';
 import { OPEN_LEAD_STATUSES, WEBSITE_LEAD } from '../config/leadConstants.js';
 
@@ -91,12 +92,21 @@ const hotSoupRepository = {
   orderInstallers: (cursor, limit) => page(OrderInstallerRequest, { $or: [
     { status: { $in: [INSTALLER_STATUS.NEEDED, INSTALLER_STATUS.FOUND] } },
     { status: INSTALLER_STATUS.DONE, 'journey.fitted': { $type: 'object' }, 'journey.handover': null },
-  ] }, '_id', cursor, limit, `status neededAt installer.name installer.place installer.workshop installer.address history.at history.action journey.rounds.at ${
-    ['customer', 'ask', 'agreed', 'before', 'arrived', 'after', 'problem', 'fitted', 'handover'].map((k) => `journey.${k}`).join(' ')}`),
+  ] }, '_id', cursor, limit, `status neededAt lifeCycle installer.name installer.place installer.workshop installer.address history.at history.action journey.rounds.at ${
+    ['customer', 'ask', 'agreed', 'before', 'release', 'arrived', 'after', 'problem', 'fitted', 'handover'].map((k) => `journey.${k}`).join(' ')}`),
 
   /** The orders behind them: only what decides whether Operations has the order. */
   installerOrders: (ids) => (ids.length
-    ? Order.find({ _id: { $in: ids } }).select('orderNumber status paymentStatus paidAt salesUser workflow.enteredAt').limit(ids.length).lean()
+    ? Order.find({ _id: { $in: ids } }).select('orderNumber status paymentStatus paidAt salesUser workflow.enteredAt shipments.shippedAt shipments.deliveredAt fulfillmentMetrics.shippedAt fulfillmentMetrics.deliveredAt').limit(ids.length).lean()
+    : []),
+
+  /** Orders in the life cycle (placed since `since`) that are still being worked on — `{ status, createdAt }`. */
+  lifeCycleOrders: (cursor, limit, since) => page(Order, { status: { $in: CALL_STATUSES }, createdAt: { $gte: since }, source: { $ne: 'woocommerce' } }, 'createdAt', cursor, limit,
+    'orderNumber createdAt source status paymentStatus paidAt salesUser workflow.enteredAt'),
+
+  /** The orders behind life-cycle records whose customer is still to be asked how it went. */
+  feedbackOrders: (ids) => (ids.length
+    ? Order.find({ _id: { $in: ids } }).select('orderNumber createdAt source status paymentStatus paidAt salesUser workflow.enteredAt shipments.deliveredAt fulfillmentMetrics.deliveredAt').limit(ids.length).lean()
     : []),
 
   /** Returns still moving — `{ status, createdAt }`. */

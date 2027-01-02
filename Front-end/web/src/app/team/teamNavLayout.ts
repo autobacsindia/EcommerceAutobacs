@@ -61,7 +61,7 @@ const TEAM_GROUPS: Record<string, readonly Group[]> = {
     // so it sits with the leads rather than under the sellers-only "Selling".
     { title: 'Leads', hrefs: ['/team/calendar', '/team/sales-inbox', '/team/follow-ups', '/team/sales-report', '/team/leads', '/team/meta-leads', '/team/whatsapp-chats', '/team/questions', '/team/calls', '/team/sales/qr-coupons', '/team/sales-playbook'] },
     { title: 'Selling', hrefs: ['/team/sales/new', '/team/sales/quotations', '/team/sales/coupons', '/team/sales/pay-first', '/team/sales', '/team/decisions', '/team/orders', '/team/orders/delivered'] },
-    { title: 'After the sale', hrefs: ['/team/bank-transfers', '/team/extra-charges', '/team/pre-orders', '/team/installer-requests', '/team/returns', '/team/pay-later'] },
+    { title: 'After the sale', hrefs: ['/team/customer-calls', '/team/bank-transfers', '/team/extra-charges', '/team/pre-orders', '/team/installer-requests', '/team/returns', '/team/pay-later'] },
     { title: 'Rewards', hrefs: ['/team/roav-points', '/team/roav-points/calculator', '/team/order-claims', '/team/google-reviews'] },
   ],
   // Supplier enquiries carry their own hot-soup deadline, so they sit beside Orders.

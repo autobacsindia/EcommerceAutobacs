@@ -21,6 +21,7 @@ const FORMS: Record<StepName, Form> = {
   ask: { title: 'Ask GTM for another date', save: 'Ask GTM', words: 'Why, and which days suit the installer', must: true },
   agree: { title: 'Confirm the date with the installer', save: 'The installer agreed', words: 'Note (optional)' },
   before: { title: 'Check the product before dispatch', save: 'Save the check', checklist: true, photos: true, words: 'Note' },
+  release: { title: 'Allow sending to the garage now', save: 'Allow it', words: 'Why it may go without the usual steps. Everyone on the order can read this', must: true, tone: danger },
   arrived: { title: 'Product delivered to the installer', save: 'Mark as delivered to the installer', date: 'Date it arrived', words: 'Who received it (optional)' },
   after: { title: 'Check the product with the installer', save: 'Save the check', checklist: true, photos: true, words: 'Note' },
   problem: { title: 'Report a problem with the product', save: 'Report the problem', photos: true, words: 'What is wrong', must: true, tone: danger },
@@ -39,6 +40,7 @@ export default function StepForm({ step, journey, busy, onSave, onCancel }: {
 }) {
   const id = useId();
   const f = FORMS[step];
+  const title = step === 'before' && journey.lifeCycle ? 'Check the product now that it has reached us' : f.title;
   // The goods are already there, so the look before dispatch cannot happen any more: only why it did not.
   const onlyReason = step === 'before' && !!journey.arrived;
   const [skipped, setSkipped] = useState(onlyReason);
@@ -89,8 +91,8 @@ export default function StepForm({ step, journey, busy, onSave, onCancel }: {
   };
 
   return (
-    <form noValidate aria-label={f.title} className="space-y-3 rounded-lg border border-gray-200 bg-white p-3" onSubmit={submit}>
-      <p className="text-sm font-semibold text-gray-900">{f.title}</p>
+    <form noValidate aria-label={title} className="space-y-3 rounded-lg border border-gray-200 bg-white p-3" onSubmit={submit}>
+      <p className="text-sm font-semibold text-gray-900">{title}</p>
       {step === 'agree' && journey.customer?.date && (
         <p className="text-sm text-gray-800">The customer can come on <strong>{dayText(journey.customer.date)}</strong>. Call the installer and confirm this day.</p>
       )}
@@ -157,7 +159,7 @@ export default function StepForm({ step, journey, busy, onSave, onCancel }: {
         <label className={label} htmlFor={`${id}-note`}>{skipped ? 'Why was it not checked before dispatch?' : (bad && 'What is wrong') || f.words}</label>
         <textarea id={`${id}-note`} className={input} rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
-      {step === 'before' && !onlyReason && (
+      {step === 'before' && !onlyReason && !journey.lifeCycle && (
         <label className="flex cursor-pointer items-start gap-2 text-sm text-gray-800">
           <input type="checkbox" className="mt-1" checked={skipped} onChange={(e) => setSkipped(e.target.checked)} />
           It could not be checked before dispatch

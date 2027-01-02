@@ -8,7 +8,7 @@ import { opsPaths } from '../api/ops';
 import { todayIST } from '../lib/customPayment';
 import { formatDay, formatWhen } from '../lib/dates';
 import {
-  checkText, emptyDraft, isBad, isSkipped, MAX_PHOTOS, onlyReason, STEP_BUTTONS, STEP_FORMS, stepBody, stepMissing, waitingText, type StepDraft,
+  checkText, emptyDraft, isBad, isSkipped, MAX_PHOTOS, onlyReason, STEP_BUTTONS, STEP_FORMS, stepBody, stepButton, stepMissing, stepTitle, waitingText, type StepDraft,
 } from '../lib/installerJourney';
 import { AuthImage } from '../tasks/AuthImage';
 import { colors, radius, spacing } from '../theme';
@@ -76,7 +76,7 @@ function StepFormView({ step, journey: j, busy, onSave, onCancel }: {
   };
   return (
     <View style={{ gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: spacing.sm }}>
-      <T kind="bodyBold">{f.title}</T>
+      <T kind="bodyBold">{stepTitle(step, j)}</T>
       {step === 'agree' && j.customer?.date ? <T>The customer can come on {formatDay(j.customer.date)}. Call the installer and confirm this day.</T> : null}
       {step === 'undo' && j.undo ? <T>This takes back: {STEP_FORMS[j.undo].title}</T> : null}
       {late ? <T kind="small">The product has already reached the installer, so it can no longer be checked before dispatch. Write why it was not checked.</T> : null}
@@ -98,7 +98,7 @@ function StepFormView({ step, journey: j, busy, onSave, onCancel }: {
       ) : null}
       {withPhotos ? <AttachmentStrip label={`Photos (${photos.length} of ${MAX_PHOTOS})`} files={photos} onChange={setPhotos} max={MAX_PHOTOS} pdf={false} /> : null}
       <Field label={skipped ? 'Why was it not checked before dispatch?' : (checking && isBad(d) && 'What is wrong') || f.words} value={draft.note} onChangeText={(note) => set({ note })} multiline maxLength={500} />
-      {step === 'before' && !late ? <FilterChip label="It could not be checked before dispatch" on={draft.skipped} onPress={() => set({ skipped: !draft.skipped })} /> : null}
+      {step === 'before' && !late && !j.lifeCycle ? <FilterChip label="It could not be checked before dispatch" on={draft.skipped} onPress={() => set({ skipped: !draft.skipped })} /> : null}
       {error ? <T kind="small" style={{ color: colors.bad }}>{error}</T> : null}
       <View style={{ flexDirection: 'row', gap: spacing.sm }}>
         <Button label="Cancel" onPress={onCancel} disabled={busy} style={{ flex: 1 }} />
@@ -156,14 +156,15 @@ export function InstallerJourneyView({ orderId, journey: j, open, busy, onOpen, 
       {j.customer?.date ? <Fact orderId={orderId} title="Customer can come" value={formatDay(j.customer.date)} signed={j.customer} /> : null}
       {j.ask ? <Fact orderId={orderId} title="Another date needed" value="Operations asked GTM" signed={j.ask} /> : null}
       {j.agreed?.date ? <Fact orderId={orderId} title="Installer agreed to" value={formatDay(j.agreed.date)} signed={j.agreed} /> : null}
-      {j.before ? <Fact orderId={orderId} title="Product before dispatch" value={checkText(j.before)} signed={j.before} photos={j.before.photos} /> : null}
+      {j.before ? <Fact orderId={orderId} title={j.lifeCycle ? 'Product when it reached us' : 'Product before dispatch'} value={checkText(j.before)} signed={j.before} photos={j.before.photos} /> : null}
+      {j.release ? <Fact orderId={orderId} title="Sending to the garage" value="Allowed without the usual steps" signed={j.release} /> : null}
       {j.arrived?.date ? <Fact orderId={orderId} title="Reached the installer" value={formatDay(j.arrived.date)} signed={j.arrived} /> : null}
       {j.after ? <Fact orderId={orderId} title="Product at the installer" value={checkText(j.after)} signed={j.after} photos={j.after.photos} /> : null}
       {j.fitted?.date ? <Fact orderId={orderId} title="Installation completed" value={formatDay(j.fitted.date)} signed={j.fitted} /> : null}
       {j.handover?.date ? <Fact orderId={orderId} title="Vehicle back with the customer" value={formatDay(j.handover.date)} signed={j.handover} /> : null}
       {open && j.can[open] ? <StepFormView key={open} step={open} journey={j} busy={busy} onSave={(body, photos) => save(open, body, photos)} onCancel={() => onOpen(null)} />
         : STEP_BUTTONS.filter((b) => j.can[b.step]).map((b) => (
-          <Button key={b.step} label={b.text} variant={b.danger ? 'danger' : next.has(b.step) ? 'primary' : undefined} onPress={() => onOpen(b.step)} />
+          <Button key={b.step} label={stepButton(b, j)} variant={b.danger ? 'danger' : next.has(b.step) ? 'primary' : undefined} onPress={() => onOpen(b.step)} />
         ))}
     </View>
   );

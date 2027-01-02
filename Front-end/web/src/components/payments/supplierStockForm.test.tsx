@@ -216,3 +216,46 @@ describe('every team raises "Pay a supplier" (owner, 2026-11-25)', () => {
     mockTab = 'requests';
   });
 });
+
+describe('the order life cycle is on', () => {
+  const ORDER = { id: 'o7', number: 'AB-1007', customer: 'Made Up Customer', total: 5000, date: '2027-01-02T06:00:00Z' };
+  beforeEach(() => {
+    window.localStorage.clear();
+    get.mockImplementation(async (url: string) => {
+      if (url.startsWith('/features/')) return { flags: { 'life-cycle': true }, version: 1 };
+      if (url.startsWith('/payment-requests/expense-options')) return { options: PROCUREMENT };
+      if (url.startsWith('/suppliers')) return { suppliers: [RK], nextAfter: null };
+      return { orders: [ORDER] };
+    });
+  });
+  afterAll(() => window.localStorage.clear());
+  const fill = async () => {
+    wrap(<PaymentRequestForm stock onDone={jest.fn()} />);
+    await screen.findByRole('group', { name: 'Is this for a customer’s order?' });
+    await pickRk();
+    fireEvent.change(screen.getByLabelText('Amount (₹)'), { target: { value: '12000' } });
+    fireEvent.change(screen.getByLabelText('Details'), { target: { value: '20 floor mats' } });
+  };
+  const send = () => fireEvent.click(screen.getByRole('button', { name: /Send for approval/ }));
+
+  it('asks whether it is for a customer, and sends the no', async () => {
+    await fill();
+    send();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Say whether this is for a customer’s order.');
+    fireEvent.click(screen.getByLabelText('No, it is stock'));
+    send();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(sent().form.get('forCustomerOrder')).toBe('no');
+  });
+
+  it('a yes leads to the order and sends nothing', async () => {
+    await fill();
+    fireEvent.click(screen.getByLabelText('Yes'));
+    send();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Raise this payment from the customer’s order.');
+    fireEvent.change(screen.getByLabelText(/Choose the order/), { target: { value: '1007' } });
+    fireEvent.click(await screen.findByRole('option', { name: /AB-1007/ }));
+    expect(screen.getByRole('link', { name: 'Open order AB-1007' })).toHaveAttribute('href', '/team/orders/o7');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

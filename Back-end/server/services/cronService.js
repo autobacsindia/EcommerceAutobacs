@@ -43,6 +43,7 @@ import { loadCustomerProgressConfig } from '../config/customerProgress.js';
 import { loadFollowUpConfig, DEFAULT_OFFICE } from '../config/followUp.js';
 import { isOfficeTime } from './followUp/officeClock.js';
 import { isStepAfterOpening } from '../config/officeHours.js';
+import { updateWeeklyVisitors, weeklyVisitorsEnabled } from './presence/weeklyVisitors.js';
 import { closeVisits } from './journey/closeVisits.js';
 import { saveDays } from './journey/reportService.js';
 import { runTaskAlertSweep } from './taskAlertService.js';
@@ -128,6 +129,7 @@ class CronService {
     this.scheduleIncentives();
     this.scheduleCallSweep();
     this.scheduleJourney();
+    this.scheduleWeeklyVisitors();
     this.scheduleFollowUpSweep();
     this.scheduleHotSoup();
     this.scheduleTaskAlerts();
@@ -514,6 +516,19 @@ class CronService {
       { scheduled: true, timezone: 'Asia/Kolkata' }
     );
     this.scheduledTasks.push({ name: 'chatCallSweep', task, schedule: '* * * * *', description: 'Team chat: end unanswered and abandoned calls' });
+  }
+
+  /** The site badge's "visited in the last 7 days", from Google Analytics. Off until GA4_PROPERTY_ID is set. */
+  scheduleWeeklyVisitors() {
+    if (!weeklyVisitorsEnabled()) return;
+    const schedule = '20 * * * *';
+    const task = cron.schedule(schedule, () =>
+      this.withDistributedLock('cron:lock:weeklyVisitors', 300, () =>
+        updateWeeklyVisitors().catch(err => console.error('[CronService] Weekly visitors not updated:', err.message))
+      ),
+      { scheduled: true, timezone: 'Asia/Kolkata' }
+    );
+    this.scheduledTasks.push({ name: 'weeklyVisitors', task, schedule, description: 'Site badge: people in the last 7 days, from Google Analytics' });
   }
 
   /**

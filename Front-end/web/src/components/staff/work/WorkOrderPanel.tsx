@@ -32,6 +32,7 @@ import ParcelOverdueReason from './ParcelOverdueReason';
 import { LinePrice, OrderMoneySummary } from './OrderMoney';
 import SaleHistory from './SaleHistory';
 import OrderInstallerCard from '@/components/installerRequests/OrderInstallerCard';
+import LifeCycleCard from '@/components/lifeCycle/LifeCycleCard';
 import GstInvoiceCard from '@/components/orders/GstInvoiceCard';
 import SupplierParts from './SupplierParts';
 import { showActionMessage } from '@/components/ui/ActionMessage';
@@ -341,6 +342,7 @@ export default function WorkOrderPanel({ orderId }: { orderId: string }) {
         </div>
       </div>
 
+      <LifeCycleCard orderId={orderId} />
       <OrderInstallerCard orderId={orderId} />
 
       <SaleHistory orderId={o.id} history={o.saleHistory} />

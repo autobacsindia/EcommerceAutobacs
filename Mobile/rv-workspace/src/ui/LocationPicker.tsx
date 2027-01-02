@@ -21,10 +21,11 @@ function PickOne<P extends Named>({ label, value, list, onPick, onAdd, none }: {
   const adding = !!onAdd && isNewPlace(list, typed);
   return (
     <View style={{ gap: spacing.sm }}>
-      <Field label={`Find the ${label.toLowerCase()}`} value={word} onChangeText={setWord} autoCorrect={false} autoFocus maxLength={60} />
+      {/* The matches sit above the box: below it, the keyboard covers them. */}
       <ChipRow>{found.map((x) => <FilterChip key={x.name} label={x.name} on={x.name === value} onPress={() => { onPick(x); setOpen(false); }} />)}</ChipRow>
       {!found.length && !adding ? <T kind="caption">{none}</T> : null}
       {adding ? <Button label={`Add “${typed}”`} icon="add" onPress={() => { onAdd?.(typed); setOpen(false); }} /> : null}
+      <Field label={`Find the ${label.toLowerCase()}`} value={word} onChangeText={setWord} autoCorrect={false} autoFocus maxLength={60} />
       <Button label="Close" variant="ghost" onPress={() => setOpen(false)} />
     </View>
   );

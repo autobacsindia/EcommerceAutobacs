@@ -24,6 +24,7 @@ import OrderListFilters, { useOrderListParams } from '@/components/staff/OrderLi
 import { errorMessage, quotationHref, rupees, type SalesFilterOptions, type SalesOrder, type SalesOrderPage } from './types';
 import InstallerMark from '@/components/installerRequests/InstallerMark';
 import OrderInstallerCard from '@/components/installerRequests/OrderInstallerCard';
+import LifeCycleCard from '@/components/lifeCycle/LifeCycleCard';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
 import PinButton from '@/components/staff/PinButton';
 import OrderExportButton from '@/components/staff/OrderExportButton';
@@ -260,6 +261,7 @@ function OrderRow({ order, mode, showSeller }: { order: SalesOrder; mode: Mode; 
             )}
           </div>
 
+          <LifeCycleCard orderId={order.id} />
           <OrderInstallerCard orderId={order.id} />
 
           {mode === 'sales' && order.paymentFlow === 'parts' && (
