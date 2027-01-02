@@ -5,9 +5,10 @@
 import mongoose from 'mongoose';
 import productRepository from '../../repositories/productRepository.js';
 import { isFeatureOn } from '../featureFlagService.js';
-import { BEAT_SECONDS, LIVE_FLAG_KEY, minimumsToShow, weeklyVisitors } from '../../config/livePresence.js';
+import { BEAT_SECONDS, LIVE_FLAG_KEY, minimumsToShow } from '../../config/livePresence.js';
 import { recordBeat, recordLeave } from './presenceStore.js';
 import { forgetViewers, viewersOf } from './productViewers.js';
+import { forgetWeekly, weeklyFigure } from './weeklyVisitors.js';
 
 /** Remember an async answer per key for a while; bounded, oldest entry dropped first. */
 function memoize(load, { ttlMs, max }) {
@@ -35,7 +36,7 @@ const isLiveProduct = memoize((id) => productRepository.isPublicProduct(id), { t
 export const isLiveCountOn = () => switchedOn('flag');
 
 /** For tests. */
-export const forgetCached = () => { switchedOn.clear(); isLiveProduct.clear(); forgetViewers(); };
+export const forgetCached = () => { switchedOn.clear(); isLiveProduct.clear(); forgetViewers(); forgetWeekly(); };
 
 const isId = (value) => typeof value === 'string' && /^[0-9a-f]{24}$/i.test(value) && mongoose.isValidObjectId(value);
 
@@ -63,11 +64,12 @@ export async function beat({ id, replacesId = null, productId, leftProductId }) 
     leftProductId: isId(leftProductId) ? leftProductId.toLowerCase() : null,
   });
   const minimum = minimumsToShow();
+  const [week, viewers] = await Promise.all([weeklyFigure(), viewersOf(product)]);
   return {
     site: shown(counts.site, minimum.site),
     product: shown(counts.product, minimum.product),
-    week: weeklyVisitors(),
-    viewers: await viewersOf(product),
+    week,
+    viewers,
     every: BEAT_SECONDS,
   };
 }
