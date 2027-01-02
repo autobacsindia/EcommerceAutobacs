@@ -1257,7 +1257,7 @@ class OrderRepository extends BaseRepository {
   /** What the delivery-address lock reads (services/orderAddressService.js). */
   async findForAddressEdit(id) {
     return Order.findById(id)
-      .select('status trackingNumber shipments.status shipments.trackingNumber shippingAddress')
+      .select('status trackingNumber shipments.status shipments.trackingNumber shippingAddress salesUser workflow.enteredAt')
       .lean();
   }
 

@@ -1,5 +1,7 @@
 /**
- * Correcting the delivery address on a placed order — admin only, before dispatch.
+ * Correcting the delivery address on a placed order, before dispatch. The admin edits
+ * any order here; a GTM seller edits their OWN one through salesOrderService
+ * (editSalesOrderDelivery), which passes `ownerId` so ownership is part of the write.
  *
  * An order is an immutable financial record, so this is deliberately narrow:
  *
@@ -13,7 +15,8 @@
  *     the order or any parcel. A courier label already printed carries the old
  *     address, so editing after that would only make the record lie.
  *   • A reason is required, and every change is kept on the order itself
- *     (`addressChanges`, capped) plus the audit log.
+ *     (`addressChanges`, capped) plus the audit log. An order already with the teams
+ *     also gets a line in its history and a note to Procurement, who pack it.
  *
  * The lock is enforced inside the update filter, not by a read-then-write check,
  * so an admin dispatching the parcel at the same moment cannot slip past it.
@@ -25,6 +28,8 @@ import AppError from '../utils/AppError.js';
 import auditLogger from './auditLogger.js';
 import { normalisePhone } from '../utils/addressBook.js';
 import { firstAddressProblem } from '../utils/deliveryAddress.js';
+import { enqueueNotification } from '../queue/queues.js';
+import { WORKFLOW_CHAT_JOB } from './chatBusinessUpdates.js';
 
 export const ADDRESS_EDITABLE_STATUSES = Object.freeze(['awaiting_payment', 'processing']);
 export const EDITABLE_ADDRESS_FIELDS = Object.freeze(['fullName', 'phone', 'alternatePhone', 'houseNumber', 'addressLine1', 'addressLine2', 'landmark', 'city']);
@@ -33,6 +38,8 @@ export const MAX_ADDRESS_CHANGES = 20;
 const MAX_FIELD = 200;
 const MIN_REASON = 3;
 const MAX_REASON = 300;
+
+const CHANGED_MEANWHILE = 'Someone else just changed this address. Reload and try again.';
 
 const fail = (message, status = 400) => new AppError(message, status, { expose: true });
 
@@ -64,8 +71,8 @@ export function isAddressEditable(order) {
   return !(order.shipments || []).some((s) => s.status !== 'packed' || Boolean(s.trackingNumber));
 }
 
-/** Why the address is locked, in words the admin can act on. */
-function lockedReason(order) {
+/** Why the address is locked, in words staff can act on. */
+export function lockedReason(order) {
   if (order.status === 'cancelled') return 'This order is cancelled, so its address can no longer be changed.';
   if (!ADDRESS_EDITABLE_STATUSES.includes(order.status)) {
     return 'This order has already been shipped, so its address can no longer be changed.';
@@ -131,16 +138,25 @@ const pinCurrentAddress = (a = {}) => Object.fromEntries(EDITABLE_ADDRESS_FIELDS
   a?.[f] === undefined || a?.[f] === null || a?.[f] === '' ? { $in: [null, ''] } : a[f],
 ]));
 
-const sameAddress =(a, b) => EDITABLE_ADDRESS_FIELDS.every((f) => clean(a?.[f]) === clean(b?.[f]));
+const sameAddress = (a, b) => EDITABLE_ADDRESS_FIELDS.every((f) => clean(a?.[f]) === clean(b?.[f]));
+
+/** Pure: what one saved change altered, field by field, for a history screen. */
+export const addressChangeLines = (change) => [...EDITABLE_ADDRESS_FIELDS, ...LOCKED_ADDRESS_FIELDS]
+  .filter((f) => clean(change?.before?.[f]) !== clean(change?.after?.[f]))
+  .map((f) => ({ label: LABELS[f], from: clean(change?.before?.[f]), to: clean(change?.after?.[f]) }));
 
 /**
  * Save a corrected delivery address.
  * @param {object} req      Express request (req.user is the admin; used for the audit row)
  * @param {string} orderId
- * @param {{ address: object, reason: string }} body
+ * @param {{ address: object, was?: object, reason: string }} body  `was`: the address the
+ *   form opened with. If the order's has changed since, the save is refused instead of
+ *   putting old values back over someone else's correction.
+ * @param {{ ownerId?: *, team?: string }} [opts]  `ownerId`: save only while the order is
+ *   still this seller's; `team`: shown beside their name in the order's history
  * @returns {Promise<{ shippingAddress: object, addressChanges: object[], addressEditable: boolean }>}
  */
-export async function updateShippingAddress(req, orderId, body = {}) {
+export async function updateShippingAddress(req, orderId, body = {}, { ownerId = null, team = 'admin' } = {}) {
   if (!mongoose.isValidObjectId(orderId)) throw fail('Order not found.', 404);
   const reason = clean(body.reason);
   if (reason.length < MIN_REASON) throw fail('Say why the address is being changed.');
@@ -150,9 +166,16 @@ export async function updateShippingAddress(req, orderId, body = {}) {
   if (!order) throw fail('Order not found.', 404);
   if (!isAddressEditable(order)) throw fail(lockedReason(order), 409);
 
+  if (body.was && typeof body.was === 'object'
+    && EDITABLE_ADDRESS_FIELDS.some((f) => body.was[f] !== undefined && clean(body.was[f]) !== clean(order.shippingAddress?.[f]))) {
+    throw fail(CHANGED_MEANWHILE, 409);
+  }
+
   const next = buildNewAddress(order.shippingAddress, body.address);
   if (sameAddress(order.shippingAddress, next)) throw fail('Nothing changed.');
 
+  // Only an order that has reached the teams has a history to write in.
+  const withTeams = !!order.workflow?.enteredAt;
   const change = {
     at: new Date(),
     by: req.user?._id ?? null,
@@ -165,20 +188,40 @@ export async function updateShippingAddress(req, orderId, body = {}) {
   const updated = await orderRepository.applyAddressEdit(
     // Also pin the address we validated against: a second admin saving at the same
     // moment fails loudly instead of having their edit silently overwritten.
-    { ...editableFilter(order._id), ...pinCurrentAddress(order.shippingAddress) },
-    { $set: { shippingAddress: next }, $push: { addressChanges: { $each: [change], $slice: -MAX_ADDRESS_CHANGES } } },
+    {
+      ...editableFilter(order._id),
+      ...pinCurrentAddress(order.shippingAddress),
+      ...(ownerId && { salesUser: ownerId }),
+    },
+    {
+      $set: { shippingAddress: next },
+      $push: {
+        addressChanges: { $each: [change], $slice: -MAX_ADDRESS_CHANGES },
+        // Which fields and why, never the values: every team reads this history.
+        ...(withTeams && {
+          'workflow.history': {
+            at: change.at, by: change.by, byName: change.byName, team, action: 'address_changed',
+            note: `${addressChangeLines(change).map((l) => l.label).join(', ')}. Reason: ${reason}`.slice(0, 500),
+          },
+        }),
+      },
+    },
   );
 
   if (!updated) {
     // Lost the race: re-read to tell the admin which way.
     const now = await orderRepository.findForAddressEdit(orderId);
     if (now && !isAddressEditable(now)) throw fail(lockedReason(now), 409);
-    throw fail('Someone else just changed this address. Reload and try again.', 409);
+    if (now && ownerId && String(now.salesUser) !== String(ownerId)) throw fail('You can only manage your own orders.', 403);
+    throw fail(CHANGED_MEANWHILE, 409);
   }
 
   await auditLogger.logAction(req, 'UPDATE', 'OrderShippingAddress', String(order._id), {
     reason, before: change.before, after: change.after,
   });
+  if (withTeams) {
+    enqueueNotification(WORKFLOW_CHAT_JOB, { event: 'address_changed', orderId: String(order._id), by: change.byName });
+  }
 
   return {
     shippingAddress: updated.shippingAddress,

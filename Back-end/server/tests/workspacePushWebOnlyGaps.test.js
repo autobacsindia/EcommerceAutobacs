@@ -14,6 +14,7 @@ jest.unstable_mockModule('../queue/queues.js', () => ({
 }));
 const web = [];
 jest.unstable_mockModule('../services/pushService.js', () => ({
+  pushConfigured: () => false,
   sendToUsers: async (to, message) => { web.push({ to: to.map((r) => String(r.userId)).sort(), message }); return to.length; },
 }));
 const pushed = [];

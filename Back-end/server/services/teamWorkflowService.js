@@ -323,6 +323,7 @@ const HISTORY_LABELS = {
   part_removed: 'Supplier part removed',
   supplier_changed: 'Supplier changed',
   ships_from_confirmed: 'Ships-from city confirmed',
+  address_changed: 'Delivery details corrected',
 };
 
 /** One history entry in words: "Paid — …" only when the order had been paid as it reached the teams. */

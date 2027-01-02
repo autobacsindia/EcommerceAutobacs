@@ -171,6 +171,7 @@ import {
   listPaidSalesOrders,
   reissuePaymentLink,
   cancelUnpaidSalesOrder,
+  editSalesOrderDelivery,
   getSalesOrder,
 } from '../services/salesOrderService.js';
 import { getQuotationPdf } from '../services/quotationService.js';
@@ -537,6 +538,13 @@ router.post('/sales/orders/:id/resume', validateOrderIdParam, validateRequest, a
 // @route  GET /staff/sales/orders/:id — one order (to start a new order for the same customer)
 router.get('/sales/orders/:id', validateOrderIdParam, validateRequest, asyncHandler(async (req, res) => {
   res.json({ success: true, order: await getSalesOrder(req.user, req.params.id) });
+}));
+
+// @route  PATCH /staff/sales/orders/:id/shipping-address { address, was?, reason }
+// Correct name / numbers / street / city before dispatch: the seller's own order, or any for
+// the GTM head. No money, product or PIN code (services/orderAddressService.js).
+router.patch('/sales/orders/:id/shipping-address', validateOrderIdParam, validateRequest, asyncHandler(async (req, res) => {
+  res.json({ success: true, order: await editSalesOrderDelivery(req.user, req.params.id, req.body || {}, req) });
 }));
 
 // @route  GET /staff/sales/orders/:id/quotation — the quotation PDF (seller, sales head, admin)
