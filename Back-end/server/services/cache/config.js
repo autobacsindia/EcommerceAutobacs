@@ -7,6 +7,13 @@ export const CACHE_CONFIG = {
   TTL_JITTER_PERCENT: 0.1,
   LOCK_HEARTBEAT_INTERVAL: 2000,
   LOCK_HEARTBEAT_EXTEND: 5000,
+  // How long a request waits for another one to fill the same entry before it does
+  // the work itself. Uncached searches measured 1.7–3.8 s on production.
+  LOCK_MAX_WAIT_MS: 5000,
+  LOCK_POLL_MS: 100,
+  // Longest a cached lookup may run. The heartbeat keeps the lock alive while the
+  // lookup runs, so without this a lookup that never settles holds it forever.
+  COMPUTE_TIMEOUT_MS: 20000,
   WARMUP_ENABLED: process.env.CACHE_WARMUP_ENABLED === 'true',
   WARMUP_KEYS: [],
   CLEANUP_LEADER_KEY: 'cache:cleanup:leader',
