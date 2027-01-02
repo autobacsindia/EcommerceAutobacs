@@ -26,7 +26,7 @@ function Row({ row }: { row: CallRow }) {
       {open && (
         <div className="space-y-3 border-t border-gray-100 p-4 text-sm">
           {row.customer.phone
-            ? <a href={`tel:${row.customer.phone}`} className="font-medium text-blue-700 hover:underline">Call customer: {readablePhone(row.customer.phone)}</a>
+            ? <a href={`tel:${row.customer.phone}`} className="inline-block font-medium text-blue-700 hover:underline">Call customer: {readablePhone(row.customer.phone)}</a>
             : <p className="text-gray-700">There is no phone number on this order.</p>}
           <LifeCycleCard orderId={row.id} />
         </div>
@@ -35,11 +35,16 @@ function Row({ row }: { row: CallRow }) {
   );
 }
 
-/** Customers GTM still has to call, the longest waiting first. Everyone in GTM sees all of them, to cover for each other. */
-export default function CustomerCallsList() {
+const EMPTY = { calls: 'Every customer has been called.', feedback: 'Nobody is waiting to be asked.' };
+
+/**
+ * Customers GTM still has to call: about a new order, or to ask how it went after the
+ * handover. Everyone in GTM sees all of them, to cover for each other.
+ */
+export default function CustomerCallsList({ which = 'calls' }: { which?: 'calls' | 'feedback' }) {
   const list = useInfiniteQuery({
-    queryKey: staffKeys.customerCalls(),
-    queryFn: ({ pageParam }) => lifeCycleApi.calls(pageParam),
+    queryKey: [...staffKeys.customerCalls(), which],
+    queryFn: ({ pageParam }) => lifeCycleApi.list(which, pageParam),
     initialPageParam: '',
     getNextPageParam: (last) => last.nextCursor || undefined,
     refetchInterval: 60_000,
@@ -50,7 +55,7 @@ export default function CustomerCallsList() {
     <div className="space-y-3">
       {list.isError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{errorMessage(list.error, 'Could not load the list.')}</p>}
       {list.isSuccess && rows.length === 0 && !list.hasNextPage && (
-        <p className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500">Every customer has been called.</p>
+        <p className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500">{EMPTY[which]}</p>
       )}
       {rows.length > 0 && <ul className="space-y-3">{rows.map((r) => <Row key={r.id} row={r} />)}</ul>}
       {list.hasNextPage && (

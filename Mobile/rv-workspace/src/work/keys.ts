@@ -92,6 +92,7 @@ export const ROAV_ALL_KEY = ['roav-points-all'] as const;
 export const COURIERS_KEY = ['courier-partners'] as const;
 export const INSTALLERS_KEY = ['installers'] as const;
 export const INSTALLER_REQUESTS_KEY = ['installer-requests'] as const;
+export const orderLifeCycleKey = (orderId: string) => ['order-life-cycle', orderId] as const;
 export const orderInstallerKey = (orderId: string) => ['order-installer', orderId] as const;
 /** GTM: the daily target (my day, team report, target setting). Recording a call tap or a follow-up refreshes it. */
 export const SALES_ACTIVITY_KEY = ['sales-activity'] as const;

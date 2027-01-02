@@ -10,6 +10,13 @@ const orderLifeCycleRepository = {
     ? OrderLifeCycle.find({ _id: { $in: orderIds } }).select('-history').limit(orderIds.length).lean()
     : Promise.resolve([])),
   /**
+   * Called, the agreed day reached, and nobody has asked how it went. One page on _id,
+   * which every record has; the rows left after the filter are the few still open.
+   */
+  awaitingFeedback: (today, afterId, limit) => OrderLifeCycle.find({
+    feedback: null, 'call.handoverDate': { $gt: '', $lte: today }, ...(afterId ? { _id: { $gt: afterId } } : {}),
+  }).sort({ _id: 1 }).limit(limit).select('-history').lean(),
+  /**
    * Compare-and-set on `rev` (0 = there was no record). The new record, or null when
    * someone else wrote first.
    */

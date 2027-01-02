@@ -32,6 +32,8 @@ const OrderLifeCycleSchema = new mongoose.Schema({
   }),
   /** A head or an admin let the goods leave before the customer was called, and why. */
   release: only({ ...signed, reason: { type: String, required: true, maxlength: 300 } }),
+  /** GTM asked the customer how it went, after the handover. A problem always says what. */
+  feedback: only({ ...signed, result: { type: String, enum: ['good', 'problem'], required: true }, note: { type: String, default: '', maxlength: 500 } }),
   /** The last save's own id: the same form sent twice is answered, never saved twice. */
   lastRequest: { type: String, default: '', maxlength: 64 },
   /** Bumped by every change: an edit made from an old copy is refused, never merged. */

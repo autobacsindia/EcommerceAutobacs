@@ -24,11 +24,19 @@ export function dispatchBlocked(order, record, { fitting = false } = {}) {
   return 'GTM has not called this customer yet. Record the call on the order first, or ask a team head or an admin to allow it with a reason.';
 }
 
-/** What is waiting now, and on whom. `live`: the teams have the order (paid, or let ship first). */
-export function waiting(order, record, { live }) {
+/** The customer has it: the vehicle is back after the fitting, or the order was delivered. */
+export const isHandedOver = (order, record, installer) => (record?.call?.fitting && installer
+  ? !!installer.journey?.handover : order.status === 'delivered');
+
+/** Ask how it went: from the agreed day, once the customer has it. */
+const feedbackDue = (record, { handedOver, today }) => !!record?.call && !record.feedback && !!handedOver && record.call.handoverDate <= today;
+
+/** What is waiting now, and on whom. `handedOver` and `today` only matter to the last step. `live`: the teams have the order (paid, or let ship first). */
+export function waiting(order, record, { live, handedOver = false, today = '' }) {
   if (!live || isClosed(order)) return [];
   if (!record?.call && CALL_STATUSES.includes(order.status)) {
     return [{ key: 'call', team: T.SALES, text: 'Call the customer: needs, fitting and handover date' }];
   }
+  if (feedbackDue(record, { handedOver, today })) return [{ key: 'feedback', team: T.SALES, text: 'Ask the customer how it went' }];
   return [];
 }

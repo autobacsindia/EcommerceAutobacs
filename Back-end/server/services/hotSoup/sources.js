@@ -24,7 +24,9 @@ import { isLiveForOperations } from '../orderInstallerService.js';
 import { waiting, waitingSince } from '../installerJourney/rules.js';
 import { journeySince } from '../installerJourney/switch.js';
 import orderLifeCycleRepository from '../../repositories/orderLifeCycleRepository.js';
-import { waiting as lifeCycleWaiting } from '../lifeCycle/rules.js';
+import orderInstallerRepository from '../../repositories/orderInstallerRepository.js';
+import { istDay } from '../../utils/parcelEta.js';
+import { isHandedOver, waiting as lifeCycleWaiting } from '../lifeCycle/rules.js';
 import { lifeCycleSince } from '../lifeCycle/switch.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
@@ -440,9 +442,36 @@ export const lifeCycleSource = source({
   })),
 });
 
+// ── …and asks how it went, from the handover day agreed on that call ─────────
+export const orderFeedbackSource = source({
+  subject: 'order_feedback',
+  read: async (after, limit) => {
+    if (!await lifeCycleSince()) return [];
+    const records = await orderLifeCycleRepository.awaitingFeedback(istDay(new Date()), after?.id, limit);
+    const ids = records.map((r) => r._id);
+    const [orders, installers] = await Promise.all([hotSoupRepository.feedbackOrders(ids), orderInstallerRepository.handovers(ids)]);
+    const [orderOf, installerOf] = [orders, installers].map((list) => new Map(list.map((x) => [idOf(x), x])));
+    return records.map((r) => ({ ...r, order: orderOf.get(idOf(r)) || null, installer: installerOf.get(idOf(r)) || null }));
+  },
+  field: '_id',
+  steps: (r, cfg, now) => {
+    const o = r.order;
+    if (!isLiveForOperations(o)) return [];
+    const handedOver = isHandedOver(o, r, r.installer);
+    const today = istDay(now || new Date());
+    return lifeCycleWaiting(o, r, { live: true, handedOver, today }).filter((w) => w.key === 'feedback').map((w) => soupStep(cfg, {
+      subject: 'order_feedback', stage: w.key, id: r._id, team: w.team, acceptTeams: [w.team],
+      candidate: o.salesUser ? person(o.salesUser) : null,
+      enteredAt: latest([`${r.call.handoverDate}T${officeHoursOn(r.call.handoverDate).start}:00+05:30`, r.installer?.journey?.handover?.at,
+        o.fulfillmentMetrics?.deliveredAt, ...(o.shipments || []).map((s) => s.deliveredAt)]),
+      title: w.text, refLabel: orderRef(o), hrefAdmin: `/admin/orders/${idOf(r._id)}`, hrefTeam: '/team/customer-calls',
+    }));
+  },
+});
+
 /** Every non-order source, in the order the board lists them. */
 export const SOUP_SOURCE_LIST = Object.freeze([
   taskSource, metaLeadSource, leadSource, quotationSource, paymentRequestSource, bankTransferSource,
   extraChargeSource, returnSource, supplierReturnSource, leaveSource, enquirySource, problemSource, gstInvoiceSource,
-  orderInstallerSource, lifeCycleSource,
+  orderInstallerSource, lifeCycleSource, orderFeedbackSource,
 ]);

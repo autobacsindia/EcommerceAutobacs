@@ -78,6 +78,7 @@ export const SOURCES: Record<string, string> = {
   gst_invoice: 'GST invoices',
   order_installer: 'Installers',
   life_cycle: 'Customer calls',
+  order_feedback: 'Customer feedback',
 };
 
 export const TEAMS: Record<string, string> = {

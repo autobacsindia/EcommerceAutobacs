@@ -34,6 +34,7 @@ export const SOUP_SOURCES: Record<string, string> = {
   supplier_return: 'Supplier returns', leave: 'Leave', enquiry: 'Procurement enquiries', problem: 'Problems log', gst_invoice: 'GST invoices',
   order_installer: 'Installers',
   life_cycle: 'Customer calls',
+  order_feedback: 'Customer feedback',
 };
 
 const NEWEST = 'Newest first';
