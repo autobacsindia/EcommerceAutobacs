@@ -51,6 +51,8 @@ const OLD_MENU = [
   '/admin/pre-orders',
   // Added Dec 2026: how suppliers did on past orders, rated by Procurement.
   '/admin/supplier-ratings',
+  // Added Jan 2027: department Google accounts and who may use them.
+  '/admin/google-accounts',
 ];
 
 const hrefs = allAdminNavItems().map((i) => i.href);
