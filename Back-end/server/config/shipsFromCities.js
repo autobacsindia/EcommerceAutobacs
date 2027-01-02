@@ -1,3 +1,5 @@
+import { DISTRICT_CITIES } from '../services/locations/indiaPlaces.js';
+
 /**
  * The only places an order can be shown to "ship from".
  *
@@ -5,12 +7,16 @@
  * WhatsApp, app alert), and it is picked by the people who work with suppliers all day:
  * a typing box would sooner or later carry a supplier's name or street to a customer.
  * Everything that saves or shows a city goes through canonicalCity(), so nothing outside
- * this list can ever be stored or sent. A missing city is a one-line change here.
+ * this list can ever be stored or sent.
+ *
+ * Two parts, both in our code: the cities below, then one city per Indian district
+ * (services/locations/indiaPlaces.js, from the government directory). A supplier's exact
+ * town, and any place staff add, are for the team only: the customer reads the city here.
  *
  * Indian cities only: a supplier abroad stays blank, and its orders keep the general
  * "nationwide warehouse network" wording.
  */
-export const SHIPS_FROM_CITIES = Object.freeze([
+const CITIES = Object.freeze([
   'Agra', 'Ahmedabad', 'Ajmer', 'Alappuzha', 'Aligarh', 'Ambala', 'Amritsar', 'Anand', 'Asansol', 'Aurangabad',
   'Bareilly', 'Belagavi', 'Bengaluru', 'Bharuch', 'Bhavnagar', 'Bhilai', 'Bhiwandi', 'Bhopal', 'Bhubaneswar', 'Bikaner',
   'Chandigarh', 'Chennai', 'Coimbatore', 'Cuttack', 'Dehradun', 'Delhi', 'Dhanbad', 'Dharwad', 'Durgapur',
@@ -34,6 +40,10 @@ const ALIASES = new Map(Object.entries({
 }));
 
 const keyOf = (v) => String(v ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+// The cities above and their older names win, so nothing already saved reads differently.
+const taken = new Set([...CITIES.map(keyOf), ...ALIASES.keys()]);
+export const SHIPS_FROM_CITIES = Object.freeze([...CITIES, ...DISTRICT_CITIES.filter((c) => !taken.has(keyOf(c)))]
+  .sort((a, b) => a.localeCompare(b, 'en')));
 const BY_KEY = new Map(SHIPS_FROM_CITIES.map((c) => [keyOf(c), c]));
 
 /** The city exactly as customers read it, or '' for anything not on the list. */

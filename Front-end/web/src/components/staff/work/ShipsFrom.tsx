@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Loader2, MapPin } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { errorMessage } from '@/components/staff/sales/types';
+import SearchSelect from '@/components/ui/SearchSelect';
 import { listShipsFromCities, supplierKeys } from '@/components/payments/suppliers';
 import type { WorkOrder, WorkShipsFrom } from './types';
 
@@ -74,12 +75,10 @@ function Card({ order, s, onDone }: { order: WorkOrder; s: WorkShipsFrom; onDone
               return (
                 <div key={id} className="mt-1 flex flex-wrap items-center gap-2">
                   <label htmlFor={id} className="min-w-[8rem] text-xs text-gray-600">{who}</label>
-                  <select id={id} aria-label={`City for ${names.get(l.itemId) || 'item'}, ${who}`} value={cityOf(l.itemId, p)} disabled={busy || !cities.data}
-                    onChange={(e) => setPicked({ ...picked, [keyOf(l.itemId, p)]: e.target.value })}
-                    className="rounded-lg border border-gray-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100">
-                    <option value="">Choose city</option>
-                    {(cities.data?.cities ?? [cityOf(l.itemId, p)].filter(Boolean)).map((c) => <option key={c} value={c}>{c}</option>)}
-                  </select>
+                  <SearchSelect id={id} ariaLabel={`City for ${names.get(l.itemId) || 'item'}, ${who}`} className="w-56 max-w-full" placeholder="Choose city"
+                    value={cityOf(l.itemId, p)} valueLabel={cityOf(l.itemId, p)} disabled={busy || !cities.data}
+                    choices={(cities.data?.cities ?? []).map((c) => ({ value: c, label: c }))}
+                    onPick={(c) => setPicked({ ...picked, [keyOf(l.itemId, p)]: c.value })} />
                   {p.confirmedCity && cityOf(l.itemId, p) === p.confirmedCity && <span className="text-xs font-medium text-green-700">Confirmed</span>}
                   {!p.own && !p.suggestedCity && (
                     <span className="text-xs text-amber-800">

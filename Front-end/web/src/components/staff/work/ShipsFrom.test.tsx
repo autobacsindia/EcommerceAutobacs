@@ -23,7 +23,7 @@ const show = (shipsFrom: WorkShipsFrom | null | undefined, onDone = jest.fn()) =
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ShipsFrom order={order} onDone={onDone} /></QueryClientProvider>,
   ) };
 };
-const select = () => screen.getByLabelText('City for Jerry Can, Sharma Traders') as HTMLSelectElement;
+const select = () => screen.getByLabelText('City for Jerry Can, Sharma Traders') as HTMLInputElement;
 const button = () => screen.getByRole('button', { name: /Confirm and tell the customer/ });
 
 beforeEach(() => post.mockReset());
@@ -48,7 +48,10 @@ it('already confirmed: nothing to send until the city is changed', async () => {
   show(block({ rev: 1, lines: [{ itemId: 'i1', settable: true, stageLabel: '', places: [place({ confirmedCity: 'Delhi' })] }] }));
   await waitFor(() => expect(select()).toBeEnabled());
   expect(button()).toBeDisabled();
-  fireEvent.change(select(), { target: { value: 'Mumbai' } });
+  fireEvent.change(select(), { target: { value: 'mum' } });
+  expect(button()).toBeDisabled(); // typing only searches
+  fireEvent.keyDown(select(), { key: 'Enter' });
+  expect(select().value).toBe('Mumbai');
   expect(button()).toBeEnabled();
 });
 
