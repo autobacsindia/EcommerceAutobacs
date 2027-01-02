@@ -20,6 +20,7 @@ import {
   aiTimingOf, canHideChats, canReplyToChat, chatResolved, resolutionOf, decodeCursor, encodeCursor, handoffOf, messageOf, ownerOf, pageSize, previewOf,
   windowClosesAt, windowOpen,
 } from '../rexa/chatPanelService.js';
+import { awayOf, catchUpView } from '../rexa/catchUpService.js';
 import { salesTeam } from '../leadAutoAssign/rotation.js';
 import { recordPanelReply } from '../gtmMetricsService.js';
 import { sendDm, splitForInstagram, InstagramDmError } from './dmChannel.js';
@@ -101,6 +102,8 @@ export async function getDm(id, { user, now = new Date() }) {
     lastInboundAt: c.lastInboundAt || null,
     profileUrl: profileUrl(c),
     handoff: handoffOf(c),
+    away: awayOf(c, handoffOf(c)),
+    catchUp: catchUpView(c),
     lead: await leadOf(id),
     ai: aiTimingOf(c, now, instagramAssistantConfig()),
     canMove: canHideChats(user), // the same people: the admin and the GTM head

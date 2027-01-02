@@ -10,6 +10,7 @@ import { formatDateTimeIST } from '@/lib/datetime';
 import { errorMessage } from '@/components/staff/sales/types';
 import { LIVE_FALLBACK_POLL_MS } from '@/components/staff/whatsapp/useLiveWhatsApp';
 import { aiTimingLine, isNearBottom, isNoAnswerType, newSendKey, STATE_LABEL, type ChatMessage, type ChatPerson } from '@/components/staff/whatsapp/chatTypes';
+import ChatCatchUp from '@/components/staff/whatsapp/ChatCatchUp';
 import ResolveControl, { ResolutionLog, ResolvedNote } from '@/components/staff/leads/ResolveControl';
 import { dmBody, modeLine, whoWrote, writtenByAi, type InstagramChat, type InstagramSummary } from './instagramTypes';
 
@@ -262,6 +263,10 @@ export default function InstagramChatView({ id, onBack }: { id: string; onBack: 
         </Banner>
       )}
       {error && <p role="alert" className="bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      {chat.away && (
+        <ChatCatchUp path={`${BASE}/${id}`} aiName={name} away={chat.away} catchUp={chat.catchUp}
+          onSaved={(catchUp) => queryClient.setQueryData<{ chat: InstagramChat }>(staffKeys.instagramChat(id), (old) => (old ? { chat: { ...old.chat, catchUp } } : old))} />
+      )}
 
       <ol ref={listRef} onScroll={(e) => { stick.current = isNearBottom(e.currentTarget); }} className="flex-1 space-y-2 overflow-y-auto bg-gray-50 p-4">
         {chat.messages.map((m) => <Bubble key={m.id} m={m} assistantName={name} />)}

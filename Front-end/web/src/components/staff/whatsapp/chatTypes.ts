@@ -11,6 +11,26 @@ export interface ChatHandoff {
   leadId: string | null;
 }
 
+/** What the AI did since the team last wrote, and what it asked for that nobody answered. */
+export interface ChatAway {
+  aiReplies: number;
+  lastStaff: { name: string; at: string } | null;
+  asked: { label: string; summary: string; at: string | null } | null;
+}
+
+/** The kept "What happened so far?" summary. `current: false` = messages came in after it. */
+export interface CatchUp {
+  customer: string;
+  wants: string[];
+  discussed: string[];
+  promised: string[];
+  pending: string[];
+  /** Replies typed in Waplify or the Instagram app, whose words we never get. */
+  unreadable: number;
+  at: string;
+  current: boolean;
+}
+
 export interface ChatMessage {
   id: string;
   dir: 'in' | 'out';
@@ -185,6 +205,9 @@ export interface ChatDetail extends Omit<ChatRow, 'preview' | 'lastInboundAt' | 
   firstReply?: FirstReply | null;
   /** The AI salesman's timing on this chat (AI_REPLY_STYLE=salesman); null when no AI runs. */
   ai?: AiTiming | null;
+  /** Absent from an older server. */
+  away?: ChatAway | null;
+  catchUp?: CatchUp | null;
   /** The language the customer writes in, from their recent messages (null = not known). */
   customerLanguage?: { code: string; name: string | null } | null;
   messages: ChatMessage[];

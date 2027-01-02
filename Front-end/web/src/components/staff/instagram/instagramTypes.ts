@@ -2,7 +2,7 @@
 import type { ResolutionEntry, Resolved } from '@/components/staff/leads/ResolveControl';
 import {
   isAiMessage, reactionText, senderLabel, typeLabel,
-  type AiTiming, type ChatHandoff, type ChatMessage, type ChatMode, type ChatOwner,
+  type AiTiming, type CatchUp, type ChatAway, type ChatHandoff, type ChatMessage, type ChatMode, type ChatOwner,
 } from '@/components/staff/whatsapp/chatTypes';
 
 export interface InstagramChat {
@@ -17,6 +17,9 @@ export interface InstagramChat {
   owner: ChatOwner | null;
   lead: { id: string; name: string; status: string } | null;
   ai: AiTiming | null;
+  /** Absent from an older server. */
+  away?: ChatAway | null;
+  catchUp?: CatchUp | null;
   canMove: boolean;
   canHide: boolean;
   /** Absent from an older server. */
