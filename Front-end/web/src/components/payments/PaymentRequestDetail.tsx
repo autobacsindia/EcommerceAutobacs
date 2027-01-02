@@ -33,6 +33,7 @@ import { SupplierRefundLine } from './SupplierCredit';
 import { CreditControl, CreditSum } from './RequestCredit';
 import RichText from '@/components/ui/RichText';
 import { heldByText } from './HoldLine';
+import { PayLaterLine } from './SupplierPayLater';
 import { DateTimeField } from '@/components/ui/DateField';
 
 /** The server takes up to three payment screenshots per payment. */
@@ -229,6 +230,8 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
   const [error, setError] = useState('');
   // Below the minimum margin: accounts ticks "I accept the lower margin" before Approve works.
   const [acceptMargin, setAcceptMargin] = useState(false);
+  // Its supplier shipped before being paid: declining drops a real debt, so accounts ticks that nothing is owed.
+  const [notOwed, setNotOwed] = useState(false);
 
   // Confirmation after a paid payment's record is corrected (the form closes on success).
   const [saved, setSaved] = useState('');
@@ -236,7 +239,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
     qc.setQueryData(paymentKeys.one(id), { request: r });
     qc.invalidateQueries({ queryKey: [...paymentKeys.all, 'list'] });
     if (r.order) qc.invalidateQueries({ queryKey: paymentKeys.forOrder(r.order.id) });
-    setMode(null); setNote(''); setError(''); setProof([]); setProofReason('');
+    setMode(null); setNote(''); setNotOwed(false); setError(''); setProof([]); setProofReason('');
   };
   // The screenshot must show what this request owes (checked again by the server). A
   // foreign bill's screenshot is not in rupees, so it is checked by hand with a reason.
@@ -245,7 +248,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
   const proofOk = payProofAllows(proofCheck, proofReason);
   const act = useMutation({
     mutationFn: async (a: 'approve' | 'decline' | 'hold' | 'release' | 'cancel' | 'pay') => {
-      if (a !== 'pay') return (await actOn(id, a, note, q.data?.request.rev, a === 'approve' && acceptMargin)).request;
+      if (a !== 'pay') return (await actOn(id, a, note, q.data?.request.rev, a === 'approve' && acceptMargin, a === 'decline' && notOwed)).request;
       const form = new FormData();
       form.append('method', pay.method);
       form.append('reference', pay.reference.trim());
@@ -316,6 +319,7 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
                 This order (or the item) was cancelled, so this supplier payment cannot be paid. Decline it.
               </p>
             )}
+            {r.payLater && r.status !== 'paid' && <PayLaterLine payLater={r.payLater} className="rounded-lg bg-amber-50 p-3 !text-sm" />}
             {r.margin && <MarginBox m={r.margin} />}
             {r.deal && <DealSummaryBox d={r.deal} />}
             {r.bankNotice && r.status !== 'paid' && (
@@ -457,8 +461,14 @@ export default function PaymentRequestDetail({ id, onClose, startEditing = false
                   <div className="space-y-2">
                     <label className="block text-sm font-medium text-gray-800" htmlFor="pr-note">{mode === 'decline' ? 'Why is it declined? (the requester sees this)' : 'Why is it on hold? (e.g. funds arrive Friday)'}</label>
                     <textarea id="pr-note" className={input} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+                    {mode === 'decline' && r.payLater?.shipped && (
+                      <label className="flex items-start gap-2 text-sm font-medium text-red-800">
+                        <input type="checkbox" className="mt-1" checked={notOwed} onChange={(e) => setNotOwed(e.target.checked)} />
+                        {r.payee.name || 'The supplier'} already shipped this. I confirm we do not owe them {amountText(r)}.
+                      </label>
+                    )}
                     <div className="flex gap-2">
-                      <button type="button" disabled={act.isPending} onClick={() => act.mutate(mode)} className={`${btn} ${mode === 'decline' ? 'bg-red-600 hover:bg-red-700' : 'bg-orange-600 hover:bg-orange-700'} text-white`}>
+                      <button type="button" disabled={act.isPending || (mode === 'decline' && Boolean(r.payLater?.shipped) && !notOwed)} onClick={() => act.mutate(mode)} className={`${btn} ${mode === 'decline' ? 'bg-red-600 hover:bg-red-700' : 'bg-orange-600 hover:bg-orange-700'} text-white`}>
                         {mode === 'decline' ? 'Decline' : 'Put on hold'}
                       </button>
                       <button type="button" onClick={() => setMode(null)} className={`${btn} text-gray-700 hover:bg-gray-100`}>Back</button>

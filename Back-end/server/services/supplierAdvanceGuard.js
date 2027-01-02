@@ -19,6 +19,7 @@ import supplierDealRepository from '../repositories/supplierDealRepository.js';
 import { cancelledQuantityByItem } from '../utils/orderCancellation.js';
 import { toPaise } from '../utils/money.js';
 import { requestPartReplaced } from '../utils/supplierParts.js';
+import { goodsLeft } from '../utils/teamWorkflow.js';
 import { isSuperseded } from '../utils/productChange.js';
 
 /** Approved (accounts said yes), on hold (approved, parked) or paid: the money is committed. */
@@ -108,6 +109,8 @@ export async function withdrawWaitingSupplierPayments(order, note = 'Order cance
     const open = await paymentRequestRepository.findOpenForOrder(order._id);
     for (const r of open) {
       if (r.status !== 'submitted' || !itemsCancelled(order, r.itemIds)) continue;
+      // The supplier shipped before being paid: it is owed whatever the customer did.
+      if (r.payLater?.at && goodsLeft(order, r.itemIds, r.partId)) continue;
       const done = await paymentRequestRepository.transition(r._id, ['submitted'], { status: 'cancelled' },
         { at: new Date(), byName: 'System', role: 'system', action: 'cancelled', note: `Withdrawn automatically — ${note}`.slice(0, 1000) });
       if (!done) continue; // decided a moment ago: theirs to finish

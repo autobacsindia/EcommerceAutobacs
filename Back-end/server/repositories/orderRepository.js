@@ -2125,7 +2125,7 @@ class OrderRepository extends BaseRepository {
    * @param {object|null} event             workflow.history entry (null: none)
    * @returns {Promise<object|null>} the updated order (lean), or null if the line moved
    */
-  async updateWorkflowLineIf(orderId, itemId, expect, { set = {}, unset = [], rootSet = {} } = {}, event) {
+  async updateWorkflowLineIf(orderId, itemId, expect, { set = {}, unset = [], rootSet = {} } = {}, event, session = null) {
     const itemOid = new mongoose.Types.ObjectId(String(itemId));
     const lineMatch = { itemId: itemOid, ...expect };
     const arrayFilter = Object.fromEntries(Object.entries(lineMatch).map(([k, v]) => [`l.${k}`, v]));
@@ -2143,8 +2143,13 @@ class OrderRepository extends BaseRepository {
     return Order.findOneAndUpdate(
       { _id: orderId, 'workflow.lines': { $elemMatch: lineMatch } },
       update,
-      { new: true, arrayFilters: [arrayFilter] },
+      { new: true, arrayFilters: [arrayFilter], ...(session ? { session } : {}) },
     ).lean();
+  }
+
+  /** What has left for each of these orders (a page of payment rows; served by _id). */
+  findShipmentsOf(ids) {
+    return Order.find({ _id: { $in: ids } }).select('shipments.status shipments.lines.itemId shipments.lines.partId').lean();
   }
 
   /**

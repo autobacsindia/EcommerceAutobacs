@@ -217,7 +217,7 @@ export default function SupplierParts({ order, line, requests, onDone }: {
                 <span className="text-xs font-semibold text-gray-500">Part {i + 1}</span>
                 <span className="font-medium text-gray-900">{p.what || 'Item'}</span>
                 <span className="text-sm text-gray-600">from {p.supplierName}</span>
-                <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATE[p.state].tone}`}>{STATE[p.state].label}</span>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATE[p.state].tone}`}>{STATE[p.state].label}{p.payLater ? ' — not paid yet' : ''}</span>
                 {canEdit && !mode && (
                   <span className="ml-auto flex flex-wrap gap-1.5">
                     <button type="button" className={small} onClick={() => setMode({ kind: 'change', part: p })}><Replace className="h-3 w-3" /> Change supplier</button>
@@ -231,7 +231,10 @@ export default function SupplierParts({ order, line, requests, onDone }: {
                   </span>
                 )}
               </div>
-              {pays.map((r) => <SupplierPaymentRow key={r.id} r={r} onOpen={(edit) => setOpen({ id: r.id, edit })} />)}
+              {pays.map((r) => <SupplierPaymentRow key={r.id} r={r} onOpen={(edit) => setOpen({ id: r.id, edit })} onChanged={() => {
+                refreshPayments();
+                qc.invalidateQueries({ predicate: (query) => JSON.stringify(query.queryKey).includes(order.id) });
+              }} />)}
               {canPay && mode?.kind !== 'pay' && (
                 <button type="button" onClick={() => setMode({ kind: 'pay', part: p })}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-900 hover:bg-amber-200">

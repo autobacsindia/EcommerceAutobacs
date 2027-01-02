@@ -67,7 +67,7 @@ import { onStockDecision, onOutForDelivery } from './orderProgressService.js';
 import orderTrackingService, { OTHER_CARRIER_CODE } from './orderTrackingService.js';
 import { STAFF_TEAMS, STAFF_TEAM_LABELS, canSell } from '../config/staff.js';
 import { staffPreOrder } from '../utils/preOrder.js';
-import { workflowView, STAGE, STOCK, STAGE_LABELS, unshippedQuantity, enteredUnpaid } from '../utils/teamWorkflow.js';
+import { workflowView, STAGE, STOCK, STAGE_LABELS, unshippedQuantity, enteredUnpaid, goodsLeft } from '../utils/teamWorkflow.js';
 import { returnRefundByOrder, viewOptions } from './returnRefundStateService.js';
 import {
   isSplit, lineSupplierName, partPaymentRaised, partPaymentPaid, partPaymentCleared,
@@ -81,7 +81,7 @@ import {
 import { PARCEL_STEP, PARCEL_STEP_VALUES, PARCEL_STEP_LABELS, TRACKING_EVENT_STATUS, MAX_PARCEL_STEPS, MAX_STEP_NOTE } from '../utils/parcelSteps.js';
 import { owesGoodie, variantDisplayName } from '../utils/orderLines.js';
 import { WORKFLOW_CHAT_JOB } from './chatBusinessUpdates.js';
-import { assertNoPendingSupplierPayment, openSupplierPaymentFor } from './paymentRequestService.js';
+import { assertNoPendingSupplierPayment, assertPayLaterStands, openSupplierPaymentFor } from './paymentRequestService.js';
 import { pinnedIds, inPinOrder } from './orderPinService.js';
 import { listDateOf } from '../utils/orderListDate.js';
 import { toPaise, fromPaise } from '../utils/money.js';
@@ -242,7 +242,9 @@ function lineActions(u, order, line) {
       // Our warehouse ships only through its own dispatch (courier + tracking), never in a supplier parcel.
       case STAGE.OWN_STOCK: out.push('out_of_stock', 'dispatch_own'); break;
       // Not 'own_stock': the supplier is already paid for this one.
-      case STAGE.WITH_SUPPLIER: out.push('in_stock', 'ordered', 'out_of_stock', 'ship'); break;
+      // Its supplier ships before being paid: only dispatch — its payment is still open, so
+      // (as in "Payment Pending") nothing may turn the item into another one underneath it.
+      case STAGE.WITH_SUPPLIER: out.push(...(line.supplierUnpaid ? ['ship'] : ['in_stock', 'ordered', 'out_of_stock', 'ship'])); break;
       case STAGE.CUSTOMER_DECISION: out.push('in_stock', 'own_stock', 'ordered'); break;
       case STAGE.ACCOUNTS_APPROVAL: if (!line.accountsApprovedAt) out.push('in_stock', 'own_stock', 'ordered'); break;
       default: break;
@@ -279,6 +281,8 @@ function splitLineActions(line, out) {
   const drop = new Set(['in_stock', 'ordered']);
   const parts = (line.supplierParts || []).filter((p) => p.status === 'active');
   if (parts.some((p) => p.state === 'ordered' || p.state === 'payment_pending')) drop.add('own_stock');
+  // A part is ordered but its supplier not paid yet: its payment would be left paying for nothing.
+  if (line.supplierUnpaid) drop.add('out_of_stock');
   // Waiting for a part's payment, or dispatched part by part ('ship_part'): never one whole-item parcel.
   if (line.partsWaiting || line.shipByPart) drop.add('ship');
   for (let i = out.length - 1; i >= 0; i -= 1) if (drop.has(out[i])) out.splice(i, 1);
@@ -313,6 +317,9 @@ const HISTORY_LABELS = {
   delivery_undone: 'Delivery undone — back in transit',
   payment_pending: 'Supplier payment requested — Payment Pending',
   payment_cleared: 'Supplier payment cancelled',
+  pay_later: 'Supplier ships now, we pay later',
+  pay_later_undone: '"We pay later" taken back',
+  supplier_paid: 'Supplier paid, after the item was shipped',
   stock_undone: 'Stock decision undone',
   decision_undone: 'Customer decision undone',
   dispatch_edited: 'Dispatch details corrected',
@@ -797,7 +804,7 @@ export { loadLine as loadWorkflowLine, refreshOpen as refreshWorkflowOpen, event
  * payment event and a person changing a supplier at the same moment cannot
  * overwrite each other (the loser re-reads and tries again, or is told to refresh).
  */
-export async function writeLineParts(orderId, itemId, line, parts, { set = {}, unset = [], expect = {}, rootSet = {} } = {}, evt) {
+export async function writeLineParts(orderId, itemId, line, parts, { set = {}, unset = [], expect = {}, rootSet = {} } = {}, evt, session = null) {
   return orderRepository.updateWorkflowLineIf(
     orderId, itemId,
     { ...expect, partsRev: line.partsRev ?? null },
@@ -808,6 +815,7 @@ export async function writeLineParts(orderId, itemId, line, parts, { set = {}, u
       rootSet,
     },
     evt,
+    session,
   );
 }
 
@@ -839,6 +847,9 @@ const SHIP_STAGES = new Set([STAGE.STOCK_CHECK, STAGE.TO_SHIP, STAGE.WITH_SUPPLI
   Each is a compare-and-set on the line; none moves money.
 */
 
+/** The goods have left: a payment made now changes no stage. */
+const GONE_STAGES = new Set([STAGE.SHIPPED, STAGE.DELIVERED, STAGE.RETURNED]);
+
 /** A supplier payment was raised for these lines: they read "Payment Pending". */
 export async function markPaymentPending(actor, orderId, itemId, { supplierName, ref, partId } = {}, req) {
   if (!can.procurement(actor)) throw fail('Only the procurement team can update stock.', 403);
@@ -858,8 +869,8 @@ export async function markPaymentPending(actor, orderId, itemId, { supplierName,
     { stock: line.stock, refundRequestedAt: line.refundRequestedAt || null, accountsApprovedAt: null },
     {
       set: { supplierPaymentAt: new Date(), supplierPaymentRef: String(ref || '').slice(0, 20), ...(supplier && { supplierName: supplier }) },
-      // The manual "payment initiated" mark is replaced by the real request.
-      unset: line.paymentInitiatedAt ? ['paymentInitiatedBy', 'paymentInitiatedAt'] : [],
+      // The manual "payment initiated" mark is replaced by the real request; a pay-later choice was for an earlier one.
+      unset: ['supplierPayLaterAt', ...(line.paymentInitiatedAt ? ['paymentInitiatedBy', 'paymentInitiatedAt'] : [])],
     },
     event(actor, 'payment_pending', { itemId: line.itemId, note: [ref, supplier].filter(Boolean).join(' · ') }),
   );
@@ -876,25 +887,32 @@ export async function markPaymentPending(actor, orderId, itemId, { supplierName,
 export async function markPaidOrdered(actor, orderId, itemIds, supplierName, { ref, partId } = {}) {
   for (const itemId of itemIds) {
     try {
-      const { line } = await loadLine(orderId, itemId);
+      const { order, line } = await loadLine(orderId, itemId);
       if (isSplit(line)) {
+        const left = goodsLeft(order, [itemId], partId);
         await onSplitLine(actor, orderId, itemId, (parts) => partPaymentPaid(parts, { partId, ref }),
-          (l) => event(actor, 'stock_ordered', { itemId: l.itemId, note: `Supplier paid${ref ? ` · ${ref}` : ''}${supplierName ? ` · ${supplierName}` : ''}` }));
-        enqueue(WORKFLOW_CHAT_JOB, { event: 'ordered', orderId: String(orderId), itemId: String(itemId), supplier: String(supplierName || ''), by: actor.name });
+          (l) => event(actor, left ? 'supplier_paid' : 'stock_ordered', { itemId: l.itemId, note: `Supplier paid${ref ? ` · ${ref}` : ''}${supplierName ? ` · ${supplierName}` : ''}` }));
+        if (!left) enqueue(WORKFLOW_CHAT_JOB, { event: 'ordered', orderId: String(orderId), itemId: String(itemId), supplier: String(supplierName || ''), by: actor.name });
         continue;
       }
-      if (line.stage !== STAGE.PAYMENT_PENDING) continue;
+      if (!line.supplierPaymentAt) continue;
+      // Shipped before it was paid: the parcel keeps deciding the stage, so the item never
+      // moves back; only the record of the payment is settled (and nobody is told "ordered").
+      const gone = GONE_STAGES.has(line.stage) || goodsLeft(order, [itemId]);
+      if (!gone && line.stage !== STAGE.PAYMENT_PENDING && !line.supplierUnpaid) continue;
       const supplier = String(supplierName || line.supplierName || '').trim().slice(0, 120);
       await orderRepository.updateWorkflowLineIf(
         orderId, itemId,
         { stock: line.stock, supplierPaymentAt: line.supplierPaymentAt },
         {
           set: { stock: STOCK.ORDERED, stockBy: actor._id, stockAt: new Date(), ...(supplier && { supplierName: supplier }) },
-          unset: ['supplierPaymentAt', 'supplierPaymentRef'],
+          unset: ['supplierPaymentAt', 'supplierPaymentRef', 'supplierPayLaterAt'],
         },
-        event(actor, 'stock_ordered', { itemId: line.itemId, note: `Supplier paid${supplier ? ` · ${supplier}` : ''}` }),
+        gone
+          ? event(actor, 'supplier_paid', { itemId: line.itemId, note: [ref, supplier].filter(Boolean).join(' · ') })
+          : event(actor, 'stock_ordered', { itemId: line.itemId, note: `Supplier paid${supplier ? ` · ${supplier}` : ''}` }),
       );
-      enqueue(WORKFLOW_CHAT_JOB, { event: 'ordered', orderId: String(orderId), itemId: String(itemId), supplier, by: actor.name });
+      if (!gone) enqueue(WORKFLOW_CHAT_JOB, { event: 'ordered', orderId: String(orderId), itemId: String(itemId), supplier, by: actor.name });
     } catch (err) {
       console.error(`[Workflow] could not mark ${orderId}/${itemId} ordered after payment (fix by hand):`, err.message);
     }
@@ -916,7 +934,7 @@ export async function clearPaymentPending(actor, orderId, itemIds, reason, { ref
       await orderRepository.updateWorkflowLineIf(
         orderId, itemId,
         { supplierPaymentAt: line.supplierPaymentAt },
-        { set: {}, unset: ['supplierPaymentAt', 'supplierPaymentRef'] },
+        { set: {}, unset: ['supplierPaymentAt', 'supplierPaymentRef', 'supplierPayLaterAt'] },
         event(actor, 'payment_cleared', { itemId: line.itemId, note: reason }),
       );
     } catch (err) {
@@ -1358,6 +1376,8 @@ async function shipSupplierPart(actor, orderId, { itemIds, partId, carrier, trac
   if (part.state !== 'ordered') {
     throw fail(`${name} from ${part.supplierName || 'the supplier'} is not paid yet — ship it once its supplier payment is paid.`, 409);
   }
+  // Going out before it is paid: the payment itself must still be approved and agreed.
+  if (part.payLater) await assertPayLaterStands(orderId, part.paymentRef);
 
   const shipment = await createTeamParcel(actor, orderId, {
     lines: [{

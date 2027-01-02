@@ -14,7 +14,7 @@
 import { inCancelWindow } from './preOrder.js';
 import { shippedQuantityByItem, deliveredQuantityByItem, SHIPMENT_STATUS, remainingForPart, committedTally } from './orderFulfilment.js';
 import { cancelledQuantityByItem } from './orderCancellation.js';
-import { isSplit, partsState, partsView, waitingText, activeParts } from './supplierParts.js';
+import { isSplit, partsState, partsView, waitingText, activeParts, shipsBeforePay } from './supplierParts.js';
 
 export const STOCK = Object.freeze({
   PENDING: 'pending',
@@ -250,7 +250,10 @@ export function lineStage(order, wfLine, quantities = null) {
 
   // A supplier payment raised and not yet paid (paymentRequestService sets and
   // clears this). Once paid, the line is ordered from that supplier.
-  if (wfLine.supplierPaymentAt && wfLine.stock !== STOCK.OUT_OF_STOCK) return STAGE.PAYMENT_PENDING;
+  // When the supplier agreed to ship first and be paid later, it counts as ordered now.
+  if (wfLine.supplierPaymentAt && wfLine.stock !== STOCK.OUT_OF_STOCK) {
+    return wfLine.supplierPayLaterAt ? STAGE.WITH_SUPPLIER : STAGE.PAYMENT_PENDING;
+  }
 
   switch (wfLine.stock) {
     case STOCK.IN_STOCK: return STAGE.TO_SHIP;
@@ -265,6 +268,21 @@ export function lineStage(order, wfLine, quantities = null) {
       return STAGE.STOCK_CHECK;
   }
 }
+
+/** Does any supplier of this line ship before it is paid — is its payment still open? */
+export const supplierUnpaid = (wfLine) => (isSplit(wfLine)
+  ? activeParts(wfLine.parts).some(shipsBeforePay)
+  : Boolean(wfLine?.supplierPaymentAt && wfLine.supplierPayLaterAt));
+
+/**
+ * Have the goods a supplier payment is for already left (in any parcel handed over, lost
+ * ones too — the supplier did its part)? `partId` narrows a part-shipped item to one supplier.
+ */
+export const goodsLeft = (order, itemIds = [], partId = null) => {
+  const ids = new Set(itemIds.map(idOf));
+  return (order?.shipments || []).some((s) => s.status !== SHIPMENT_STATUS.PACKED
+    && (s.lines || []).some((l) => ids.has(idOf(l.itemId)) && (!partId || !l.partId || idOf(l.partId) === idOf(partId))));
+};
 
 /**
  * Bought from two or more suppliers at once: each supplier ships its own part, so
@@ -369,7 +387,8 @@ export function workflowView(order, { returnRefund = RETURN_REFUND.UNKNOWN } = {
       ...l,
       itemId: idOf(l.itemId),
       stage,
-      stageLabel: `${labelOf(stage, l.itemId)}${partsNote}`,
+      stageLabel: `${labelOf(stage, l.itemId)}${partsNote}${stage === STAGE.WITH_SUPPLIER && supplierUnpaid(l) ? ' — not paid yet' : ''}`,
+      supplierUnpaid: supplierUnpaid(l),
       split: isSplit(l),
       shipByPart: byPart,
       supplierParts: partsView(l).map((p) => {

@@ -14,6 +14,7 @@ import PaymentRequestDetail from './PaymentRequestDetail';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
 import { SupplierRefundLine } from './SupplierCredit';
 import HoldLine from './HoldLine';
+import PayLaterControl, { PayLaterLine } from './SupplierPayLater';
 import { ImportSection } from './ImportShipment';
 import { PaymentNumber, PaymentProofLinks, PaymentStatusPill } from './PaymentLinks';
 
@@ -51,6 +52,12 @@ export default function LineSupplierPayment({ order, line, requests, deals = [] 
   const previous = [...requests].filter(live).sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))[0];
   const refresh = () => qc.invalidateQueries({ queryKey: paymentKeys.forOrder(order.id) });
 
+  // The payment and the line's stage both changed.
+  const refreshOrder = () => {
+    refresh();
+    qc.invalidateQueries({ predicate: (query) => JSON.stringify(query.queryKey).includes(order.id) });
+  };
+
   // Bought from several suppliers: each part shows its own payments (staff/work/SupplierParts).
   if (line.split) return null;
   // Made to order, paid in parts: the deal card holds its payments (shown once, on its first item).
@@ -72,7 +79,7 @@ export default function LineSupplierPayment({ order, line, requests, deals = [] 
   if (!mine.length && !canRaise) return null;
   return (
     <div className="space-y-2">
-      {mine.map((r) => <SupplierPaymentRow key={r.id} r={r} onOpen={(edit) => setOpen({ id: r.id, edit })} />)}
+      {mine.map((r) => <SupplierPaymentRow key={r.id} r={r} onOpen={(edit) => setOpen({ id: r.id, edit })} onChanged={refreshOrder} />)}
       {canRaise && !raising && (
         <button type="button" onClick={() => setRaising(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-100 px-3 py-1.5 text-sm font-semibold text-amber-900 hover:bg-amber-200"
           title="Only when ordering from a supplier — our own stock ships without this">
@@ -114,7 +121,11 @@ export default function LineSupplierPayment({ order, line, requests, deals = [] 
  * status, Edit while still editable, the slip / receipt — and, once paid for
  * something cancelled or for a supplier that was changed, "Supplier must refund".
  */
-export function SupplierPaymentRow({ r, onOpen, muted = false }: { r: OrderPayment; onOpen: (edit: boolean) => void; muted?: boolean }) {
+export function SupplierPaymentRow({ r, onOpen, muted = false, onChanged }: {
+  r: OrderPayment; onOpen: (edit: boolean) => void; muted?: boolean;
+  /** Given where the item can be acted on: shows "Supplier ships now, we pay later" and refreshes after it. */
+  onChanged?: () => void;
+}) {
   return (
     <div className="space-y-2">
       <div className={`flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm ${muted ? 'bg-gray-50/60' : 'bg-gray-50'}`}>
@@ -135,8 +146,10 @@ export function SupplierPaymentRow({ r, onOpen, muted = false }: { r: OrderPayme
         <PaymentProofLinks r={r} />
         {r.credit && <span className="w-full text-xs text-emerald-800">{money(r.credit.amount, r.currency)} of it from supplier credit</span>}
         <HoldLine hold={r.hold} className="w-full" />
+        <PayLaterLine payLater={r.payLater} paid={r.status === 'paid'} className="w-full" />
         {r.status === 'declined' && r.decisionNote && <span className="w-full text-xs text-red-800">Declined: {r.decisionNote}</span>}
       </div>
+      {!muted && onChanged && <PayLaterControl r={r} onDone={onChanged} />}
       {/* Overseas purchase: its import stage and timeline, beside the PR row (internal only). */}
       {!muted && (r.importShipment || (r.status !== 'cancelled' && r.status !== 'declined')) && (
         <ImportSection requestId={r.id} summary={r.importShipment} importable={r.kind !== 'expense'} defaultOpen={false} />

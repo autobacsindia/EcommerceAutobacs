@@ -55,7 +55,7 @@ import {
 import * as customPay from './customPayment.js';
 import * as claims from './reimbursement.js';
 import { taskForLink, taskFields, taskCode } from './taskLink.js';
-import { workflowView, STAGE } from '../utils/teamWorkflow.js';
+import { workflowView, STAGE, goodsLeft } from '../utils/teamWorkflow.js';
 import { variantDisplayName } from '../utils/orderLines.js';
 import { bankCodeLabel, cardLabelOf, cleanPayee, maskAccount, payKeyOf } from '../utils/payee.js';
 import {
@@ -787,6 +787,7 @@ export function shape(r, viewer) {
     } : null,
     decisionNote: r.decisionNote || '',
     hold: holdOf(r),
+    payLater: payLaterOf(r),
     history: (r.history || []).map((h) => ({ at: h.at, byName: h.byName, role: h.role, action: h.action, note: h.note })),
     // Changed after it was submitted: accounts sees the tag in lists and the full
     // old → new history on the request before approving. Lists carry no `edits`.
@@ -830,6 +831,64 @@ export function shape(r, viewer) {
     // For the requester: until when they may still edit (admins have no limit).
     editableUntil: null, // no time limit any more
   };
+}
+
+// ── Supplier ships now, we pay later (services/supplierPayLaterService.js) ─────
+
+/** What accounts has approved (a hold only says "do not pay yet", which is the point here). */
+export const PAY_LATER_STATUSES = Object.freeze(['approved', 'on_hold']);
+
+/** The choice as screens show it. `shipped`: the goods left and the supplier is still owed (null: not looked up). */
+export const payLaterOf = (r, order = null) => (r.payLater?.at ? {
+  at: r.payLater.at, byName: r.payLater.byName || '', note: r.payLater.note || '', payBy: r.payLater.payBy || '',
+  shipped: order ? goodsLeft(order, r.itemIds, r.partId) : null,
+} : null);
+
+/** The workflow lines a request pays for. */
+export const linesOf = (view, r) => (view?.lines || []).filter((l) => (r.itemIds || []).map(idOf).includes(l.itemId));
+
+/** Is every item this request pays for still waiting only for this payment? */
+export function awaitsOnlyPayment(view, r, { payLater }) {
+  const lines = linesOf(view, r);
+  return lines.length > 0 && lines.length === (r.itemIds || []).length && lines.every((l) => {
+    if (!l.split) return l.supplierPaymentRef === r.number && l.stage === (payLater ? STAGE.WITH_SUPPLIER : STAGE.PAYMENT_PENDING) && l.supplierUnpaid === payLater;
+    const part = partForRequest(l.parts, r);
+    return part?.status === 'active' && part.paymentRef === r.number && Boolean(part.paymentAt) && Boolean(part.payLaterAt) === payLater
+      && ![STAGE.SHIPPED, STAGE.DELIVERED, STAGE.RETURNED, STAGE.CANCELLED].includes(l.stage);
+  });
+}
+
+/** Who decides it: procurement (they talk to the supplier) or the admin. */
+export const mayChoosePayLater = (u) => isAdmin(u) || onTeam(u, STAFF_TEAMS.PROCUREMENT);
+
+/** The order panel's buttons; supplierPayLaterService checks the same again on submit. */
+function payLaterActions(actor, r, order) {
+  const none = { canPayLater: false, canUndoPayLater: false, payLaterNeedsApproval: false };
+  if (!order || r.kind !== 'supplier' || r.deal || !mayChoosePayLater(actor) || !OPEN_STATUSES.includes(r.status)) return none;
+  const view = workflowView(order);
+  const left = goodsLeft(order, r.itemIds, r.partId);
+  const waiting = !left && !r.payLater?.at && awaitsOnlyPayment(view, r, { payLater: false });
+  return {
+    canPayLater: waiting && PAY_LATER_STATUSES.includes(r.status),
+    payLaterNeedsApproval: waiting && r.status === 'submitted',
+    canUndoPayLater: Boolean(r.payLater?.at) && !left && awaitsOnlyPayment(view, r, { payLater: true }),
+  };
+}
+
+/** Say on each shaped pay-later row whether its goods have left: one read for the page. Best effort. */
+async function withShipped(items, rows) {
+  const open = items.filter((r) => r.payLater?.at && r.order);
+  if (!open.length) return rows;
+  try {
+    const orders = new Map((await orderRepository.findShipmentsOf(open.map((r) => r.order))).map((o) => [idOf(o._id), o]));
+    for (const r of open) {
+      const row = rows.find((x) => x.id === idOf(r._id));
+      if (row && orders.has(idOf(r.order))) row.payLater = payLaterOf(r, orders.get(idOf(r.order)));
+    }
+  } catch (err) {
+    console.error('[PaymentRequest] could not read which pay-later goods have shipped:', err.message);
+  }
+  return rows;
 }
 
 // ── Raise ────────────────────────────────────────────────────────────────────
@@ -1554,7 +1613,18 @@ async function paidRefundWhy(r) {
 }
 async function orderGone(r) {
   if (r.kind !== 'supplier' || !r.order) return false;
-  return itemsCancelled(await orderRepository.findForWorkflow(idOf(r.order)), r.itemIds);
+  const order = await orderRepository.findForWorkflow(idOf(r.order));
+  // Shipped before we paid: the supplier is owed even if the customer's order ended since.
+  return itemsCancelled(order, r.itemIds) && !owedForShipped(order, r);
+}
+
+/** Did this payment's supplier ship on "we pay later"? Then the money is owed, whatever happens to the order. */
+const owedForShipped = (order, r) => Boolean(r.payLater?.at) && goodsLeft(order, r.itemIds, r.partId);
+async function assertNotOwed(r) {
+  if (!r.payLater?.at || !r.order) return;
+  if (owedForShipped(await orderRepository.findForWorkflow(idOf(r.order)), r)) {
+    throw fail(`${r.payee?.name || 'The supplier'} has already shipped this and is still owed ${moneyText(r)}. Accounts can decline it only after confirming that nothing is owed.`, 409);
+  }
 }
 
 async function assertOrderLive(r) {
@@ -1648,6 +1718,9 @@ export async function approve(actor, id, { note, rev, acceptBelowMargin } = {}, 
  * reference and screenshot when it was saved: they are let go in the same transaction, so
  * the real payment can still be recorded. Everything else moves exactly as before.
  */
+/** A closed request owes nothing later; its history keeps who agreed to it. */
+const NO_PAY_LATER = (r) => (r.payLater ? { payLater: null } : {});
+
 async function transitionFreeingRefs(r0, from, set, historyEntry) {
   if (!r0.paidAlready) return paymentRequestRepository.transition(r0._id, from, set, historyEntry);
   return paymentRequestRepository.inTransaction(async (session) => {
@@ -1657,16 +1730,19 @@ async function transitionFreeingRefs(r0, from, set, historyEntry) {
   });
 }
 
-export async function decline(actor, id, { note } = {}, req) {
+export async function decline(actor, id, { note, notOwed } = {}, req) {
   const r0 = await loadVisible(actor, id);   // 404s a request this person may not see
   if (!mayDecide(actor)) throw fail('Only accounts (or an admin) declines payments.', 403);
   const reason = String(note || '').trim();
   if (reason.length < 3) throw fail('Say why it is declined — the requester sees this.', 400);
+  // Shipped before it was paid: declining drops a real debt, so it is said out loud.
+  const waived = notOwed === true || notOwed === 'true';
+  if (!waived) await assertNotOwed(r0);
   // An approved supplier payment whose order was cancelled can no longer be paid
   // (assertOrderLive), so it may be declined straight away — no money has moved.
   const from = r0.status === 'approved' && await orderGone(r0) ? ['approved'] : ['submitted', 'on_hold'];
   const r = await transitionFreeingRefs(r0, from,
-    { status: 'declined', decisionNote: reason.slice(0, 1000) }, entry(actor, 'declined', reason));
+    { status: 'declined', decisionNote: reason.slice(0, 1000), ...NO_PAY_LATER(r0) }, entry(actor, 'declined', waived && r0.payLater?.at ? `nothing is owed to the supplier — ${reason}` : reason));
   if (!r) throw fail(MOVED, 409);
   auditLogger.logAction(req, 'UPDATE', 'PaymentRequest', id, { change: 'declined' });
   await followOnOrder(r, actor, 'declined');
@@ -1814,7 +1890,7 @@ export async function markPaid(actor, id, { method, reference, note, transaction
   });
   await followOnOrder(r, actor, 'paid');
   await followOnSubscription(r);
-  const next = r.kind === 'supplier' ? ' Procurement: get the shipping details from the supplier and upload them.' : '';
+  const next = r.kind === 'supplier' && !r.payLater?.at ? ' Procurement: get the shipping details from the supplier and upload them.' : '';
   const byHand = manualNote(check.proofCheck);
   await tellChat(r, 'paid', `💸 Paid ${what(r)} — ${how.toUpperCase()}${ref ? ` ref ${ref}` : ''}.${next}${byHand ? `\n${byHand}` : ''}`, { mentionRequester: true });
   return shape(r, actor);
@@ -1979,8 +2055,9 @@ export async function cancel(actor, id, { note } = {}, req) {
   if (!(isAdmin(actor) || isHead || idOf(r0.requestedBy) === idOf(actor._id))) {
     throw fail('Only the person who raised it (or their team head) can cancel it.', 403);
   }
+  await assertNotOwed(r0);
   const r = await transitionFreeingRefs(r0, CANCELLABLE,
-    { status: 'cancelled' }, entry(actor, 'cancelled', note));
+    { status: 'cancelled', ...NO_PAY_LATER(r0) }, entry(actor, 'cancelled', note));
   if (!r) throw fail('Only a request still waiting for approval can be cancelled.', 409);
   auditLogger.logAction(req, 'UPDATE', 'PaymentRequest', id, { change: 'cancelled' });
   await followOnOrder(r, actor, 'cancelled');
@@ -2001,7 +2078,7 @@ export async function cancelForSupplierChange(actor, id, note, req) {
   const r0 = await loadVisible(actor, id);
   if (r0.kind !== 'supplier') throw fail('Request not found.', 404);
   if (!isAdmin(actor) && !onTeam(actor, STAFF_TEAMS.PROCUREMENT)) throw fail('Only procurement changes a supplier.', 403);
-  const r = await paymentRequestRepository.transition(id, ['submitted'], { status: 'cancelled' }, entry(actor, 'cancelled', note));
+  const r = await paymentRequestRepository.transition(id, ['submitted'], { status: 'cancelled', ...NO_PAY_LATER(r0) }, entry(actor, 'cancelled', note));
   if (!r) return null;
   auditLogger.logAction(req, 'UPDATE', 'PaymentRequest', id, { change: 'cancelled', why: 'supplier_changed' });
   await followOnOrder(r, actor, 'cancelled');
@@ -2638,7 +2715,7 @@ export async function list(actor, params = {}) {
     query: listQuery(actor, filters), sorts: LIST_SORTS, sortName: name, cursor: filters.cursor, pageSize: PAGE_SIZE,
     find: paymentRequestRepository.page, count: (q) => paymentRequestRepository.summary(q, SUMMARY_CAP),
   });
-  const rows = await withDeals(await withHoldHistory(items), (r) => shape(r, actor));
+  const rows = await withShipped(items, await withDeals(await withHoldHistory(items), (r) => shape(r, actor)));
   return { ...page, requests: filters.scope === 'all' && isProcurementHead(actor) ? await withApprovers(items, rows) : rows };
 }
 
@@ -2797,6 +2874,7 @@ export async function get(actor, id) {
   // A part of a made-to-order deal: what it is part of (agreed total, paid before,
   // balance after, dates) — worked out from the deal, so every screen agrees.
   if (r.deal) out.deal = await dealSummaryOf(r);
+  await withShipped([r], [out]);
   // Paid, and the customer cancelled the items since — or procurement changed the
   // supplier of the part it paid for: the supplier owes us a refund.
   const why = r.kind === 'supplier' && r.status === 'paid' ? await paidRefundWhy(r) : null;
@@ -2998,9 +3076,11 @@ export async function forOrder(actor, orderId) {
   // A paid supplier payment for items the customer cancelled: the supplier owes us a
   // refund — procurement raises it from here (services/supplierLedgerService.js).
   const paidSupplier = rows.filter((r) => r.kind === 'supplier' && r.status === 'paid');
-  const [order, claims] = paidSupplier.length
-    ? await Promise.all([orderRepository.findForWorkflow(orderId), credit.claimsFor(paidSupplier.map((r) => r._id), actor)])
-    : [null, new Map()];
+  const needsOrder = paidSupplier.length || rows.some((r) => r.kind === 'supplier' && OPEN_STATUSES.includes(r.status));
+  const [order, claims] = await Promise.all([
+    needsOrder ? orderRepository.findForWorkflow(orderId) : null,
+    paidSupplier.length ? credit.claimsFor(paidSupplier.map((r) => r._id), actor) : new Map(),
+  ]);
   const refundOf = (r) => {
     if (r.kind !== 'supplier' || r.status !== 'paid') return null;
     const why = supplierRefundReason(order, r);
@@ -3013,6 +3093,8 @@ export async function forOrder(actor, orderId) {
     // Why it was declined, or held (and by whom) — the same as every other view shows.
     decisionNote: ['declined', 'on_hold'].includes(r.status) ? r.decisionNote || '' : '',
     hold: holdOf(r),
+    payLater: payLaterOf(r, order),
+    ...payLaterActions(actor, r, order),
     kind: r.kind, categoryLabel: r.kind === 'expense' ? categoryLabel(r.category) : 'Supplier', team: r.team,
     dealId: r.deal ? idOf(r.deal) : null, part: r.part || '', partLabel: deals.PART_LABELS[r.part] || '',
     amount: r.amount, currency: r.currency || BASE_CURRENCY, foreignAmount: r.foreignAmount ?? null, rupeesPending: rupeesPending(r),
@@ -3063,13 +3145,26 @@ export async function loadForSlip(actor, id) {
  * as they always have.
  */
 export async function assertNoPendingSupplierPayment(orderId, itemIds) {
-  const pending = await openSupplierPaymentFor(orderId, itemIds);
+  const ids = itemIds.map(String);
+  const open = (await paymentRequestRepository.findOpenForOrder(orderId)).filter((r) => (r.itemIds || []).some((i) => ids.includes(idOf(i))));
+  const pending = open.find((r) => !mayShipUnpaid(r));
   if (pending) {
+    if (pending.payLater?.at) throw fail(recheck(pending), 409);
     throw fail(`Supplier payment ${pending.number} is ${STATUS_LABELS[pending.status].toLowerCase()} — ship once it is paid.`, 409);
   }
   // Made to order and paid in parts: the balance too.
   const unpaid = await deals.unpaidBalanceReason(orderId, itemIds);
   if (unpaid) throw fail(unpaid, 409);
+}
+
+/** Approved by accounts AND agreed "ship now, we pay later": the one way an unpaid item may ship. */
+const mayShipUnpaid = (r) => Boolean(r.payLater?.at) && PAY_LATER_STATUSES.includes(r.status);
+const recheck = (r) => `Supplier payment ${r.number} was changed after it was approved. Accounts must approve it again before this ships.`;
+
+/** The same check for one supplier part going out on its own: its payment, by number. */
+export async function assertPayLaterStands(orderId, number) {
+  const r = (await paymentRequestRepository.findOpenForOrder(orderId)).find((x) => x.number === number);
+  if (r && !mayShipUnpaid(r)) throw fail(r.payLater?.at ? recheck(r) : `Supplier payment ${number} is not paid yet — ship once it is paid.`, 409);
 }
 
 /** The open (not paid, cancelled or declined) supplier payment covering any of these items, if one exists. */
@@ -3206,7 +3301,7 @@ export async function supplierPayGroup(actor, groupId) {
     // Ready to pay, and held — apart, as on the list (supplierPayGroups).
     total: sum(rows.filter((r) => r.status !== 'on_hold')),
     onHoldTotal: sum(rows.filter((r) => r.status === 'on_hold')),
-    requests: await withDeals(rows, (r) => shape(r, actor)),
+    requests: await withShipped(rows, await withDeals(rows, (r) => shape(r, actor))),
   };
 }
 
