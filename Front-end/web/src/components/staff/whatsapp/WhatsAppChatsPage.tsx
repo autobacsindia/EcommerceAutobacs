@@ -16,6 +16,7 @@ import ReplyBox from './ReplyBox';
 import ResolveControl, { ResolutionLog, ResolvedNote } from '@/components/staff/leads/ResolveControl';
 import { useLiveWhatsApp, LIVE_FALLBACK_POLL_MS } from './useLiveWhatsApp';
 import MessageTranslate from './MessageTranslate';
+import ChatCatchUp from './ChatCatchUp';
 import {
   MODE_TEXT, FIRST_REPLY_MODE_TEXT, isNearBottom, messageBody, mediaHref, mediaKind, SALESMAN_MODE_TEXT, STATE_LABEL, isAiMessage, isNoAnswerType, previewText, senderLabel, leadHref, firstReplyLine, aiTimingLine,
   type ChatDetail, type ReplyStyle, type ChatPage, type ChatPerson, type ChatRow, type ChatSummary, type ChatMessage,
@@ -305,6 +306,11 @@ export function ChatView({ phone, assistantName, style, aiOff, onBack }: { phone
         </p>
       )}
       {error && <p role="alert" className="bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      {/* A paused chat already says why above. `away` is absent from an older server. */}
+      {chat.away && (
+        <ChatCatchUp path={path} aiName={assistantName} away={chat.away} catchUp={chat.catchUp} showAsk={!chat.paused}
+          onSaved={(catchUp) => queryClient.setQueryData<{ chat: ChatDetail }>(staffKeys.whatsappChat(phone), (old) => (old ? { chat: { ...old.chat, catchUp } } : old))} />
+      )}
 
       <ol
         ref={listRef}

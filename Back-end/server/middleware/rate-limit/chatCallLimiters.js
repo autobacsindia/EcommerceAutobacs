@@ -67,6 +67,6 @@ export const whatsappTranslateRateLimit = rateLimit({
   windowMs: 60 * 1000,
   max: 30,
   burst: 10,
-  message: 'You are translating too quickly. Please wait a moment.',
+  message: 'You are doing that too quickly. Please wait a moment.',
   keyGenerator: (req) => `rate_limit:wa-translate:${getClientIp(req)}:${req.user?.id || '-'}`,
 });
