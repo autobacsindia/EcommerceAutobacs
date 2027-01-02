@@ -7,7 +7,22 @@
  */
 import { ApiError } from './http';
 import type { ReturnQueue, ReturnRow, SupplierRow } from './queues';
-import type { EnquiryFull, ReturnCase, ReturnClaim, SupplierFull, SupplierInput, SupplyApi } from './supply';
+import type { EnquiryFull, ReturnCase, ReturnClaim, SupplierFull, SupplierInput, SupplierLocation, SupplyApi } from './supply';
+
+/** A few real places for the demo; the live list is the server's. */
+const DEMO_STATES = [
+  { code: '29', name: 'Karnataka', districts: [{ code: '525', name: 'Bengaluru Urban', aka: ['Bangalore'] }] },
+  { code: '32', name: 'Kerala', districts: [
+    { code: '555', name: 'Ernakulam', aka: ['Kochi', 'Cochin'] }, { code: '564', name: 'Pathanamthitta', aka: [] }, { code: '567', name: 'Wayanad', aka: ['Wynad'] },
+  ] },
+];
+const DEMO_TOWNS: Record<string, string[]> = { 525: ['Bengaluru'], 555: ['Aluva', 'Kochi'], 564: ['Adoor', 'Pandalam', 'Pathanamthitta', 'Ranni'], 567: ['Kalpetta', 'Mananthavady'] };
+const demoCity = (code: string) => (code === '555' ? 'Kochi' : code === '525' ? 'Bengaluru' : DEMO_STATES[1].districts.find((d) => d.code === code)?.name ?? '');
+function demoLocation(l: SupplierInput['location']): SupplierLocation | null {
+  const state = DEMO_STATES.find((s) => s.code === l?.stateCode);
+  const district = state?.districts.find((d) => d.code === l?.districtCode);
+  return state && district ? { stateCode: state.code, state: state.name, districtCode: district.code, district: district.name, place: l?.place ?? '' } : null;
+}
 
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 const ago = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
@@ -148,8 +163,8 @@ export function createMockSupplyApi(): SupplyApi {
     if (!s) throw new ApiError('Supplier not found.', 404);
     return s;
   };
-  const fromInput = (v: SupplierInput): Pick<SupplierFull, keyof SupplierInput> => ({
-    ...v, payment: { ...v.payment, accountMasked: v.payment.accountNumber ? `XXXXXXXX${v.payment.accountNumber.slice(-4)}` : '' },
+  const fromInput = ({ location, ...v }: SupplierInput): Pick<SupplierFull, keyof SupplierInput> => ({
+    ...v, ...(location === undefined ? {} : { location: demoLocation(location), shipsFromCity: location ? demoCity(location.districtCode) : '' }), payment: { ...v.payment, accountMasked: v.payment.accountNumber ? `XXXXXXXX${v.payment.accountNumber.slice(-4)}` : '' },
   });
   const enq = (id: string) => {
     if (id !== enquiry.id) throw new ApiError('Enquiry not found.', 404);
@@ -262,6 +277,13 @@ export function createMockSupplyApi(): SupplyApi {
     },
 
     async supplier(id) { await wait(); return seen(sup(id)); },
+    async supplierLocations() { await wait(); return { states: DEMO_STATES, canAdd: true }; },
+    async districtPlaces(code) { await wait(); return { places: (DEMO_TOWNS[code] ?? []).map((name) => ({ name, aka: [], customerCity: demoCity(code) })), customerCity: demoCity(code) }; },
+    async addSupplierPlace(body) {
+      await wait(400);
+      DEMO_TOWNS[body.districtCode] = [...(DEMO_TOWNS[body.districtCode] ?? []), body.name];
+      return { name: body.name };
+    },
     async createSupplier(body) {
       await wait(400);
       if (suppliers.some((s) => s.name.trim().toLowerCase() === body.name.trim().toLowerCase())) throw new ApiError('A supplier with this name is already saved — pick it from the list.', 409);
