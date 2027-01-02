@@ -8,12 +8,17 @@
  * CAS on rev); this screen shows its answer and never assumes success.
  */
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { KeyRound, Search, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { hrApi } from '@/lib/hr/api';
 import { hrKeys } from '@/lib/hr/keys';
-import { describeHrError } from '@/lib/hr/errors';
-import type { Employee, StaffLogin } from '@/lib/hr/types';
+import { describeHrError, hrErrorText } from '@/lib/hr/errors';
+import { USERNAME_PATTERN } from '@/lib/staffPassword';
+import type { Employee, LoginPlace, StaffLogin } from '@/lib/hr/types';
+import { OneTimePassword, type Credentials } from '@/components/staff/OneTimePassword';
+import PlaceFields, { placeBody } from './PlaceFields';
+import PasswordField from './PasswordField';
 import { teamLabel } from './EmployeesList';
 import { HrErrorState, HrLoading, hrBtnDanger, hrBtnGhost, hrBtnPrimary, hrCard, hrInput } from './HrStates';
 
@@ -59,7 +64,7 @@ export function LoginPicker({ employee, onPick, onCancel, busy, anyLogin = false
         />
       </label>
       {results.isPending ? <HrLoading label="Searching…" /> : results.isError ? <HrErrorState error={results.error} onRetry={() => results.refetch()} /> : (
-        !results.data.items.length ? <p className="text-sm text-gray-500">No staff login matches. Add them in the staff panel first.</p> : (
+        !results.data.items.length ? <p className="text-sm text-gray-500">No staff login matches. Create one on the employee’s page.</p> : (
           <ul className="max-h-72 divide-y divide-gray-100 overflow-y-auto rounded-lg border border-gray-200">
             {results.data.items.map((l) => {
               const takenByOther = !anyLogin && !!l.linkedTo && l.linkedTo.id !== employee?.id;
@@ -91,9 +96,54 @@ export function LoginPicker({ employee, onPick, onCancel, busy, anyLogin = false
   );
 }
 
+/** Make a login for this person and link it, in one step. */
+function NewLogin({ employee, onDone, onCancel }: { employee: Employee; onDone: (e: Employee, c: Credentials) => void; onCancel: () => void }) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [phone, setPhone] = useState(employee.phone || '');
+  const [place, setPlace] = useState<LoginPlace>({ team: employee.team || '', isHead: false });
+  const [error, setError] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: () => hrApi.createEmployeeLogin(employee.id, { username, password, phone: phone.trim(), ...placeBody(place), rev: employee.rev }),
+    onSuccess: ({ employee: updated }) => onDone(updated, { name: employee.name, username, password, reset: false }),
+    onError: (err) => setError(hrErrorText(err)),
+  });
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!new RegExp(`^${USERNAME_PATTERN}$`).test(username)) { setError('Username: 3–30 lowercase letters, numbers, dot, dash or underscore.'); return; }
+    if (password.length < 8) { setError('The password needs at least 8 characters.'); return; }
+    if (!place.team) { setError('Choose a team.'); return; }
+    setError(null);
+    save.mutate();
+  };
+  const busy = save.isPending;
+  return (
+    <form onSubmit={submit} noValidate aria-label="New login" className="space-y-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm"><span className="mb-1 block font-medium text-gray-700">Username</span>
+          <input className={`${hrInput} font-mono`} value={username} maxLength={30} autoCapitalize="none" autoComplete="off" spellCheck={false} disabled={busy}
+            placeholder="sam.sales" onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))} />
+        </label>
+        <label className="block text-sm"><span className="mb-1 block font-medium text-gray-700">Mobile number</span>
+          <input className={hrInput} value={phone} inputMode="tel" disabled={busy} onChange={(e) => setPhone(e.target.value)} />
+        </label>
+        <PlaceFields value={place} onChange={setPlace} disabled={busy} />
+        <PasswordField label="First password" value={password} onChange={setPassword} disabled={busy} />
+      </div>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <div className="flex gap-2">
+        <button type="submit" className={hrBtnPrimary} disabled={busy}>{busy ? 'Saving…' : 'Create login'}</button>
+        <button type="button" className={hrBtnGhost} disabled={busy} onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
 export default function LoginLink({ employee }: { employee: Employee }) {
   const qc = useQueryClient();
   const [picking, setPicking] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [credentials, setCredentials] = useState<Credentials | null>(null);
   const [error, setError] = useState<string | null>(null);
   const readOnly = employee.status === 'exited';
 
@@ -135,12 +185,26 @@ export default function LoginLink({ employee }: { employee: Employee }) {
         The staff account this person signs in with on the RV Team app.
       </p>
 
-      {picking ? (
+      {credentials && <div className="mb-3"><OneTimePassword credentials={credentials} onHide={() => setCredentials(null)} /></div>}
+      {creating ? (
+        <NewLogin employee={employee} onCancel={() => setCreating(false)} onDone={(updated, c) => {
+          setCreating(false);
+          setCredentials(c);
+          qc.setQueryData(hrKeys.employee(employee.id), { employee: updated });
+          qc.invalidateQueries({ queryKey: hrKeys.employees() });
+          qc.invalidateQueries({ queryKey: [...hrKeys.all, 'logins'] });
+        }} />
+      ) : picking ? (
         <LoginPicker employee={employee} busy={save.isPending} onPick={(l) => save.mutate(l.id)} onCancel={() => { setPicking(false); setError(null); }} />
       ) : !employee.user ? (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-medium text-amber-700">Not linked — they cannot use the app yet.</p>
-          {!readOnly && <button type="button" className={hrBtnPrimary} onClick={() => setPicking(true)}>Link login</button>}
+          {!readOnly && (
+            <div className="flex gap-2">
+              <button type="button" className={hrBtnPrimary} onClick={() => setCreating(true)}>Create login</button>
+              <button type="button" className={hrBtnGhost} onClick={() => setPicking(true)}>Link login</button>
+            </div>
+          )}
         </div>
       ) : current.isPending ? <HrLoading /> : current.isError ? <HrErrorState error={current.error} onRetry={() => current.refetch()} /> : (
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -150,7 +214,8 @@ export default function LoginLink({ employee }: { employee: Employee }) {
             {login && !login.active && <p className="text-xs text-red-700">This login no longer has staff access.</p>}
           </div>
           {!readOnly && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Link href={`/hr/logins?id=${employee.user}`} className={hrBtnPrimary}>Password and access</Link>
               <button type="button" className={hrBtnGhost} disabled={save.isPending} onClick={() => setPicking(true)}>Change</button>
               <button type="button" className={hrBtnDanger} disabled={save.isPending} onClick={unlink}>Unlink</button>
             </div>

@@ -10,6 +10,7 @@ import { dayLabel } from '@/lib/hr/format';
 import type { EmployeeListFilter, EmployeeListRow, EmployeeStatus } from '@/lib/hr/types';
 import { STAFF_TEAM_LABELS, STAFF_TEAM_OPTIONS, type StaffTeam } from '@/lib/staffTeams';
 import StatusChip, { type ChipTone } from './StatusChip';
+import BulkSetup from './BulkSetup';
 import { PersonCell } from './Initials';
 import { useHrList } from './useHrList';
 import {
@@ -42,13 +43,18 @@ export default function EmployeesList() {
     hrKeys.employeeList({ status, team, q }),
     (cursor) => hrApi.listEmployees({ status, team: team || undefined, q: q || undefined, cursor }),
   );
+  // Set up several people: null = off, else the ticked ones.
+  const [picked, setPicked] = useState<string[] | null>(null);
   const onSearch = (e: FormEvent) => { e.preventDefault(); setQ(qInput.trim()); };
 
   return (
     <div className="max-w-6xl">
       <HrPageHeader
         title="Employees"
-        actions={<Link href="/hr/employees/new" className={hrBtnPrimary}><Plus className="h-4 w-4" aria-hidden="true" /> Add employee</Link>}
+        actions={<>
+          {!picked && <button type="button" className={hrBtnGhost} onClick={() => setPicked([])}>Set up several people</button>}
+          <Link href="/hr/employees/new" className={hrBtnPrimary}><Plus className="h-4 w-4" aria-hidden="true" /> Add employee</Link>
+        </>}
       />
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div role="tablist" aria-label="Status" className="flex flex-wrap gap-2">
@@ -73,6 +79,8 @@ export default function EmployeesList() {
         </form>
       </div>
 
+      {picked && <BulkSetup ids={picked} onDone={setPicked} onCancel={() => setPicked(null)} />}
+
       {list.isError ? <HrErrorState error={list.error} onRetry={() => list.refetch()} /> : list.isPending ? <HrLoading /> : !list.rows.length ? (
         <HrEmpty title={q ? 'Nobody matches that search' : 'No employees here yet'}>
           {!q && <Link href="/hr/employees/new" className="font-semibold text-emerald-700 underline">Add the first employee</Link>}
@@ -82,6 +90,7 @@ export default function EmployeesList() {
           <table className={hrTable}>
             <thead>
               <tr>
+                {picked && <th className={hrTh}><span className="sr-only">Tick</span></th>}
                 <th className={hrTh}>Employee</th><th className={hrTh}>Code</th><th className={hrTh}>Team</th>
                 <th className={hrTh}>Joined</th><th className={hrTh}>Status</th>
               </tr>
@@ -93,6 +102,12 @@ export default function EmployeesList() {
                   className="cursor-pointer hover:bg-gray-50"
                   onClick={() => router.push(`/hr/employees/${e.id}`)}
                 >
+                  {picked && (
+                    <td className={hrTd} onClick={(ev) => ev.stopPropagation()}>
+                      <input type="checkbox" aria-label={`Tick ${e.name}`} disabled={e.status === 'exited'} checked={picked.includes(e.id)}
+                        onChange={(ev) => setPicked(ev.target.checked ? [...picked, e.id] : picked.filter((x) => x !== e.id))} />
+                    </td>
+                  )}
                   <td className={hrTd}>
                     <Link href={`/hr/employees/${e.id}`} onClick={(ev) => ev.stopPropagation()} className="block">
                       <PersonCell name={e.name} sub={e.designation} />

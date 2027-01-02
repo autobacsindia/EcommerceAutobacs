@@ -51,7 +51,14 @@ export type Employee = EmployeeListRow & {
   /** Only on the single-employee read. */
   managerName?: string;
   emergencyContact: { name: string; relation: string; phone: string };
+  /** Today's shift (null = the company hours). */
   shift: string | null;
+  /** Changes of shift still to come. */
+  shiftChanges?: { from: string; shift: string | null }[];
+  /** false = an Admin who need not clock in. */
+  clockNeeded?: boolean;
+  /** Time away of someone who left and came back. */
+  gaps?: { from: string; to: string }[];
   workSites: string[];
   anywhereAllowed: boolean;
   manualAttendance: boolean;
@@ -103,10 +110,37 @@ export type EmployeeInput = {
   uan?: string;
   bank?: { holderName?: string; accountNumber?: string; ifsc?: string; upi?: string };
   shift?: string | null;
+  /** First day on that shift; today when left out. */
+  shiftFrom?: string;
+  clockNeeded?: boolean;
   workSites?: string[];
   anywhereAllowed?: boolean;
   manualAttendance?: boolean;
 };
+
+/** One setting for several people. `failed` says who was not changed, and why. */
+export type AttendanceSetup = Pick<EmployeeInput, 'shift' | 'shiftFrom' | 'workSites' | 'anywhereAllowed' | 'manualAttendance'>;
+export type AttendanceSetupResult = { saved: string[]; failed: { id: string; name: string; message: string }[] };
+
+/** Optional phone alerts of an Admin or HR person. */
+export type AlertChoices = { clock: boolean; team: boolean; tasks: boolean; news: boolean };
+
+/** One clock-in, clock-out or break on a day. */
+export type DayPunch = { id: string; type: ManualPunchType; at: string; status: string; breakKind: string | null; place: { kind: string; name: string } };
+export type DayDetail = { date: string; day: AttendanceDay; punches: DayPunch[] };
+export type DayChange = { id: string; at: string } | { id: string; remove: true } | { type: ManualPunchType; at: string };
+
+/** Someone's sign-in, as HR and Admins manage it (GET /staff/logins). Never a password. */
+export type LoginRow = {
+  id: string; name: string; email: string; username: string | null; companyAccount: boolean; phone: string;
+  isHead: boolean; subRole: string | null; roleLabel: string | null; team: string | null; teamLabel: string;
+  role: 'admin' | 'staff' | 'removed'; status: 'active' | 'paused' | 'removed';
+  lastLoginAt: string | null; removedAt: string | null;
+  employee: { id: string; name: string; employeeCode: string } | null;
+  canManage: boolean; isSelf: boolean;
+};
+export type LoginAction = 'pause' | 'resume' | 'sign-out' | 'make-admin' | 'deactivate';
+export type LoginPlace = { team: string; isHead: boolean; subRole?: string };
 
 // ── Settings (foundation, built) ─────────────────────────────────────────────
 /** Office hours from an India day on, 'HH:MM'. */
@@ -199,7 +233,7 @@ export type TeamTodayGroup = 'present' | 'late' | 'on_leave' | 'not_in' | 'clock
 export type TeamTodaySummary = { date: string; total: number; truncated: boolean; counts: Record<TeamTodayGroup, number> };
 export type TeamTodayPerson = {
   id: string; name: string; employeeCode: string; team: string; designation: string;
-  status: TeamTodayGroup; off: 'weekly_off' | 'holiday' | null; late: boolean; lateMinutes: number;
+  status: TeamTodayGroup; off: 'weekly_off' | 'holiday' | 'no_clock' | null; late: boolean; lateMinutes: number;
   firstIn: string | null; shift: { start: string; end: string }; workFromHome?: boolean;
 };
 
@@ -222,6 +256,8 @@ export type AttendanceDay = {
   isEarly?: boolean;
   lateMark?: boolean;
   earlyMark?: boolean;
+  /** Clocking in was not needed (an Admin). */
+  noClock?: boolean;
   /** Approved work from home / on-duty covering this day. */
   workFromHome?: OnDutySession | null;
   onDuty?: OnDutySession | null;

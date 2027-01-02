@@ -1,12 +1,13 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import apiClient from '@/lib/api';
 import { showActionMessage } from '@/components/ui/ActionMessage';
 import { salesRepMessage, userDeletedMessage } from '@/components/admin/adminMessages';
 import { adminKeys } from '@/hooks/queries/keys';
-import { Plus, Trash2, Search, Eye, X, BadgeCheck } from 'lucide-react';
+import { KeyRound, Plus, Trash2, Search, Eye, X, BadgeCheck } from 'lucide-react';
 import { displayEmail } from '@/lib/internalEmail';
 
 interface Address {
@@ -19,8 +20,7 @@ interface User {
   _id: string;
   name: string;
   email: string;
-  role: 'customer' | 'admin';
-  isActive: boolean;
+  role: 'customer' | 'staff' | 'admin';
   isSalesRep?: boolean;
   createdAt: string;
   addresses?: Address[];
@@ -198,9 +198,6 @@ export default function AdminUsersPage() {
                 Role
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Status
-              </th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                 Joined
               </th>
               <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -229,15 +226,6 @@ export default function AdminUsersPage() {
                     </span>
                   )}
                 </td>
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <span className={`px-2 py-1 text-xs rounded-full ${
-                    user.isActive 
-                      ? 'bg-green-100 text-green-800' 
-                      : 'bg-red-100 text-red-800'
-                  }`}>
-                    {user.isActive ? 'Active' : 'Inactive'}
-                  </span>
-                </td>
                 <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                   {new Date(user.createdAt).toLocaleDateString('en-IN')}
                 </td>
@@ -257,13 +245,20 @@ export default function AdminUsersPage() {
                     >
                       <BadgeCheck className="h-4 w-4" />
                     </button>
-                    <button
-                      onClick={() => handleDelete(user._id, user.name)}
-                      className="text-red-600 hover:text-red-900"
-                      title="Delete User"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    {user.role === 'customer' ? (
+                      <button
+                        onClick={() => handleDelete(user._id, user.name)}
+                        className="text-red-600 hover:text-red-900"
+                        title="Delete User"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    ) : (
+                      // Staff and Admins are never deleted: their access is managed (and logged) in one place.
+                      <Link href={`/hr/logins?id=${user._id}`} className="text-blue-600 hover:text-blue-900" title="Manage login" aria-label={`Manage ${user.name}'s login`}>
+                        <KeyRound className="h-4 w-4" />
+                      </Link>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -353,17 +348,6 @@ export default function AdminUsersPage() {
                       : 'bg-sky-100 text-sky-800'
                   }`}>
                     {selectedUser.role}
-                  </span>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-gray-500 mb-1">Status</label>
-                  <span className={`px-3 py-1 text-sm rounded-full inline-block ${
-                    selectedUser.isActive 
-                      ? 'bg-green-100 text-green-800' 
-                      : 'bg-red-100 text-red-800'
-                  }`}>
-                    {selectedUser.isActive ? 'Active' : 'Inactive'}
                   </span>
                 </div>
               </div>

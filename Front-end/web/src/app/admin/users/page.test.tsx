@@ -22,6 +22,7 @@ const renderPage = () => {
 
 // Mock icons
 jest.mock('lucide-react', () => ({
+  KeyRound: () => <span>Key</span>,
   Plus: () => <span data-testid="icon-plus">Plus</span>,
   Trash2: () => <span data-testid="icon-trash">Trash</span>,
   Search: () => <span data-testid="icon-search">Search</span>,
@@ -37,7 +38,6 @@ describe('AdminUsersPage', () => {
       name: 'John Doe',
       email: 'john@example.com',
       role: 'admin',
-      isActive: true,
       createdAt: '2023-01-01T00:00:00Z',
       addresses: [{ phone: '1234567890', isDefault: true }]
     },
@@ -46,7 +46,6 @@ describe('AdminUsersPage', () => {
       name: 'Jane Smith',
       email: 'jane@example.com',
       role: 'customer',
-      isActive: false,
       createdAt: '2023-02-01T00:00:00Z',
       addresses: []
     }
@@ -103,22 +102,24 @@ describe('AdminUsersPage', () => {
     );
   });
 
-  it('handles delete user', async () => {
+  it('deletes a customer; a staff or Admin login is managed, never deleted', async () => {
     renderPage();
 
     await waitFor(() => {
       expect(screen.getByText('John Doe')).toBeInTheDocument();
     });
 
+    expect(screen.getByRole('link', { name: "Manage John Doe's login" })).toHaveAttribute('href', '/hr/logins?id=u1');
     const deleteButtons = screen.getAllByTitle('Delete User');
-    fireEvent.click(deleteButtons[0]); // Delete John
+    expect(deleteButtons).toHaveLength(1);
+    fireEvent.click(deleteButtons[0]); // Jane, the customer
 
     expect(window.confirm).toHaveBeenCalled();
     
     await waitFor(() => {
-      expect(apiClient.delete).toHaveBeenCalledWith('/users/u1');
-      // John should be removed from list
-      expect(screen.queryByText('John Doe')).not.toBeInTheDocument();
+      expect(apiClient.delete).toHaveBeenCalledWith('/users/u2');
+      // Jane should be removed from list
+      expect(screen.queryByText('Jane Smith')).not.toBeInTheDocument();
     });
   });
 

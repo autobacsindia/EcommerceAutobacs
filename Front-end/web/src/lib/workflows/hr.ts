@@ -11,6 +11,7 @@ const TODAY = { href: '/hr', label: 'Today’s attendance' };
 const LEAVE = { href: '/hr/leave', label: 'Leave requests' };
 const FIX = { href: '/hr/fixes', label: 'Attendance fixes' };
 const EMP = { href: '/hr/employees', label: 'Employees' };
+const LOGINS = { href: '/hr/logins', label: 'Logins' };
 const PAYROLL = { href: '/hr/payroll', label: 'Payroll' };
 const TYPES = { href: '/hr/leave-types', label: 'Leave types' };
 const CAL = { href: '/hr/calendar', label: 'Company calendar' };
@@ -24,7 +25,7 @@ export const HR_WORKFLOWS: Workflow[] = [
     steps: [
       { title: 'Open the HR panel', icon: 'home', link: TODAY, do: ['Look at the numbers at the top: at work, late, on leave, not in yet.', 'Press a number to see the names.'] },
       { title: 'Call who is missing', icon: 'phone', link: TODAY, do: ['Someone is not in and not on leave? Call them.'] },
-      { title: 'Could not clock in?', icon: 'edit', link: EMP, do: ['Open the person in **Employees** and press **Add a punch**. Type the time and the reason.'], notes: [{ kind: 'stop', text: 'You cannot change your own attendance. Another HR person or the admin does it.' }] },
+      { title: 'Could not clock in?', icon: 'edit', link: EMP, do: ['Open the person in **Employees** and press **Add a punch**. Type the time and the reason.', 'A time is wrong? Press **Change** on that day, put it right and say why. The first entry stays in the history.'], notes: [{ kind: 'stop', text: 'You cannot change your own attendance. Another HR person or the admin does it.' }] },
       { title: 'Clear what needs review', icon: 'warn', link: FIX, do: ['Open **Attendance fixes** and decide each one.'] },
     ],
   },
@@ -78,8 +79,8 @@ export const HR_WORKFLOWS: Workflow[] = [
     summary: 'From the login to the first payslip.',
     keywords: 'joining onboarding new staff profile documents face',
     steps: [
-      { title: 'The login is made', icon: 'lock', by: 'Admin or team head', do: ['The person first needs a staff login for their team.'] },
-      { title: 'Press Add employee', icon: 'plus', link: EMP, do: ['Open **Employees** and press **Add employee**.', 'Press **Choose from staff** to join it to the login.'] },
+      { title: 'Press Add employee', icon: 'plus', link: EMP, do: ['Open **Employees** and press **Add employee**.', 'They already have a staff login? Press **Choose from staff** to join it.'] },
+      { title: 'Make the login', icon: 'lock', link: EMP, do: ['No login yet? On their page, under **App login**, press **Create login**.'], notes: [{ kind: 'rule', text: 'The first password shows only once. Give it to them straight away.' }] },
       { title: 'Fill the profile', icon: 'edit', link: EMP, do: ['Add the job, shift, work site, emergency contact, ID and bank details.'] },
       { title: 'Finish the onboarding list', icon: 'list', link: EMP, do: ['Tick each item: offer letter, PAN, bank, face, welcome call.', 'Upload the documents and add the salary.'] },
       { title: 'Set the status to Active', icon: 'check', link: EMP, do: ['Do this on the day they start.'], notes: [{ kind: 'stop', text: 'A person who stays on “Joining” is left out of payroll, and nobody warns you.' }] },
@@ -94,8 +95,18 @@ export const HR_WORKFLOWS: Workflow[] = [
       { title: 'Their work moves on', icon: 'move', link: { href: '/team/handover', label: 'Handover' }, do: ['On **Handover**, name who takes over and press **Start handover**. Tasks, leads and quotations move together.', 'Their team head can see the page and tells you who it should be.'] },
       { title: 'Collect the things', icon: 'box', link: EMP, do: ['Tick each item when it comes back.'] },
       { title: 'Mark as left', icon: 'check', link: EMP, do: ['On the last day press **Mark as left**. The profile can then only be read.'] },
-      { title: 'The login closes by itself', icon: 'lock', do: ['Their staff login switches off the day after the last day.'], notes: [{ kind: 'rule', text: 'To end it sooner, ask the admin.' }] },
+      { title: 'The login closes by itself', icon: 'lock', do: ['Their staff login switches off the day after the last day.'], notes: [{ kind: 'rule', text: 'To end it sooner, open **Logins** and press **Pause** or **Remove access**.' }] },
       { title: 'Last pay', icon: 'money', link: PAYROLL, do: ['The normal payroll pays up to the last day. Add leave payout or deductions as extra lines.'], notes: [{ kind: 'rule', text: 'The system does not work out a final settlement.' }] },
+    ],
+  },
+  {
+    id: 'manage-a-login', title: 'Change a password or someone’s access', group: PEOPLE, icon: 'lock', for: ALL, page: '/hr/logins',
+    summary: 'New password, pause, remove, give back.',
+    keywords: 'forgot password reset username pause block sign out lost phone access role team',
+    steps: [
+      { title: 'Find the person', icon: 'users', link: LOGINS, do: ['Open **Logins**, search the name and press **Manage**.'] },
+      { title: 'Choose what to do', icon: 'edit', link: LOGINS, do: ['**New password**: they forgot it.', '**Sign out everywhere**: they lost a phone.', '**Pause**: stop them for now. **Remove access**: they have left.'], notes: [{ kind: 'rule', text: 'Nobody can look up an old password. A new one shows only once.' }, { kind: 'stop', text: 'Only an Admin can change an Admin’s login.' }] },
+      { title: 'Check who did what', icon: 'list', link: { href: '/hr/history', label: 'HR history' }, do: ['Every change is listed in **HR history**, with who made it and when.'] },
     ],
   },
   {

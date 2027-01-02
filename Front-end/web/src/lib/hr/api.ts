@@ -11,6 +11,7 @@ import apiClient from '@/lib/api-client';
 import { postForm } from '@/lib/postForm';
 import { ApiError } from '@/lib/api-types';
 import type {
+  AlertChoices, AttendanceSetup, AttendanceSetupResult, DayChange, DayDetail, LoginAction, LoginPlace, LoginRow,
   AwayInput, HrHistoryItem,
   EmployeeDevice, AttendanceFix, FixDecision, HeldPunch, HeldPunchDecision, ExitAsset, ExitCase, ExitInput, EmployeeDocument, EmployeeDocumentKind, PayslipRow, Holiday, HolidayInput, HolidaySaved, HomeDaysResult, Announcement, AnnouncementInput, AnnouncementSeenReport,
   AttendanceDay, Employee, EmployeeInput, EmployeeListFilter, EmployeeListRow, EmployeeMonth, HrSettings, HrSettingsInput,
@@ -78,6 +79,25 @@ export const hrApi = {
   setOnboardingItem: (id: string, key: string, done: boolean) =>
     apiClient.put<{ employee: Employee }>(`/hr/employees/${seg(id)}/onboarding/${seg(key)}`, { done }, WRITE),
 
+  /** Make a company login for this person and link it, in one step. */
+  createEmployeeLogin: (id: string, input: LoginPlace & { username: string; password: string; phone: string; rev: number }) =>
+    apiClient.post<{ employee: Employee; login: StaffLogin }>(`/hr/employees/${seg(id)}/login`, input, WRITE),
+  setupMany: (employeeIds: string[], set: AttendanceSetup, reason: string) =>
+    apiClient.post<AttendanceSetupResult>('/hr/employees/attendance-setup', { employeeIds, set, reason }, WRITE),
+  alerts: (id: string) => apiClient.get<{ alerts: AlertChoices }>(`/hr/employees/${seg(id)}/alerts`),
+  setAlerts: (id: string, input: Partial<AlertChoices>) => apiClient.put<{ alerts: AlertChoices }>(`/hr/employees/${seg(id)}/alerts`, input, WRITE),
+  rejoin: (id: string, rejoinDate: string, reason: string) =>
+    apiClient.post<{ employee: Employee }>(`/hr/employees/${seg(id)}/rejoin`, { rejoinDate, reason }, WRITE),
+
+  // ── Logins (HR and Admins; the server checks each) ──
+  staffLogins: (state: 'current' | 'removed') => apiClient.get<{ logins: LoginRow[] }>(`/staff/logins${qs({ state })}`),
+  loginAction: (id: string, action: LoginAction, reason: string) => apiClient.post(`/staff/members/${seg(id)}/${action}`, { reason }, WRITE),
+  /** Give access back, or move an Admin to a team. A company login needs a new password to come back. */
+  placeLogin: (id: string, action: 'restore' | 'remove-admin', input: LoginPlace & { password?: string; reason: string }) =>
+    apiClient.post(`/staff/members/${seg(id)}/${action}`, input, WRITE),
+  editLogin: (id: string, input: { name: string; phone: string; username?: string } & Partial<LoginPlace>) => apiClient.put(`/staff/members/${seg(id)}`, input, WRITE),
+  setPassword: (id: string, password: string) => apiClient.post(`/staff/members/${seg(id)}/password`, { password }, WRITE),
+
   // ── Settings ──
   getSettings: () => apiClient.get<{ settings: HrSettings }>('/hr/settings'),
   updateSettings: (rev: number, input: HrSettingsInput, reason = '') =>
@@ -105,8 +125,9 @@ export const hrApi = {
   homeDays: (input: { batchId: string; employeeIds: string[]; from: string; to: string; reason: string }) => apiClient.post<HomeDaysResult>('/hr/on-duty/home-days', input, WRITE),
   deleteHoliday: (id: string) => apiClient.delete<{ holiday: Holiday }>(`/hr/holidays/${seg(id)}`, WRITE),
   listShifts: (cursor?: string | null) => apiClient.get<Page<Shift>>(`/hr/shifts${qs({ active: 'all', cursor, limit: 50 })}`),
+  createShift: (input: Pick<Shift, 'name' | 'start' | 'end' | 'weeklyOff'>) => apiClient.post<{ shift: Shift }>('/hr/shifts', input, WRITE),
   updateShift: (id: string, rev: number, input: Partial<Pick<Shift,
-    'graceMinutes' | 'earlyGraceMinutes' | 'absentBelowMinutes' | 'halfDayMinMinutes'>>, reason = '') =>
+    'name' | 'start' | 'end' | 'weeklyOff' | 'active' | 'graceMinutes' | 'earlyGraceMinutes' | 'absentBelowMinutes' | 'halfDayMinMinutes'>>, reason = '') =>
     apiClient.patch<{ shift: Shift }>(`/hr/shifts/${seg(id)}`, { ...input, rev, reason }, WRITE),
   updatePolicy: (rev: number, input: PolicySettingsInput, reason = '') =>
     apiClient.patch<{ settings: HrSettings }>('/hr/settings', { ...input, rev, reason }, WRITE),
@@ -126,6 +147,10 @@ export const hrApi = {
   /** One employee's month: days + the counts they are paid on (all server-computed). */
   employeeMonth: (id: string, month: string) =>
     apiClient.get<EmployeeMonth>(`/hr/employees/${seg(id)}/attendance${qs({ month })}`),
+  employeeDay: (id: string, date: string) => apiClient.get<DayDetail>(`/hr/employees/${seg(id)}/attendance/${seg(date)}`),
+  /** Put a day's times right. The first entries are kept on the server; the same clientEditId never saves twice. */
+  editDay: (id: string, date: string, input: { changes: DayChange[]; reason: string; clientEditId: string }) =>
+    apiClient.put<{ day: AttendanceDay; replay: boolean }>(`/hr/employees/${seg(id)}/attendance/${seg(date)}`, input, WRITE),
   /** HR records a punch for someone. Same clientPunchId again → the same punch (replay), never two. */
   addPunch: (id: string, input: ManualPunchInput) =>
     apiClient.post<{ punch: unknown; day: AttendanceDay | null; replay: boolean }>(`/hr/employees/${seg(id)}/punches`, input, WRITE),

@@ -9,6 +9,7 @@ import { hrKeys } from '@/lib/hr/keys';
 import { hoursText, useOfficeHours } from '@/hooks/queries/useOfficeHours';
 import { describeHrError } from '@/lib/hr/errors';
 import type { HrSettings, HrSettingsInput, Shift, WorkSite } from '@/lib/hr/types';
+import ShiftForm from './ShiftForm';
 import OfficeHoursPlan from './OfficeHoursPlan';
 import StatusChip from './StatusChip';
 import { SiteLocationPicker, SitesOverviewMap, latLngFromText, parseLatLng, round6 } from './SiteMap';
@@ -141,15 +142,21 @@ function Sites() {
 
 function Shifts() {
   const hours = hoursText(useOfficeHours());
+  // A shift id, 'new', or nothing open.
+  const [open, setOpen] = useState<string | null>(null);
   const list = useHrList<Shift>(hrKeys.shifts(), (cursor) => hrApi.listShifts(cursor));
   return (
     <section aria-labelledby="hr-shifts" className="mb-8">
-      <h2 id="hr-shifts" className="mb-2 text-lg font-bold text-gray-900">Shifts</h2>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 id="hr-shifts" className="text-lg font-bold text-gray-900">Shifts</h2>
+        {open !== 'new' && <button type="button" className={hrBtnGhost} onClick={() => setOpen('new')}><Plus className="h-4 w-4" aria-hidden="true" /> Add a shift</button>}
+      </div>
+      {open === 'new' && <div className="mb-3 max-w-md"><ShiftForm onClose={() => setOpen(null)} /></div>}
       {list.isError ? <HrErrorState error={list.error} /> : list.isPending ? <HrLoading /> : !list.rows.length ? (
         <HrEmpty title="No shifts yet">Until one is added, everyone works {hours || 'the company hours'} with Sunday off.</HrEmpty>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
-          {list.rows.map((s) => (
+          {list.rows.map((s) => (open === s.id ? <li key={s.id}><ShiftForm shift={s} onClose={() => setOpen(null)} /></li> : (
             <li key={s.id} className={`${hrCard} p-4 text-sm`}>
               <div className="flex items-center justify-between gap-2">
                 <p className="font-semibold text-gray-900">{s.name}</p>
@@ -157,8 +164,9 @@ function Shifts() {
               </div>
               <p className="mt-1 text-gray-700">{s.start} – {s.end} · {s.graceMinutes} min grace</p>
               <p className="text-gray-500">Weekly off: {s.weeklyOff.length ? s.weeklyOff.map((d) => WEEKDAYS[d]).join(', ') : 'none'}</p>
+              <button type="button" className="mt-2 font-semibold text-emerald-700 underline" aria-label={`Change ${s.name}`} onClick={() => setOpen(s.id)}>Change</button>
             </li>
-          ))}
+          )))}
         </ul>
       )}
       <HrLoadMore hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} onClick={() => list.fetchNextPage()} />

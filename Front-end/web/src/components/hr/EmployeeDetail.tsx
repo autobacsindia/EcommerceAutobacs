@@ -19,6 +19,7 @@ import { EmployeeDocuments, EmployeePayslips } from './EmployeeFiles';
 import LoginLink from './LoginLink';
 import DevicesPanel from './DevicesPanel';
 import CompOffPanel from './CompOffPanel';
+import OfficeChoices from './OfficeChoices';
 import ExitPanel from './ExitPanel';
 import { EmployeeAttendance, FacePanel } from './EmployeeAttendance';
 import StatusChip from './StatusChip';
@@ -92,7 +93,10 @@ export function OnboardingChecklist({ employee }: { employee: Employee }) {
 /** Everything HR holds about the person; blanks show as "Not added" so gaps are easy to see. */
 export function EmployeeProfileCards({ e }: { e: Employee }) {
   const choices = useAttendanceChoices();
-  const shift = choices.shifts.find((s) => s.id === e.shift);
+  const shiftText = (id: string | null) => {
+    const s = choices.shifts.find((x) => x.id === id);
+    return !id ? 'The usual shift' : s ? `${s.name} (${s.start}–${s.end})` : 'Set';
+  };
   const siteNames = e.workSites.map((id) => choices.sites.find((s) => s.id === id)?.name).filter(Boolean).join(', ');
   const contact = e.emergencyContact;
   const card = (id: string, title: string, rows: React.ReactNode) => (
@@ -111,15 +115,17 @@ export function EmployeeProfileCards({ e }: { e: Employee }) {
         <Row label="Employment type" value={EMPLOYMENT_LABEL[e.employmentType]} />
         <Row label="Joined" value={day(e.joinDate)} />
         <Row label="Confirmed" value={day(e.confirmationDate)} />
+        {e.gaps?.map((g) => <Row key={g.from} label="Was away" value={`${day(g.from)} – ${day(g.to)}`} />)}
         {e.exitDate && <Row label="Last working day" value={day(e.exitDate)} />}
         <Row label="Phone" value={e.phone} />
         <Row label="Work email" value={e.workEmail} />
         <Row label="Login linked" value={e.user ? 'Yes' : 'Not yet'} />
       </>)}
       {card('hr-att-setup', 'Attendance setup', <>
-        <Row label="Shift" value={!e.shift ? 'The usual shift' : shift ? `${shift.name} (${shift.start}–${shift.end})` : 'Set'} />
+        <Row label="Shift" value={shiftText(e.shift)} />
+        {e.shiftChanges?.map((c) => <Row key={c.from} label={`From ${day(c.from)}`} value={shiftText(c.shift)} />)}
         <Row label="Work sites" value={!e.workSites.length ? 'Any active site' : siteNames || `${e.workSites.length} set`} />
-        <Row label="Clocking in" value={CLOCK_LABEL[clockMode(e)]} />
+        <Row label="Clocking in" value={e.clockNeeded === false ? 'Not needed (Admin)' : CLOCK_LABEL[clockMode(e)]} />
       </>)}
       {card('hr-personal', 'Personal', <>
         <Row label="Date of birth" value={day(e.dob)} />
@@ -226,6 +232,7 @@ export default function EmployeeDetail({ id }: { id: string }) {
           <EmployeeProfileCards e={e} />
           <div className="space-y-4">
             <LoginLink employee={e} />
+            <OfficeChoices employee={e} />
             <DevicesPanel employeeId={e.id} readOnly={e.status === 'exited'} />
             <FacePanel employeeId={e.id} readOnly={e.status === 'exited'} />
             <OnboardingChecklist employee={e} />

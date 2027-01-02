@@ -38,3 +38,7 @@ describe('describeHrError', () => {
     expect(describeHrError(undefined).kind).toBe('other');
   });
 });
+
+it('too many requests says to wait, and that nothing was changed', () => {
+  expect(describeHrError({ status: 429, message: 'Too many requests' }).message).toMatch(/Nothing was changed\. Wait a minute/);
+});

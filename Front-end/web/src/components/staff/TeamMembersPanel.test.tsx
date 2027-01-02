@@ -106,60 +106,19 @@ describe('company logins', () => {
   });
 });
 
-describe('Password column', () => {
-  const urlOf = (u: unknown) => String(u);
-  const answer = (passwords: Record<string, string | null>) => (url: unknown) => {
-    const m = urlOf(url).match(/^\/staff\/members\/(\w+)\/password$/);
-    return Promise.resolve(m ? { success: true, password: passwords[m[1]] ?? null, reason: passwords[m[1]] ? null : 'not_saved' }
-      : team([{ ...sam, canViewPassword: true }, { ...ravi, canViewPassword: true }, { ...sam, id: 'u3', name: 'Hana Head', username: 'hana.head', isHead: true, canViewPassword: false }]));
-  };
-
-  it('hidden until "Show", fetched from the server each time; Hide puts it away', async () => {
-    get.mockImplementation(answer({ u1: 'Temporary#2026' }));
+describe('Passwords', () => {
+  it('nobody can look a password up: no Password column, no Show button', async () => {
+    get.mockResolvedValue(team([sam, ravi]));
     render(<TeamMembersPanel team="sales" allowHeadInvite />);
-    const samRow = (await screen.findByText('Sam Kumar')).closest('tr')!;
-    expect(screen.getByRole('columnheader', { name: 'Password' })).toBeInTheDocument();
-    expect(within(samRow).queryByText('Temporary#2026')).toBeNull();
-
-    fireEvent.click(within(samRow).getByRole('button', { name: "Show Sam Kumar's password" }));
-    expect(await within(samRow).findByText('Temporary#2026')).toBeInTheDocument();
-    expect(get).toHaveBeenCalledWith('/staff/members/u1/password');
-
-    fireEvent.click(within(samRow).getByRole('button', { name: /Hide/ }));
-    expect(within(samRow).queryByText('Temporary#2026')).toBeNull();
-    fireEvent.click(within(samRow).getByRole('button', { name: "Show Sam Kumar's password" }));
-    await within(samRow).findByText('Temporary#2026');
-    expect(get.mock.calls.filter(([u]) => urlOf(u).endsWith('/password'))).toHaveLength(2);
+    await screen.findByText('Sam Kumar');
+    expect(screen.queryByRole('columnheader', { name: 'Password' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Show/ })).toBeNull();
   });
 
-  it('a password that was never saved says how to get one; no button for people you may not see', async () => {
-    get.mockImplementation(answer({}));
+  it('a paused person is marked', async () => {
+    get.mockResolvedValue(team([{ ...sam, paused: true }]));
     render(<TeamMembersPanel team="sales" allowHeadInvite />);
-    const samRow = (await screen.findByText('Sam Kumar')).closest('tr')!;
-    fireEvent.click(within(samRow).getByRole('button', { name: "Show Sam Kumar's password" }));
-    expect(await within(samRow).findByText(/Not saved — use Change password/)).toBeInTheDocument();
-
-    const raviRow = screen.getByText('Ravi').closest('tr')!;
-    fireEvent.click(within(raviRow).getByRole('button', { name: "Show Ravi's password" }));
-    expect(await within(raviRow).findByText(/Not saved — set when they next change it/)).toBeInTheDocument();
-
-    const headRow = screen.getByText('Hana Head').closest('tr')!;
-    expect(within(headRow).queryByRole('button', { name: /Show/ })).toBeNull();
-  });
-
-  it('after Change password, a password shown earlier is hidden again', async () => {
-    get.mockImplementation(answer({ u1: 'Temporary#2026' }));
-    post.mockResolvedValue({ success: true, member: sam });
-    render(<TeamMembersPanel team="sales" allowHeadInvite />);
-    const samRow = (await screen.findByText('Sam Kumar')).closest('tr')!;
-    fireEvent.click(within(samRow).getByRole('button', { name: "Show Sam Kumar's password" }));
-    await within(samRow).findByText('Temporary#2026');
-
-    fireEvent.click(within(samRow).getByRole('button', { name: /Change password/ }));
-    fireEvent.change(screen.getByPlaceholderText(/New password/i), { target: { value: 'AdminChose#2026' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save password/ }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/staff/members/u1/password', { password: 'AdminChose#2026' }));
-    await waitFor(() => expect(within(samRow).queryByText('Temporary#2026')).toBeNull());
+    expect(await screen.findByText('Paused')).toBeInTheDocument();
   });
 });
 
@@ -226,12 +185,12 @@ describe('GTM roles', () => {
     expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/signed out/));
   });
 
-  it('the admin sees "Delete", which keeps their history', async () => {
+  it('the admin can remove access, which keeps their history', async () => {
     window.confirm = jest.fn(() => false);
     get.mockResolvedValue(team([sam]));
     render(<TeamMembersPanel team="sales" allowHeadInvite />);
     const row = (await screen.findByText('Sam Kumar')).closest('tr')!;
-    fireEvent.click(within(row).getByRole('button', { name: /Delete/ }));
+    fireEvent.click(within(row).getByRole('button', { name: /Remove access/ }));
     expect(window.confirm).toHaveBeenCalledWith(expect.stringMatching(/past work .* stays/));
     expect(post).not.toHaveBeenCalledWith('/staff/members/u1/deactivate', {});
   });
@@ -299,6 +258,6 @@ it('marks someone whose last day has passed, and still lets the admin remove the
   render(<TeamMembersPanel team="sales" allowHeadInvite />);
   const row = (await screen.findByText(/Left 23 Nov/)).closest('tr') as HTMLElement;
   expect(within(row).getByText('Sam Kumar')).toBeInTheDocument();
-  expect(within(row).getByRole('button', { name: /Delete/ })).toBeEnabled();
+  expect(within(row).getByRole('button', { name: /Remove access/ })).toBeEnabled();
   expect(screen.getAllByText(/^Left /)).toHaveLength(1);
 });

@@ -14,7 +14,11 @@ export const hrKeys = {
   employeeList: (p: Params) => [...hrKeys.employees(), 'list', normalizeParams(p)] as const,
   employee: (id: string) => [...hrKeys.employees(), 'detail', id] as const,
   employeeLogin: (id: string) => [...hrKeys.employees(), 'login', id] as const,
+  /** The Logins screen: everyone who can, or could, sign in. */
+  staffLogins: (state: string) => [...hrKeys.all, 'logins', 'all', state] as const,
   logins: (q: string) => [...hrKeys.all, 'logins', q] as const,
+  alerts: (id: string) => [...hrKeys.employees(), 'alerts', id] as const,
+  day: (id: string, date: string) => [...hrKeys.employees(), 'day', id, date] as const,
   exit: (id: string) => [...hrKeys.employees(), 'exit', id] as const,
   devices: (id: string) => [...hrKeys.employees(), 'devices', id] as const,
   balances: (id: string, year: number) => [...hrKeys.employees(), 'balances', id, year] as const,
@@ -58,7 +62,8 @@ export const hrKeys = {
   heldPhoto: (id: string) => [...hrKeys.all, 'held-punches', 'photo', id] as const,
   /** Paged list of employees for the report (useInfiniteQuery). */
   reportPeople: (month: string) => [...hrKeys.all, 'report', month, 'people'] as const,
-  employeeMonth: (id: string, month: string) => [...hrKeys.employees(), 'month', id, month] as const,
+  employeeMonths: (id: string) => [...hrKeys.employees(), 'month', id] as const,
+  employeeMonth: (id: string, month: string) => [...hrKeys.employeeMonths(id), month] as const,
   face: (id: string) => [...hrKeys.employees(), 'face', id] as const,
   reasons: (date: string, team?: string) => [...hrKeys.all, 'reasons', date, team || ''] as const,
   sites: () => [...hrKeys.all, 'sites'] as const,

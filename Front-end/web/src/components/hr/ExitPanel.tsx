@@ -14,11 +14,12 @@
  * changes only after the server confirms.
  */
 import { useState } from 'react';
+import Link from 'next/link';
 import { DoorOpen } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { hrApi } from '@/lib/hr/api';
 import { hrKeys } from '@/lib/hr/keys';
-import { describeHrError } from '@/lib/hr/errors';
+import { describeHrError, hrErrorText } from '@/lib/hr/errors';
 import { dayLabel } from '@/lib/hr/format';
 import type { Employee, ExitAsset, ExitCase, ExitType } from '@/lib/hr/types';
 import StatusChip from './StatusChip';
@@ -60,15 +61,47 @@ export default function ExitPanel({ employee }: { employee: Employee }) {
       ) : open ? (
         <OpenExit key={`${open.id}:${open.rev}`} exit={open} onDone={refresh} />
       ) : employee.status === 'exited' ? (
-        <p className="text-sm text-gray-600">
-          Left on {dayLabel(employee.exitDate)}.{q.data?.exit ? ` ${EXIT_TYPE_LABEL[q.data.exit.type]}.` : ''} This profile is read-only now.
-        </p>
+        <>
+          <p className="text-sm text-gray-600">
+            Left on {dayLabel(employee.exitDate)}.{q.data?.exit ? ` ${EXIT_TYPE_LABEL[q.data.exit.type]}.` : ''} This profile is read-only now.
+          </p>
+          <CameBack employee={employee} onDone={refresh} />
+        </>
       ) : employee.status === 'active' || employee.status === 'onboarding' ? (
         <RecordExit employeeId={employee.id} onDone={refresh} />
       ) : (
         <p className="text-sm text-gray-500">Nothing to do here.</p>
       )}
     </section>
+  );
+}
+
+/** Someone who left is working here again: the same record, code and history go on. */
+function CameBack({ employee, onDone }: { employee: Employee; onDone: () => Promise<unknown> }) {
+  const [show, setShow] = useState(false);
+  const [date, setDate] = useState(istToday());
+  const [reason, setReason] = useState('');
+  const save = useMutation({
+    mutationFn: () => hrApi.rejoin(employee.id, date, reason.trim()),
+    onSuccess: async () => { setShow(false); await onDone(); },
+  });
+  if (!show) return <button type="button" className={`${hrBtnGhost} mt-2`} onClick={() => setShow(true)}>They came back to work</button>;
+  const bad = !date || reason.trim().length < 3;
+  return (
+    <form className="mt-2 space-y-2" aria-label="Came back to work" onSubmit={(ev) => { ev.preventDefault(); if (!bad) save.mutate(); }}>
+      <label className="block text-sm"><span className="text-gray-700">First day back</span>
+        <input type="date" className={hrInput} value={date} onChange={(e) => setDate(e.target.value)} required />
+      </label>
+      <label className="block text-sm"><span className="text-gray-700">Why</span>
+        <input className={hrInput} value={reason} maxLength={400} onChange={(e) => setReason(e.target.value)} placeholder="For example: joined again" />
+      </label>
+      <p className="text-xs text-gray-500">The days away are not counted as absent and are not paid. Their login stays off: give access back on the <Link href="/hr/logins" className="font-semibold text-emerald-700 underline">Logins</Link> page.</p>
+      {save.isError && <p role="alert" className="text-sm text-red-700">{hrErrorText(save.error)}</p>}
+      <div className="flex gap-2">
+        <button type="submit" className={hrBtnPrimary} disabled={bad || save.isPending}>{save.isPending ? 'Saving…' : 'Open the record again'}</button>
+        <button type="button" className={hrBtnGhost} disabled={save.isPending} onClick={() => setShow(false)}>Cancel</button>
+      </div>
+    </form>
   );
 }
 

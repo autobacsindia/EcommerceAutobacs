@@ -111,9 +111,9 @@ it('moves the last day with a reason', async () => {
   await waitFor(() => expect(updateExit).toHaveBeenCalledWith('X1', 3, { lastDay: '2026-12-31', reason: 'Handover' }));
 });
 
-it('a person who left is read-only', async () => {
+it('a person who left is read-only, except for coming back', async () => {
   employeeExit.mockResolvedValue({ exit: openExit({ status: 'settled', open: false }) });
   wrap(<ExitPanel employee={emp({ status: 'exited', exitDate: '2026-12-15' })} />);
   expect(await screen.findByText(/read-only/i)).toBeTruthy();
-  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['They came back to work']);
 });
