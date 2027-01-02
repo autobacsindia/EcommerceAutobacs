@@ -34,6 +34,7 @@ import { getHrSettings } from '../settings.js';
 import {
   countLeave, isValidDate, yearOf, daysBetween, addDays, istToday,
 } from './calendar.js';
+import { shiftIdOn } from '../attendance/workPlan.js';
 import { holidayDatesInRange } from './holidays.js';
 import {
   fail, isDup, isId, inTransaction, pageSize,
@@ -157,8 +158,10 @@ async function lookups(rows) {
   };
 }
 
-async function weeklyOffFor(employee) {
-  const shift = employee.shift ? await leaveCalendarRepository.findShift(employee.shift) : null;
+/** Weekly off days on the shift they work from `date`. */
+async function weeklyOffFor(employee, date) {
+  const id = shiftIdOn(employee, date);
+  const shift = id ? await leaveCalendarRepository.findShift(id) : null;
   const fallback = shift ? null : await leaveCalendarRepository.findDefaultShift();
   return (shift || fallback)?.weeklyOff ?? [0];
 }
@@ -204,7 +207,7 @@ function validateInput(input, { preview = false } = {}) {
 /** The charged days of a request (weekly offs, site holidays, half days, sandwich). Server-only maths. */
 async function chargedDays(employee, v, type) {
   const [weeklyOff, holidays] = await Promise.all([
-    weeklyOffFor(employee),
+    weeklyOffFor(employee, v.from),
     holidayDatesInRange(v.from, v.to, employee.workSites),
   ]);
   return countLeave({

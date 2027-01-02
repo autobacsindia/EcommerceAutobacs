@@ -35,7 +35,7 @@ export async function autoCloseOpenDays(now = new Date()) {
       try {
         const employee = await employeeRepository.findById(o._id);
         if (!employee) { skipped += 1; continue; }
-        const shift = await shiftFor(employee);
+        const shift = await shiftFor(employee, date);
         const { end } = shiftWindow(date, shift);
         if (end > now) { skipped += 1; continue; } // overnight shift still running
         const at = new Date(Math.max(end.getTime(), new Date(o.lastAt).getTime() + MINUTE_MS));

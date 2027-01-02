@@ -9,6 +9,8 @@ import { hrOrAdmin, requireEmployeeAccess, loadSelfEmployee } from '../../middle
 import {
   listEmployees, createEmployee, updateEmployee, setOnboardingItem, shapeEmployee, employeeWithManager,
 } from '../../services/hr/employeeService.js';
+import { setupMany } from '../../services/hr/attendance/bulkSetup.js';
+import { getChoices, setChoices } from '../../services/hr/notify/alertChoices.js';
 import { validateRequest } from '../../middleware/validateRequest.js';
 import { validateEmployeeLogin } from '../../validators/staff.validator.js';
 import { searchStaffLogins, getEmployeeLogin, setEmployeeLogin, createEmployeeLogin } from '../../services/hr/employeeLogin.js';
@@ -30,6 +32,11 @@ router.post('/employees', hrOrAdmin, asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, employee });
 }));
 
+// { employeeIds, set: { shift?, shiftFrom?, workSites?, anywhereAllowed?, manualAttendance? }, reason }
+router.post('/employees/attendance-setup', hrOrAdmin, asyncHandler(async (req, res) => {
+  res.json({ success: true, ...(await setupMany(req.user, req.body || {}, req)) });
+}));
+
 // Staff logins HR can link to a profile (the "Link login" picker).
 router.get('/logins', hrOrAdmin, asyncHandler(async (req, res) => {
   res.json({ success: true, items: await searchStaffLogins(req.query.q) });
@@ -43,6 +50,14 @@ router.patch('/employees/:employeeId', hrOrAdmin, requireEmployeeAccess('profile
   const { rev, reason, ...input } = req.body || {};
   const employee = await updateEmployee(req.user, req.employee._id, input, { rev, reason, req });
   res.json({ success: true, employee });
+}));
+
+// { clock?, team?, tasks?, news? } — the optional phone alerts of an admin or HR person.
+router.get('/employees/:employeeId/alerts', hrOrAdmin, requireEmployeeAccess('profile'), asyncHandler(async (req, res) => {
+  res.json({ success: true, alerts: await getChoices(req.user, req.employee) });
+}));
+router.put('/employees/:employeeId/alerts', hrOrAdmin, requireEmployeeAccess('profile'), asyncHandler(async (req, res) => {
+  res.json({ success: true, alerts: await setChoices(req.user, req.employee, req.body || {}, req) });
 }));
 
 router.get('/employees/:employeeId/login', hrOrAdmin, requireEmployeeAccess('profile'), asyncHandler(async (req, res) => {

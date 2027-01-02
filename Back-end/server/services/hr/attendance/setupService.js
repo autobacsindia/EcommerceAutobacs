@@ -11,6 +11,7 @@ import {
 import { recordHrAudit, diffFields } from '../audit.js';
 import { fail } from './errors.js';
 import { withTx, isDuplicateKey } from './tx.js';
+import { istDate } from './time.js';
 
 const PAGE_MAX = 50;
 const NAME_SORT = Object.freeze({ field: 'name', dir: 1, type: 'string' });
@@ -118,6 +119,8 @@ export const shapeShift = (s) => ({
   rev: s.rev || 0,
 });
 
+// What decides how a day counts: a change of any of these keeps the old values for the days before it.
+const DAY_RULES = ['start', 'end', 'graceMinutes', 'earlyGraceMinutes', 'absentBelowMinutes', 'halfDayMinMinutes', 'fullDayMinutes', 'breakAllowanceMinutes', 'weeklyOff'];
 const SHIFT_NUMBERS = ['graceMinutes', 'earlyGraceMinutes', 'absentBelowMinutes', 'latesPerHalfDayLop', 'halfDayMinMinutes', 'fullDayMinutes', 'breakAllowanceMinutes'];
 
 function shiftSet(input, { creating }) {
@@ -184,7 +187,13 @@ export async function updateShift(actor, id, input = {}, req = null) {
   try {
     return await withTx(async (session) => {
       if (set.isDefault) await attendanceSetupRepository.clearDefaultExcept(id, session);
-      const row = await attendanceSetupRepository.updateShiftIfRev(id, rev, set, session);
+      const today = istDate(new Date());
+      const kept = before.earlier || [];
+      const moved = DAY_RULES.some((k) => set[k] !== undefined && JSON.stringify(set[k]) !== JSON.stringify(before[k]));
+      // A second change on the same day: the days before today already have their values.
+      const earlier = moved && kept.at(-1)?.until !== today
+        ? [...kept, { until: today, ...Object.fromEntries(DAY_RULES.map((k) => [k, before[k]])) }] : undefined;
+      const row = await attendanceSetupRepository.updateShiftIfRev(id, rev, earlier ? { ...set, earlier } : set, session);
       if (!row) throw fail('This shift was changed by someone else. Reload and try again.', 409);
       await recordHrAudit({
         action: 'shift.updated', entity: 'HrShift', entityId: row._id, actor, req, session, reason: input.reason || '', changes: diffFields(before, set),

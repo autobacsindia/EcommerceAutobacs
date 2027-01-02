@@ -1,6 +1,6 @@
 /**
  * Resignation / exit (services/hr/exit/exitService.js). HR/admin only;
- * status changes only — nothing here deletes.
+ * status changes only, nothing here deletes.
  */
 import express from 'express';
 import { asyncHandler } from '../../middleware/errorMiddleware.js';
@@ -8,6 +8,7 @@ import { hrOrAdmin, requireEmployeeAccess } from '../../middleware/hrAuth.js';
 import {
   recordExit, updateExit, withdrawExit, completeExit, exitForEmployee, listExits,
 } from '../../services/hr/exit/exitService.js';
+import { rejoin } from '../../services/hr/exit/rejoin.js';
 
 const router = express.Router();
 const noStore = (req, res, next) => { res.set('Cache-Control', 'private, no-store'); next(); };
@@ -24,6 +25,11 @@ router.get('/employees/:employeeId/exit', hrOrAdmin, requireEmployeeAccess('prof
 // { type, resignedOn, lastDay, reason, assets? }
 router.post('/employees/:employeeId/exit', hrOrAdmin, requireEmployeeAccess('profile'), asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, exit: await recordExit(req.user, req.employee, req.body || {}, { req }) });
+}));
+
+// { rejoinDate, reason } — someone who left comes back to the same record.
+router.post('/employees/:employeeId/rejoin', hrOrAdmin, requireEmployeeAccess('profile'), asyncHandler(async (req, res) => {
+  res.json({ success: true, employee: await rejoin(req.user, req.employee, req.body || {}, { req }) });
 }));
 
 // { rev, lastDay?, assets?, reason }

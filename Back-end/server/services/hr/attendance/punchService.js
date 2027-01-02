@@ -33,7 +33,7 @@ import faceRepository from '../../../repositories/hr/faceRepository.js';
 import { PUNCH_TYPES, DATE_RE, BREAK_KINDS } from '../../../config/hr.js';
 import { getHrSettings } from '../settings.js';
 import { recordHrAudit } from '../audit.js';
-import { isOwnRecord, OWN_RECORD_MESSAGE } from '../../../middleware/hrAuth.js';
+import { isHrOrAdmin, isOwnRecord, OWN_RECORD_MESSAGE } from '../../../middleware/hrAuth.js';
 import { verifyForPunch, checkReviewFrame } from '../face/faceService.js';
 import { photoStoreAvailable, putPhoto, deletePhotoObject, photoKey } from '../face/reviewPhotos.js';
 import * as ephemeral from './ephemeral.js';
@@ -197,7 +197,7 @@ export async function storePunch(employee, doc, {
 } = {}) {
   // Outside the transaction and in parallel: rarely-changing inputs of the recompute.
   const [shift, facts] = await Promise.all([
-    shiftFor(employee),
+    shiftFor(employee, doc.date),
     calendarFacts(employee._id, doc.date, doc.date, employee.workSites || []),
   ]);
   try {
@@ -269,7 +269,9 @@ export async function punch(employee, body, frames = [], { actor = null, req = n
   // Phone.
   const device = await checkDevice(employee, input.device, settings, now);
 
-  // Location.
+  // Location. An admin or HR may clock in from anywhere (owner, 2027-01-02): where they
+  // are is recorded, never a reason to refuse or hold it. A faked location still is.
+  const free = isHrOrAdmin(actor);
   if (input.mocked) {
     await recordHrAudit({
       action: 'punch.mocked_location', entity: 'AttendancePunch', subject: employee._id, actor, req,
@@ -277,12 +279,12 @@ export async function punch(employee, body, frames = [], { actor = null, req = n
     });
     throw refuse('mocked_location', 'A fake-location app is on. Turn it off to punch.');
   }
-  if (input.accuracyM === null || input.accuracyM > settings.gpsMaxAccuracyM) {
+  if (!free && (input.accuracyM === null || input.accuracyM > settings.gpsMaxAccuracyM)) {
     throw refuse('low_accuracy', 'Your location is not precise enough. Step outside or near a window and try again.', {
       accuracyM: input.accuracyM, maxAccuracyM: settings.gpsMaxAccuracyM,
     });
   }
-  let fence = fenceVerdict(input, sites, { anywhereAllowed: !!employee.anywhereAllowed });
+  let fence = fenceVerdict(input, sites, { anywhereAllowed: free || !!employee.anywhereAllowed });
   // Read only when it matters: a punch at the site costs no extra query.
   if (fence.verdict === 'outside' && await isHomeDay(employee._id, date, employee.workSites || [])) {
     fence = fenceVerdict(input, sites, { anywhereAllowed: true });
@@ -292,7 +294,7 @@ export async function punch(employee, body, frames = [], { actor = null, req = n
       ? 'You are not at your work site. Punch when you reach it. Working from home? Add it under Leave first.'
       : 'No work site is set for you yet. Please ask HR.', { distanceM: fence.distanceM });
   }
-  if (prev && isImpossibleJump({ lat: prev.geo.lat, lng: prev.geo.lng, at: prev.at }, { lat: input.lat, lng: input.lng, at })) {
+  if (!free && prev && isImpossibleJump({ lat: prev.geo.lat, lng: prev.geo.lng, at: prev.at }, { lat: input.lat, lng: input.lng, at })) {
     reviewReasons.push('impossible_jump');
   }
 

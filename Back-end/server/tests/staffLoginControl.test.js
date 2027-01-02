@@ -77,6 +77,25 @@ describe('Login control', () => {
   });
   afterEach(async () => { jest.restoreAllMocks(); await dbHandler.clearDatabase(); });
 
+  it('becoming an Admin ends the need to clock in from today, with the role; leaving it brings it back', async () => {
+    const p = await profile(other.id);
+    expect((await asBoss.post(`/staff/members/${other.id}/make-admin`)).status).toBe(200);
+    const free = (await EmployeeProfile.findById(p._id).lean()).noClock;
+    expect(free).toHaveLength(1);
+    expect(free[0].to).toBeNull();
+    expect((await asBoss.post(`/staff/members/${other.id}/remove-admin`, { team: 'sales' })).status).toBe(200);
+    expect((await EmployeeProfile.findById(p._id).lean()).noClock[0].to).toBe(free[0].from);
+  });
+
+  it('access is not given back while the employee record is still closed', async () => {
+    const p = await profile(other.id, { status: 'exited', exitDate: '2026-12-01' });
+    await asHr.post(`/staff/members/${other.id}/deactivate`);
+    const again = () => asHr.post(`/staff/members/${other.id}/restore`, { team: 'sales', subRole: 'support', password: NEW });
+    expect((await again()).status).toBe(409);
+    await EmployeeProfile.updateOne({ _id: p._id }, { $set: { status: 'active', exitDate: null } });
+    expect((await again()).status).toBe(200);
+  });
+
   const history = (action) => HrAuditLog.find({ action }).lean();
   const ACTIONS = ['pause', 'resume', 'sign-out', 'make-admin', 'restore', 'remove-admin'];
   const act = (who, id, path, body = { team: 'operations' }) => who.post(`/staff/members/${id}/${path}`, body);

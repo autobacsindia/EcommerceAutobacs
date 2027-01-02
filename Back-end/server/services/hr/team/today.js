@@ -12,6 +12,7 @@
 import AppError from '../../../utils/AppError.js';
 import teamOverviewRepository from '../../../repositories/hr/teamOverviewRepository.js';
 import { istDate, shiftOn } from '../attendance/time.js';
+import { noClockOn } from '../attendance/workPlan.js';
 import { teamScope } from './scope.js';
 import { loadFacts } from './facts.js';
 import {
@@ -49,7 +50,7 @@ async function classify(actor, { team } = {}, now = new Date()) {
   const dayBy = new Map(days.map((d) => [String(d.employee), d]));
   const people = employees.map((e) => {
     const id = String(e._id);
-    const shift = shiftOn(date, shiftOf(e, facts.shifts, facts.defaultShift));
+    const shift = shiftOn(date, shiftOf(e, facts.shifts, facts.defaultShift, date));
     const punch = facts.punchBy.get(`${id}|${date}`) || null;
     const g = todayGroup({
       date,
@@ -58,6 +59,7 @@ async function classify(actor, { team } = {}, now = new Date()) {
       leaveHalves: facts.leaveBy.get(`${id}|${date}`)?.halves || 0,
       punch,
       day: dayBy.get(id) || null,
+      noClock: noClockOn(e, date),
     });
     return {
       e, ...g, firstIn: punch?.firstIn || null, shift, workFromHome: !!dayBy.get(id)?.workFromHome,

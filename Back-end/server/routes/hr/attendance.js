@@ -30,6 +30,7 @@ import {
   listReviewPunches, reviewPhotoUrl, decidePunch,
 } from '../../services/hr/attendance/reviewService.js';
 import { monthView, todayBoard, myStatus } from '../../services/hr/attendance/viewService.js';
+import { editDay } from '../../services/hr/attendance/dayEdit.js';
 import { dayDetail } from '../../services/hr/attendance/dayDetail.js';
 import { listDevices, approveDevice, revokeDevices } from '../../services/hr/attendance/devices.js';
 import {
@@ -195,6 +196,10 @@ router.get('/employees/:employeeId/attendance', requireEmployeeAccess('attendanc
 }));
 router.get('/employees/:employeeId/attendance/:date', requireEmployeeAccess('attendance'), handle(async (req, res) => {
   res.json({ success: true, ...(await dayDetail(req.user, req.employee, req.params.date)) });
+}));
+// { changes: [{ id, at } | { id, remove: true } | { type, at, breakKind? }], reason, clientEditId }
+router.put('/employees/:employeeId/attendance/:date', hrOrAdmin, requireEmployeeAccess('attendance'), handle(async (req, res) => {
+  res.json({ success: true, ...(await editDay(req.user, req.employee, req.params.date, req.body || {}, req)) });
 }));
 router.post('/employees/:employeeId/punches', hrOrAdmin, requireEmployeeAccess('attendance'), handle(async (req, res) => {
   const out = await hrManualPunch(req.user, req.employee, req.body || {}, req);

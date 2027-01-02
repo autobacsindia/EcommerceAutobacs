@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { HHMM_RE } from '../../config/hr.js';
+import { DATE_RE, HHMM_RE } from '../../config/hr.js';
 
 /**
  * A shift and its attendance rules. Example: 10:00–18:00, 10 min grace,
@@ -25,6 +25,23 @@ const HrShiftSchema = new mongoose.Schema({
   breakAllowanceMinutes: { type: Number, default: 60, min: 0, max: 600 },
   // 0 = Sunday … 6 = Saturday.
   weeklyOff: { type: [{ type: Number, min: 0, max: 6 }], default: [0] },
+  // What this shift was before each change, oldest first: true for days before `until`.
+  // So recalculating an old day uses the times it was worked under.
+  earlier: {
+    type: [new mongoose.Schema({
+      until: { type: String, required: true, match: DATE_RE },
+      start: String,
+      end: String,
+      graceMinutes: Number,
+      earlyGraceMinutes: Number,
+      halfDayMinMinutes: Number,
+      absentBelowMinutes: Number,
+      fullDayMinutes: Number,
+      breakAllowanceMinutes: Number,
+      weeklyOff: { type: [Number], default: undefined },
+    }, { _id: false })],
+    default: undefined,
+  },
   isDefault: { type: Boolean, default: false },
   active: { type: Boolean, default: true },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },

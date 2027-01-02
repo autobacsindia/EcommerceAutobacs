@@ -6,6 +6,7 @@
  *
  * All dates are IST calendar days ('YYYY-MM-DD'); the month is 'YYYY-MM'.
  */
+import { isEmployedOn } from './employment.js';
 import { monthDates, shiftWindow, MINUTE_MS } from './time.js';
 
 /**
@@ -44,15 +45,13 @@ export function marksLop(marks, per) {
   return Math.floor(marks / per) * 0.5;
 }
 
-const inEmployment = ({ joinDate, exitDate } = {}, date) => (!joinDate || date >= joinDate) && (!exitDate || date <= exitDate);
-
 /**
  * Pure core.
  * @param {object} a
  * @param {string} a.month
  * @param {Array}  a.days        shaped days (shapeDay + date), up to today, one per date
  * @param {Map}    [a.leaveByDate] date → { halves, paid } (paid defaults to true)
- * @param {object} [a.employment] { joinDate, exitDate }
+ * @param {object} [a.employment] { joinDate, exitDate, gaps }
  * @param {number} a.shiftMinutes
  * @param {number} a.marksPerHalfDayLop
  * @returns {AttendanceMonthSummary}
@@ -70,7 +69,7 @@ export function summariseAttendanceMonth({
   const lop = (n) => { lopDays += n; };
 
   for (const d of days) {
-    if (!inEmployment(employment, d.date)) continue;
+    if (!isEmployedOn(employment, d.date)) continue;
     employedDays += 1;
     const paidLeave = leaveByDate.get(d.date)?.paid !== false;
     switch (d.status) {
@@ -83,7 +82,7 @@ export function summariseAttendanceMonth({
       case 'half_leave':
         if (paidLeave) { pay(0.5); b.paidLeaveDays += 0.5; } else { lop(0.5); b.unpaidLeaveDays += 0.5; }
         // The other half must be worked; not turning up for it is an unapproved half absence.
-        if (d.firstIn) { pay(0.5); b.presentDays += 0.5; } else { lop(0.5); b.absentDays += 0.5; absentUnapproved += 0.5; }
+        if (d.firstIn || d.noClock) { pay(0.5); b.presentDays += 0.5; } else { lop(0.5); b.absentDays += 0.5; absentUnapproved += 0.5; }
         break;
       case 'holiday': case 'holiday_worked': pay(1); b.holidayDays += 1; break;
       case 'weekly_off': pay(1); b.weeklyOffDays += 1; break;

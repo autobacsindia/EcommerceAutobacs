@@ -140,7 +140,7 @@ export function validateOnDuty(input = {}) {
 /** The working days the request covers: weekly offs and site holidays are left out. */
 async function coveredDays(employee, v) {
   const [weeklyOff, holidays] = await Promise.all([
-    leaveInternal.weeklyOffFor(employee),
+    leaveInternal.weeklyOffFor(employee, v.from),
     holidayDatesInRange(v.from, v.to, employee.workSites),
   ]);
   const { days } = countLeave({ from: v.from, to: v.to, weeklyOff, holidays });

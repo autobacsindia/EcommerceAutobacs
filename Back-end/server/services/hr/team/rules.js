@@ -5,6 +5,7 @@
  */
 import { shiftWindow, weekday, MINUTE_MS } from '../attendance/time.js';
 import { FALLBACK_SHIFT } from '../attendance/dayRules.js';
+import { shiftAsOf, shiftIdOn } from '../attendance/workPlan.js';
 
 /** "You haven't clocked in" fires this long after shift start + grace. */
 export const CLOCK_IN_AFTER_MIN = 15;
@@ -18,12 +19,11 @@ export const TODAY_GROUPS = Object.freeze(['present', 'late', 'on_leave', 'not_i
 const idOf = (x) => (x == null ? '' : String(x));
 
 /**
- * The shift an employee works: their own if active, else the company default,
+ * The shift an employee works on `date`: their own if active, else the company default,
  * else the built-in fallback. `shifts` is a Map(id → shift) of ACTIVE shifts.
  */
-export function shiftOf(employee, shifts, defaultShift) {
-  const own = employee?.shift ? shifts.get(idOf(employee.shift)) : null;
-  return own || defaultShift || FALLBACK_SHIFT;
+export function shiftOf(employee, shifts, defaultShift, date) {
+  return shiftAsOf(shifts.get(shiftIdOn(employee, date)) || defaultShift || FALLBACK_SHIFT, date);
 }
 
 /** Holiday dates that apply to someone at `siteIds` (no sites on the holiday = everyone). */
@@ -86,7 +86,7 @@ export function reminderDue({
  * person is also in present/clocked_out, and the "late" group lists them.
  */
 export function todayGroup({
-  date, shift, holidayDates, leaveHalves = 0, punch = null, day = null,
+  date, shift, holidayDates, leaveHalves = 0, punch = null, day = null, noClock = false,
 }) {
   const k = dayKind({
     date, shift, holidayDates, leaveHalves,
@@ -105,6 +105,8 @@ export function todayGroup({
   }
   if (k.leaveHalves > 0 || day?.status === 'leave' || day?.status === 'half_leave') return { group: 'on_leave', late: false, lateMinutes: 0 };
   if (k.off) return { group: 'off', late: false, lateMinutes: 0, off: k.off };
+  // An admin who need not clock in is not "not in".
+  if (noClock) return { group: 'off', late: false, lateMinutes: 0, off: 'no_clock' };
   return { group: 'not_in', late: false, lateMinutes: 0 };
 }
 

@@ -33,6 +33,7 @@ import { getHrSettings } from '../settings.js';
 import { recordHrAudit } from '../audit.js';
 import { isOwnRecord, OWN_RECORD_MESSAGE } from '../../../middleware/hrAuth.js';
 import { monthAttendanceSummary, markMonthLocked, markMonthUnlocked } from './attendanceSource.js';
+import { notEmployedDays } from '../attendance/employment.js';
 import { computePayslip, daysInMonth, BLOCKING_WARNINGS, EARNING_ADJUSTMENTS } from './calculate.js';
 import { payrollRules } from './rules.js';
 import { withTx, isDuplicateKey } from './tx.js';
@@ -81,13 +82,14 @@ async function roster(month) {
       { $or: [{ exitDate: null }, { exitDate: { $gte: start } }] },
     ],
   }, {
-    select: 'name employeeCode designation team status joinDate exitDate panLast4 uan bank.accountLast4',
+    select: 'name employeeCode designation team status joinDate exitDate gaps panLast4 uan bank.accountLast4',
     sort: { name: 1, _id: 1 },
     limit: ROSTER_MAX,
   });
   if (rows.length >= ROSTER_MAX) throw fail(`More than ${ROSTER_MAX} employees — payroll needs batching first.`, 500);
   // An 'exited' profile without a last day has nothing to pay this month.
-  return rows.filter((e) => !(e.status === 'exited' && !e.exitDate));
+  // Someone who left and came back is not in a month they were away all of.
+  return rows.filter((e) => !(e.status === 'exited' && !e.exitDate) && !(e.gaps?.length && notEmployedDays(month, e) === daysInMonth(month)));
 }
 
 const sortKeys = (v) => {
@@ -135,6 +137,7 @@ export async function gatherInputs(month) {
       employee: String(p.employee._id),
       joinDate: p.employee.joinDate || null,
       exitDate: p.employee.exitDate || null,
+      ...(p.employee.gaps?.length ? { gaps: p.employee.gaps } : {}),
       structure: String(p.structure._id),
       structureAt: p.structure.updatedAt ? new Date(p.structure.updatedAt).toISOString() : null,
       summary: p.summary,

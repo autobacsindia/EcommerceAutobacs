@@ -18,6 +18,8 @@ import AppError from '../../utils/AppError.js';
 import { isCompanyEmail } from '../../config/staff.js';
 import { recordHrAudit } from './audit.js';
 import { shapeEmployee } from './employeeService.js';
+import { isClockFree, startClocking } from './attendance/workPlan.js';
+import { istDate } from './attendance/time.js';
 import { createCompanyAccount } from '../staffService.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
@@ -93,6 +95,8 @@ export async function setEmployeeLogin(actor, employeeId, { user, rev, reason = 
   }
 
   const set = { user: login ? login._id : null };
+  // Being excused from clocking in belongs to an Admin login; it does not stay without one.
+  if (isClockFree(before.noClock) && login?.role !== 'admin') set.noClock = startClocking(before.noClock, istDate(new Date()));
   // Team is a snapshot of the login's team; fill it when the profile has none.
   if (login && !before.team && login.staff?.team) set.team = login.staff.team;
 

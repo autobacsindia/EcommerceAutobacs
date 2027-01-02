@@ -126,12 +126,14 @@ const clockEarly = (lastOut, end) => Math.max(0, floorMinute(end) - floorMinute(
  *                               The covered half never carries a late/early mark.
  * @param {string} [a.earlyOut]  approved "leave early" time, IST 'HH:mm'. Leaving at that minute or
  *                               later carries no early mark; it changes nothing else.
+ * @param {boolean}[a.noClock]   clocking in is not needed that day (workPlan.js): a working day is
+ *                               present whatever the punches say, with no marks.
  * @param {boolean}[a.holiday]
  * @param {string} a.today       IST date "now", to tell past days from today
  * @returns the AttendanceDay fields (without employee/locks)
  */
 export function computeDay({
-  date, shift = FALLBACK_SHIFT, punches = [], leave = null, holiday = false, today, onDuty = null, earlyOut = null,
+  date, shift = FALLBACK_SHIFT, punches = [], leave = null, holiday = false, today, onDuty = null, earlyOut = null, noClock = false,
 }) {
   const w = walkPunches(punches);
   const pending = punches.some((p) => p.status === 'pending_review');
@@ -152,7 +154,7 @@ export function computeDay({
   if (holiday || weeklyOff) status = hasWork ? 'holiday_worked' : (holiday ? 'holiday' : 'weekly_off');
   else if (leave?.halves >= 2) status = 'leave';
   else if (leave?.halves === 1) status = 'half_leave';
-  else if (od === 'full') status = 'present';
+  else if (od === 'full' || noClock) status = 'present';
   else if (!hasWork) status = od ? 'half_day' : 'absent';
   else if (!closed) status = 'present'; // still at work today
   else if (od) status = workedMinutes + odCredit >= shift.halfDayMinMinutes ? 'present' : 'half_day';
@@ -163,7 +165,7 @@ export function computeDay({
   // CLOCK MINUTE (seconds dropped): with a 09:00 start and 10 min grace, 09:10:59
   // is on time and 09:11 is late; with a 17:00 end, leaving at 16:50 is fine
   // and 16:49 is early. That is what the employee and HR read on the clock.
-  const workingDay = hasWork && (status === 'present' || status === 'half_day');
+  const workingDay = hasWork && !noClock && (status === 'present' || status === 'half_day');
   const { start, end } = shiftWindow(date, shift);
   // The on-duty half is spent elsewhere: arriving after it is not late, leaving for it is not early.
   const lateMinutes = workingDay && od !== 'full' && od !== 'first_half' ? clockLate(w.firstIn, start) : 0;
@@ -182,6 +184,7 @@ export function computeDay({
     shift: shift._id || null,
     status,
     onDuty: od,
+    noClock,
     firstIn: w.firstIn || null,
     lastOut: w.lastOut || null,
     workedMinutes,
@@ -194,6 +197,6 @@ export function computeDay({
     earlyMark,
     earlyAllowed,
     autoClosed: w.autoClosed,
-    needsReview: pending || (w.open && isPast),
+    needsReview: pending || (w.open && isPast && !noClock),
   };
 }

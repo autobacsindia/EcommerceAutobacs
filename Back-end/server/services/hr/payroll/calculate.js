@@ -21,6 +21,7 @@
  * Rounding: services/hr/payroll/money.js (one fraction per line, rounded once,
  * halves up).
  */
+import { notEmployedDays } from '../attendance/employment.js';
 import { ratio, applyRate, toHalfDays, fromHalfDays, rupees, dayText } from './money.js';
 
 export const EARNING_ADJUSTMENTS = Object.freeze(['bonus', 'arrears', 'other_earning', 'leave_encashment']);
@@ -42,17 +43,7 @@ export const daysInMonth = (month) => {
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
 };
 
-/** Days of `month` before `joinDate` or after `exitDate` ('YYYY-MM-DD' strings). */
-export function notEmployedDays(month, { joinDate, exitDate } = {}) {
-  const total = daysInMonth(month);
-  let first = 1;
-  let last = total;
-  if (joinDate && joinDate.slice(0, 7) === month) first = Number(joinDate.slice(8, 10));
-  else if (joinDate && joinDate.slice(0, 7) > month) return total;
-  if (exitDate && exitDate.slice(0, 7) === month) last = Number(exitDate.slice(8, 10));
-  else if (exitDate && exitDate.slice(0, 7) < month) return total;
-  return Math.max(0, total - Math.max(0, last - first + 1));
-}
+export { notEmployedDays };
 
 const line = (code, label, kind, amountPaise, calc, basis = {}) => ({
   code, label, kind, amountPaise, calc: String(calc).slice(0, 300), basis,
@@ -67,7 +58,7 @@ const daysOf = (v) => Math.max(0, Number(v) || 0);
  * @param {string} p.month 'YYYY-MM'
  * @param {object} p.structure SalaryStructure (lean)
  * @param {object} p.summary   monthAttendanceSummary(...)
- * @param {object} p.employee  { joinDate, exitDate }
+ * @param {object} p.employee  { joinDate, exitDate, gaps }
  * @param {object} p.rules     payrollRules(settings)
  * @param {Array}  p.adjustments live PayrollAdjustment rows of this month
  */

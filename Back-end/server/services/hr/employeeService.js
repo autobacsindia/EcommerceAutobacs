@@ -21,6 +21,13 @@ import {
 } from '../../utils/listQuery.js';
 import { recordHrAudit, diffFields } from './audit.js';
 import { getHrSettings } from './settings.js';
+import { isOwnRecord, OWN_RECORD_MESSAGE } from '../../middleware/hrAuth.js';
+import attendanceSetupRepository from '../../repositories/hr/attendanceSetupRepository.js';
+import { addDays, istDate } from './attendance/time.js';
+import {
+  changeShiftFrom, isClockFree, shiftIdOn, startClocking, stopClocking,
+} from './attendance/workPlan.js';
+import { recomputeDays } from './attendance/dayService.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const PAGE_MAX = 50;
@@ -38,6 +45,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function shapeEmployee(p) {
   if (!p) return null;
   const id = (v) => (v ? String(v) : null);
+  const today = istDate(new Date());
   return {
     id: String(p._id),
     user: id(p.user),
@@ -53,6 +61,7 @@ export function shapeEmployee(p) {
     employmentType: p.employmentType,
     joinDate: p.joinDate || null,
     exitDate: p.exitDate || null,
+    gaps: (p.gaps || []).map((g) => ({ from: g.from, to: g.to })),
     dob: p.dob || null,
     gender: p.gender || '',
     address: p.address || '',
@@ -69,7 +78,10 @@ export function shapeEmployee(p) {
       relation: p.emergencyContact?.relation || '',
       phone: p.emergencyContact?.phone || '',
     },
-    shift: id(p.shift),
+    // Today's shift, and the changes still to come.
+    shift: shiftIdOn(p, today) || null,
+    shiftChanges: (p.shiftChanges || []).filter((c) => c.from > today).map((c) => ({ from: c.from, shift: id(c.shift) })),
+    clockNeeded: !isClockFree(p.noClock),
     workSites: (p.workSites || []).map(String),
     anywhereAllowed: !!p.anywhereAllowed,
     manualAttendance: !!p.manualAttendance,
@@ -180,7 +192,6 @@ export function buildProfileSet(input = {}) {
   put('joinDate', optDate(input.joinDate, 'Joining date'));
   put('dob', optDate(input.dob, 'Date of birth'));
   put('manager', objId(input.manager, 'Manager'));
-  put('shift', objId(input.shift, 'Shift'));
   if (input.workSites !== undefined) {
     if (!Array.isArray(input.workSites) || input.workSites.length > 20) throw fail('Work sites must be a list (at most 20)', 400);
     set.workSites = input.workSites.map((s) => objId(s, 'Work site'));
@@ -310,7 +321,8 @@ export async function createEmployee(actor, input = {}, req = null) {
   }
 
   // `bank.x` dotted keys from buildProfileSet → nested object for create().
-  const doc = { onboarding, team, user: userId, createdBy: actor._id, employeeCode: await nextEmployeeCode() };
+  const firstShift = objId(input.shift, 'Shift');
+  const doc = { ...(firstShift ? { shift: firstShift } : {}), onboarding, team, user: userId, createdBy: actor._id, employeeCode: await nextEmployeeCode() };
   for (const [k, v] of Object.entries(set)) {
     if (k.startsWith('bank.')) (doc.bank ||= {})[k.slice(5)] = v;
     else doc[k] = v;
@@ -330,15 +342,63 @@ export async function createEmployee(actor, input = {}, req = null) {
   return shapeEmployee(created.toObject());
 }
 
+const SHIFT_BACK_DAYS = 31;
+const SHIFT_AHEAD_DAYS = 366;
+const shiftName = (s) => (s ? `${s.name} (${s.start}–${s.end})` : 'Company hours');
+
+/**
+ * The two settings kept by date: the shift (`shift`, from `shiftFrom`, today if not said)
+ * and whether clocking in is needed (`clockNeeded`). Days before the start keep what they had.
+ */
+async function planChanges(actor, before, input) {
+  const today = istDate(new Date());
+  const plan = { set: {}, changes: [], recomputeFrom: null };
+  if (input.shift !== undefined) {
+    const shift = objId(input.shift, 'Shift');
+    const from = optDate(input.shiftFrom, 'The start day') || today;
+    if (from < addDays(today, -SHIFT_BACK_DAYS) || from > addDays(today, SHIFT_AHEAD_DAYS)) {
+      throw fail(`The start day can be up to ${SHIFT_BACK_DAYS} days back or a year ahead`, 400);
+    }
+    // An older screen sends the shift with every save: no start day and the same shift = no change.
+    const same = !input.shiftFrom && shiftIdOn(before, today) === String(shift || '');
+    const next = same ? null : changeShiftFrom(before, shift, from);
+    if (next) {
+      // Moving your own start time back over days you worked would take your own late marks off.
+      if (from < today && isOwnRecord(actor, before)) throw fail(OWN_RECORD_MESSAGE, 403);
+      const oldId = shiftIdOn(before, from);
+      const [now, old] = await Promise.all([shift, oldId || null].map((s) => s && attendanceSetupRepository.findShiftById(s)));
+      if (shift && !now?.active) throw fail('That shift is not in use. Choose another one.', 400);
+      plan.set.shiftChanges = next;
+      plan.changes.push({ field: 'shift', from: shiftName(old), to: `${shiftName(now)} from ${from}` });
+      if (from <= today) plan.recomputeFrom = from;
+    }
+  }
+  if (input.clockNeeded !== undefined) {
+    const needed = input.clockNeeded !== false;
+    if (needed === isClockFree(before.noClock)) {
+      const login = before.user ? await userRepository.findLoginSummary(before.user) : null;
+      if (!needed && login?.role !== 'admin') throw fail('Only an Admin can be excused from clocking in.', 409);
+      plan.set.noClock = needed ? startClocking(before.noClock, today) : stopClocking(before.noClock, today);
+      plan.changes.push({ field: 'clockNeeded', from: !needed, to: needed });
+      if (!needed) plan.recomputeFrom ||= today;
+    }
+  }
+  return plan;
+}
+
 /** HR/admin: partial update with CAS on `rev`. Every change is audit-logged. */
 export async function updateEmployee(actor, employeeId, input = {}, { rev, reason = '', req = null } = {}) {
   if (rev === undefined || rev === null || !Number.isInteger(Number(rev))) throw fail('rev is required', 400);
   const set = buildProfileSet(input);
-  if (!Object.keys(set).length) throw fail('Nothing to change', 400);
+  const asked = Object.keys(set).length || input.shift !== undefined || input.clockNeeded !== undefined;
+  if (!asked) throw fail('Nothing to change', 400);
 
   const before = await employeeRepository.findById(employeeId);
   if (!before) throw fail('Employee not found', 404);
   if (before.status === 'exited') throw fail('This employee has left; their record is read-only', 409);
+  const plan = await planChanges(actor, before, input);
+  Object.assign(set, plan.set);
+  if (!Object.keys(set).length) return shapeEmployee(before); // the same shift as now: nothing to save
 
   const updated = await employeeRepository.updateIfRev(employeeId, Number(rev), set, actor._id);
   if (!updated) throw fail('This profile was changed by someone else since you opened it. Reload and try again.', 409);
@@ -354,10 +414,13 @@ export async function updateEmployee(actor, employeeId, input = {}, { rev, reaso
     'bank.upiEnc': before.bank?.hasUpi ? 'set' : '',
     'bank.hasUpi': !!before.bank?.hasUpi,
   };
+  const { shiftChanges: _s, noClock: _n, ...rest } = set; // said in words by plan.changes
   await recordHrAudit({
     action: 'employee.updated', entity: 'EmployeeProfile', entityId: updated._id, subject: updated._id, actor, reason, req,
-    changes: diffFields(auditView(flatBefore), auditView(set)),
+    changes: [...diffFields(auditView(flatBefore), auditView(rest)), ...plan.changes],
   });
+  // Days already gone that the change reaches, and today, are worked out again.
+  if (plan.recomputeFrom) await recomputeDays(updated._id, plan.recomputeFrom, istDate(new Date()), { storedOnly: true });
   return shapeEmployee(updated);
 }
 
