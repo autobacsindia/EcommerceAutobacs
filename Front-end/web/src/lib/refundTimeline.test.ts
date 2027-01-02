@@ -8,7 +8,7 @@ const ROOT = path.resolve(__dirname, '..');
  * say 3–5, 5–7 and 7–10. This reads the source for any other range of days next to the
  * word "refund", so a different promise cannot come back unnoticed.
  */
-const DAYS = /(\d+)\s*(?:-|–|—|to|&ndash;)\s*(\d+)\**\s*(?:(?:business|working|bank|calendar)\s+)?days?\b/gi;
+const DAYS = /\ba few (?:business|working|bank) days\b|(\d+)\s*(?:-|–|—|to|&ndash;)\s*(\d+)\**\s*(?:(?:business|working|bank|calendar)\s+)?days?\b/gi;
 /** Ranges that sit beside a refund but time something else. */
 const NOT_THE_REFUND = /bank returns it|inspecting the items|review it \(target/i;
 
@@ -35,7 +35,7 @@ function sourceFiles(dir: string): string[] {
 
 describe('refund time', () => {
   it('spots the old wording, and leaves delivery times and bank reversals alone', () => {
-    for (const old of ['Refunds take 5–7 business days', 'refund within 3-5 days', 'your refund: 7 to 10 working days']) {
+    for (const old of ['Refunds take 5–7 business days', 'refund within 3-5 days', 'your refund: 7 to 10 working days', 'We have refunded you. It can take a few working days']) {
       expect(wrongRefundTimes(old)).toHaveLength(1);
     }
     expect(wrongRefundTimes('Refunds take 5–9 business days')).toEqual([]);
