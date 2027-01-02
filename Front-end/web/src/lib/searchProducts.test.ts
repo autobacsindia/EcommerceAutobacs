@@ -42,6 +42,21 @@ describe('searchProducts', () => {
       .toBe(searchQueryKey(toSearchParamRecord({ q: ['a', 'ignored'], sort: 'x' })));
   });
 
+  it('ignores tracking tags, which some in-app browsers hide from the page', () => {
+    // Regression: the server saw fbclid, the page did not, so its results were dropped (React #418).
+    expect(searchQueryKey({ q: 'thar', fbclid: 'abc', utm_source: 'ig', gclid: 'x' })).toBe(searchQueryKey({ q: 'thar' }));
+  });
+
+  it('counts every param the product query reads as part of the search', () => {
+    const read = new Set<string>();
+    const spy = new Proxy({} as Record<string, string | undefined>, {
+      get: (_t, key) => { read.add(String(key)); return undefined; },
+    });
+    buildSearchProductsQuery(spy, 1);
+    expect(read.size).toBeGreaterThan(5);
+    for (const key of read) expect(searchQueryKey({ [key]: 'x' })).toBe(`${key}=x`);
+  });
+
   it('normalizes a partial or broken body to safe defaults', () => {
     expect(normalizeSearchResponse(null)).toEqual({ products: [], total: 0, hasNext: false, relaxed: false, corrections: [], correctedQuery: null, suggestedProducts: [] });
     expect(normalizeSearchResponse({ products: 'nope', total: '5' }).total).toBe(0);
