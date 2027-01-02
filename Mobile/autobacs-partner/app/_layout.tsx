@@ -143,6 +143,8 @@ function Gate() {
   if (phase === 'signedIn' && !account) {
     return (
       <Screen edges={['top', 'bottom']} scroll={false} contentStyle={{ padding: 16 }}>
+        {/* Without it the phone's clock and battery are white on this light page. */}
+        <StatusBar style={currentLook().scheme === 'dark' ? 'light' : 'dark'} />
         <Logo size={36} style={{ marginTop: 8 }} />
         <ErrorState message={errorMessage(accountError)} onRetry={retryAccount} />
         <Button label="Sign out" variant="ghost" onPress={() => void signOut()} />

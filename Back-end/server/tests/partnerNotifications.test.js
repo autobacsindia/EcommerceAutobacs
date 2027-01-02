@@ -129,6 +129,20 @@ describe('partner Updates feed', () => {
     expect(res.body.notifications.map((x) => x.kind)).toEqual(['payment']);
   });
 
+  test('an enquiry asks for a price only while MY answer is missing', async () => {
+    const me = await makeSupplier();
+    const other = await makeSupplier();
+    const row = (s, repliedAt = null) => ({ supplier: s._id, name: s.name, repliedAt });
+    const open = await enquiry(me.supplier, { suppliers: [row(other.supplier, ago(1)), row(me.supplier)], status: 'replied' });
+    const replied = await enquiry(me.supplier, { suppliers: [row(other.supplier), row(me.supplier, ago(1))], status: 'replied' });
+    const closed = await enquiry(me.supplier, { status: 'closed', closedAt: new Date() });
+    const rows = (await me.api.get('/notifications')).body.notifications;
+    const bodyOf = (e) => rows.find((x) => x.id === `enquiry:${e._id}`).body;
+    expect(bodyOf(open)).toMatch(/reply with your price\.$/);
+    expect(bodyOf(replied)).toMatch(/you replied\.$/);
+    expect(bodyOf(closed)).toMatch(/closed\.$/);
+  });
+
   test('seen: unread drops to 0, repeats are harmless, and the marker never moves back', async () => {
     const me = await makeSupplier();
     await enquiry(me.supplier);

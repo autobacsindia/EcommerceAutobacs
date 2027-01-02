@@ -189,11 +189,12 @@ export function StockCard({ listing }: { listing: Listing }) {
           </View>
         </View>
       ) : (
+        // Grow from each label's own width (not equal thirds), so "Received" is never cut to "Recei…".
         <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
-          <Button small label="Received" icon="add" variant="outline" style={{ flex: 1 }} onPress={() => open('in')} />
-          <Button small label="Sold" icon="remove" variant="outline" style={{ flex: 1 }} onPress={() => open('out')} />
-          <Button small label="Count" icon="calculator-outline" variant="outline" style={{ flex: 1 }} onPress={() => open('count')} />
-          {multi && listing.stock.qty > 0 ? <Button small label="Move" icon="swap-horizontal" variant="outline" style={{ flex: 1 }} onPress={() => open('transfer')} /> : null}
+          <Button small label="Received" icon="add" variant="outline" style={{ flexGrow: 1 }} onPress={() => open('in')} />
+          <Button small label="Sold" icon="remove" variant="outline" style={{ flexGrow: 1 }} onPress={() => open('out')} />
+          <Button small label="Count" icon="calculator-outline" variant="outline" style={{ flexGrow: 1 }} onPress={() => open('count')} />
+          {multi && listing.stock.qty > 0 ? <Button small label="Move" icon="swap-horizontal" variant="outline" style={{ flexGrow: 1 }} onPress={() => open('transfer')} /> : null}
         </View>
       )}
 
