@@ -14,11 +14,12 @@ export default function VisitChoiceSettings() {
     <div className="mt-4 space-y-3 font-display leading-relaxed text-ink/70" data-testid="visit-choice-settings">
       <h3 className="font-semibold text-ink">Remembering your visit</h3>
       <p>
-        We count how the shop is used: pages, searches, products, the cart and the steps of checkout. We never
+        We count how the shop is used: which pages are opened, in what order and for how long, searches, products, the
+        cart and the steps of checkout. We never
         record passwords, card or bank details, or what you type in forms.
       </p>
       <p>
-        <strong className="text-ink">If you say OK</strong>, we save a random number in your browser so we can tell
+        <strong className="text-ink">If you accept</strong>, we save a random number in your browser so we can tell
         that visits are from the same person, and when you log in we link them to your account. Our team may use this
         to help you finish an order. We delete each visit after 90 days. A tool called PostHog also receives how you
         use the site.
@@ -32,7 +33,7 @@ export default function VisitChoiceSettings() {
         website also uses. You can block those in your browser settings.
       </p>
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Remember my visits">
-        <button type="button" aria-pressed={choice === 'yes'} onClick={() => setVisitChoice('yes')} className={button(choice === 'yes')}>OK, remember my visits</button>
+        <button type="button" aria-pressed={choice === 'yes'} onClick={() => setVisitChoice('yes')} className={button(choice === 'yes')}>Accept</button>
         <button type="button" aria-pressed={choice === 'no'} onClick={() => setVisitChoice('no')} className={button(choice === 'no')}>No thanks</button>
       </div>
       {choice === 'no' && <p role="status" className="text-sm">Saved. We do not remember your visits.</p>}

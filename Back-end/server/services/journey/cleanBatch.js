@@ -38,7 +38,7 @@ function detail(kind, e) {
       const p = typeof e.p === 'string' && e.p.startsWith('/') ? pagePath(e.p) : '';
       return p && !isStaffPath(p) ? { p } : null;
     }
-    case 'product': case 'cart_add': case 'cart_remove': {
+    case 'product': case 'cart_add': case 'cart_remove': case 'wish_add': {
       const id = objectId(e.id);
       return id ? { id } : null;
     }
@@ -51,7 +51,7 @@ function detail(kind, e) {
     case 'pay_fail': return { o: objectId(e.o), r: code(e.r) || 'unknown' };
     case 'login_fail': case 'signup_fail': return { r: code(e.r) || 'unknown' };
     case 'error': return { f: code(e.f, 20) || 'unknown', r: code(e.r) };
-    case 'contact': return { r: code(e.r, 20) };
+    case 'contact': case 'pay_method': return { r: code(e.r, 20) };
     default: return {};
   }
 }

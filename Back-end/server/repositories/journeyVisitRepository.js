@@ -31,6 +31,22 @@ class JourneyVisitRepository {
     return JourneyVisit.aggregate(pipeline).option({ maxTimeMS, allowDiskUse: true });
   }
 
+  /**
+   * Newest first, after the visit `after` (keyset). Sorted in memory on purpose: the date
+   * range keeps it small, and only `limit` rows are ever held.
+   */
+  async listVisits({ match, after, limit }) {
+    const all = [match, { steps: { $exists: true } }];
+    if (after) {
+      const last = await JourneyVisit.findById(after, { start: 1, day: 1 }).lean();
+      if (!last) return [];
+      all.push({ day: { $lte: last.day } }, { $or: [{ start: { $lt: last.start } }, { start: last.start, _id: { $lt: after } }] });
+    }
+    return JourneyVisit.find({ $and: all }, {
+      start: 1, seconds: 1, device: 1, source: 1, type: 1, exitArea: 1, reason: 1, steps: 1,
+    }).sort({ start: -1, _id: -1 }).limit(limit).lean().maxTimeMS(10_000);
+  }
+
   /** What became of website orders: Map of id → paymentStatus. */
   async paymentStatusOf(orderIds) {
     if (!orderIds.length) return new Map();

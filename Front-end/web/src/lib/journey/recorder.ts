@@ -12,9 +12,9 @@ import apiClient from '@/lib/api';
 import { apiOrigin } from '@/lib/live/apiOrigin';
 import { cleanPath, cleanText } from '@/lib/trackingPrivacy';
 import { onChoiceChange, visitChoice } from './choice';
-import { startNotes, type Note } from './notes';
+import { note as leaveNote, startNotes, type Note } from './notes';
 import { openedOn, visitSource } from './source';
-import { currentVisit, forgetVisit, randomId, type VisitIds } from './visitIds';
+import { currentVisit, forgetVisit, IDLE_MS, randomId, type VisitIds } from './visitIds';
 
 const SEND_AFTER_MS = 5_000;
 const MAX_BACKOFF_MS = 5 * 60_000;
@@ -43,6 +43,7 @@ export function startRecorder(initialUser: string | null): Recorder {
   let sending = false;
   let stopped = false;
   let firstVisit: string | null = null;
+  let lastNote = 0;
 
   /** Notes of one visit (a visit can end while notes are waiting), as the server reads them. */
   function nextBatch(): { body: string; sent: Queued[] } | null {
@@ -135,6 +136,7 @@ export function startRecorder(initialUser: string | null): Recorder {
     if (typeof d.q === 'string') d.q = cleanText(d.q).slice(0, 200);
     const ids = currentVisit(note.at);
     firstVisit ??= ids.visit;
+    lastNote = note.at;
     queue.push({ ...ids, n0: count++, note: { ...note, d } });
     if (queue.length > MAX_QUEUE) queue.shift();
     schedule(SEND_AFTER_MS);
@@ -147,7 +149,15 @@ export function startRecorder(initialUser: string | null): Recorder {
     if (known) forgetOnServer(known);
   });
 
-  const onHidden = () => { if (document.visibilityState === 'hidden') sendNow(); };
+  /**
+   * The page went out of sight (closed, or another tab): that ends the time spent on it.
+   * Not when the visit is already over, or closing an old tab would start a new one.
+   */
+  const onHidden = () => {
+    if (document.visibilityState !== 'hidden') return;
+    if (lastNote && Date.now() - lastNote < IDLE_MS) leaveNote('hide');
+    sendNow();
+  };
   document.addEventListener('visibilitychange', onHidden);
   window.addEventListener('pagehide', sendNow);
 

@@ -12,6 +12,7 @@ import {
   INTEREST_PRODUCTS, MAX_ERRORS, MAX_PRODUCTS, MAX_SEARCHES, STAGE, VISIT_KEEP_DAYS,
 } from '../../config/journey.js';
 import { istDay } from './istDay.js';
+import { actionsOf, leavingOf, routeOf, stepsOf, trimSteps } from './leaving.js';
 import { visitType } from './visitType.js';
 
 const DAY_MS = 86_400_000;
@@ -28,7 +29,8 @@ export function foldVisit({ visit, events: raw, meta, order = null }) {
   const events = raw
     .filter((e) => !seen.has(e.i) && seen.add(e.i))
     .sort((a, b) => a.at - b.at);
-  if (!events.length) return null;
+  // Only a tab being closed, long after the visit it belonged to: not a visit.
+  if (!events.some((e) => e.k !== 'hide')) return null;
 
   const pages = events.filter((e) => e.k === 'page');
   const views = {};
@@ -93,6 +95,9 @@ export function foldVisit({ visit, events: raw, meta, order = null }) {
   const start = events[0].at;
   const end = events.at(-1).at;
   const visitor = meta.visitor || null;
+  const steps = stepsOf(events);
+  const seconds = steps.reduce((sum, s) => sum + (s.sec ?? 0), 0);
+  const judged = events.map((e) => (e.k === 'error' ? { ...e, technical: !REFUSED.test(e.r) } : e));
   const doc = {
     _id: visit,
     day: istDay(start),
@@ -108,6 +113,11 @@ export function foldVisit({ visit, events: raw, meta, order = null }) {
     landing: pages[0]?.p ?? '',
     exit: pages.at(-1)?.p ?? '',
     pages: pages.length,
+    steps: trimSteps(steps),
+    seconds,
+    route: routeOf(pages),
+    did: actionsOf(events),
+    ...leavingOf({ events: judged, stage, signedIn, seconds }),
     pageList: [...new Set(pages.map((e) => e.p))].slice(0, MAX_PRODUCTS),
     products: viewed,
     views: Object.values(views).reduce((sum, n) => sum + n, 0),
