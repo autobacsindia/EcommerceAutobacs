@@ -130,7 +130,7 @@ export default function AddressesScreen() {
   return (
     <ScrollView style={s.screen} contentContainerStyle={{ padding: spacing.lg, paddingBottom: insets.bottom + spacing.xxl, gap: spacing.md }}>
       {list.length === 0 && (
-        <EmptyState icon="location-outline" title="No saved addresses" body="Save your home or office address to check out faster on the website." />
+        <EmptyState icon="location-outline" title="No saved addresses" body="Save your home or office address to check out faster." />
       )}
       {list.map((a, i) => (
         <View key={`${a.postalCode}-${i}`} style={s.card}>
