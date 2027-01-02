@@ -50,14 +50,18 @@ export const minimumsToShow = () => ({
 /** Days a figure from Google Analytics may be shown after the last day it covers. */
 export const FIGURE_VALID_DAYS = 8;
 
+/** The figure we fetch ourselves every hour is dropped sooner: two missed days is a fault, not a week off. */
+export const AUTO_FIGURE_VALID_DAYS = 3;
+
 /** Is a figure whose last day is `day` (YYYY-MM-DD, India) still true to say today? */
-export const isCurrentFigure = (day, now = Date.now()) => {
+export const isCurrentFigure = (day, now = Date.now(), validDays = FIGURE_VALID_DAYS) => {
   const start = /^\d{4}-\d{2}-\d{2}$/.test(day ?? '') ? Date.parse(`${day}T00:00:00+05:30`) : NaN;
   const ageDays = (Number(now) - start) / (24 * 60 * 60 * 1000);
-  return ageDays >= 0 && ageDays < FIGURE_VALID_DAYS + 1; // NaN: false
+  return ageDays >= 0 && ageDays < validDays + 1; // NaN: false
 };
 
 /**
+ * Used when services/presence/weeklyVisitors.js has no current figure of its own.
  * "12,912 people visited in the last 7 days" — a REAL figure, copied from Google Analytics
  * (Active users, last 7 days) into WEEKLY_VISITORS as `<people>@<last day covered>`, e.g.
  * `12912@2026-12-22`. Anything else, a future day, or a figure too old to still be "the
