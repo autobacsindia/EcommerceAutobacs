@@ -156,4 +156,13 @@ describe('Order life cycle: asking how it went', () => {
     expect([await due(), await soup()]).toEqual([[], []]);
     expect(await OrderLifeCycle.countDocuments()).toBe(1);
   });
+
+  it('an order from more than a year ago is no longer on the list', async () => {
+    const idFrom = (days) => mongoose.Types.ObjectId.createFromTime(Math.floor(Date.now() / 1000) - days * 24 * 3600);
+    const rec = (_id) => ({ _id, rev: 1, feedback: null, call: { handoverDate: day(-1), fitting: false } });
+    const [recent, old] = [idFrom(360), idFrom(370)];
+    await OrderLifeCycle.collection.insertMany([rec(recent), rec(old)]);
+    const { default: repo } = await import('../repositories/orderLifeCycleRepository.js');
+    expect((await repo.awaitingFeedback(day(0), null, 50)).map((r) => String(r._id))).toEqual([String(recent)]);
+  });
 });

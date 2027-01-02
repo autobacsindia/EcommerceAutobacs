@@ -1,7 +1,11 @@
+import mongoose from 'mongoose';
 import OrderLifeCycle from '../models/OrderLifeCycle.js';
+import { FEEDBACK_MAX_AGE_DAYS } from '../config/lifeCycle.js';
 
 /** Life-cycle records, keyed by order id. Data access only; rules in services/lifeCycle/. */
 const MAX_HISTORY = 100;
+/** The smallest id an order placed within the feedback window can have: an id starts with its own time. */
+const oldestToAsk = () => mongoose.Types.ObjectId.createFromTime(Math.floor(Date.now() / 1000) - FEEDBACK_MAX_AGE_DAYS * 24 * 3600);
 
 const orderLifeCycleRepository = {
   findByOrder: (orderId) => OrderLifeCycle.findById(orderId).lean(),
@@ -10,11 +14,11 @@ const orderLifeCycleRepository = {
     ? OrderLifeCycle.find({ _id: { $in: orderIds } }).select('-history').limit(orderIds.length).lean()
     : Promise.resolve([])),
   /**
-   * Called, the agreed day reached, and nobody has asked how it went. One page on _id,
-   * which every record has; the rows left after the filter are the few still open.
+   * Called, the agreed day reached, and nobody has asked how it went. One page on _id, read
+   * from the start of the window only: without it every record ever made is read each time.
    */
   awaitingFeedback: (today, afterId, limit) => OrderLifeCycle.find({
-    feedback: null, 'call.handoverDate': { $gt: '', $lte: today }, ...(afterId ? { _id: { $gt: afterId } } : {}),
+    feedback: null, 'call.handoverDate': { $gt: '', $lte: today }, _id: { $gt: afterId || oldestToAsk() },
   }).sort({ _id: 1 }).limit(limit).select('-history').lean(),
   /**
    * Compare-and-set on `rev` (0 = there was no record). The new record, or null when
