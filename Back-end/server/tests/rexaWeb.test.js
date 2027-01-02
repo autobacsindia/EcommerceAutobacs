@@ -297,6 +297,15 @@ describe('Rexa website chat', () => {
     expect(evs.some((e) => e.event === 'orders')).toBe(false);
   });
 
+  it('finds the shopper\'s order when its own number starts with AB', async () => {
+    const s = await shopper();
+    const order = await orderFor(s.user._id, { _id: new mongoose.Types.ObjectId('6956f0a1c2d3e4f5abfdcbf9') });
+    api.script.push(useTool('my_orders', { order_number: 'ABFDCBF9' }));
+    api.script.push(text('Your order has shipped. '));
+    const evs = events((await s.ask({ message: 'where is ABFDCBF9' })).body);
+    expect(evs.find((e) => e.event === 'orders')?.data.orders).toEqual([{ ref: orderRef(order), href: `/orders/${order._id}` }]);
+  });
+
   it('a signed-in shopper sees only their own orders, whatever number they type', async () => {
     const s = await shopper();
     const mine = await orderFor(s.user._id);

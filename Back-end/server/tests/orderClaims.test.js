@@ -163,6 +163,24 @@ describe('Order claims', () => {
       await head.post('/match', { orderRef: tail(order) }).expect(403);
     });
 
+    // The short number is the end of the order's id, so about 1 in 256 starts with AB itself.
+    test('finds an order whose own number starts with AB, with or without the prefix', async () => {
+      const order = await makeOrder({ _id: new mongoose.Types.ObjectId('6956f0a1c2d3e4f5abfdcbf9') });
+      for (const orderRef of ['ABFDCBF9', 'abfdcbf9', '#ABFDCBF9', 'AB-ABFDCBF9', 'ABABFDCBF9', 'ab abfdcbf9', id(order), `AB-${id(order)}`]) {
+        const { body } = await nevin.post('/match', { orderRef }).expect(200);
+        expect({ orderRef, by: body.by, ids: body.orders.map((o) => o.id) }).toEqual({ orderRef, by: 'order', ids: [id(order)] });
+      }
+    });
+
+    test('an old website number is still found with the AB prefix', async () => {
+      const five = await makeOrder({ wpId: 54321 });
+      const six = await makeOrder({ wpId: 123456 });
+      for (const [orderRef, o] of [['54321', five], ['AB-54321', five], ['AB54321', five], ['AB-123456', six], ['ab 123456', six]]) {
+        const { body } = await nevin.post('/match', { orderRef }).expect(200);
+        expect({ orderRef, ids: body.orders.map((x) => x.id) }).toEqual({ orderRef, ids: [id(o)] });
+      }
+    });
+
     test('an order ID links the order; no match, or only a phone, is accepted without one', async () => {
       const order = await makeOrder();
       expect((await claimed(nevin, { orderRef: tail(order) })).order.id).toBe(id(order));

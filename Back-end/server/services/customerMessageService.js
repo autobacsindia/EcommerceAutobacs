@@ -14,6 +14,7 @@ import orderRepository from '../repositories/orderRepository.js';
 import userRepository from '../repositories/userRepository.js';
 import { and, escapeRegex, isObjectId, istDayStart, istRange, keysetPage, plainQuery } from '../utils/listQuery.js';
 import { toE164India } from '../utils/identity.js';
+import { stripOrderPrefix } from '../utils/orderRef.js';
 import { EVENT_LABELS as WHATSAPP_EVENT_LABELS } from './whatsapp/whatsappStatusService.js';
 import { orderRefOf } from './customerMessageLog.js';
 
@@ -113,7 +114,7 @@ export function orderClause(raw) {
   const q = String(raw ?? '').trim().slice(0, 40);
   if (!q) return null;
   if (isObjectId(q)) return { orderId: new mongoose.Types.ObjectId(q) };
-  const tail = q.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^AB/, '');
+  const tail = stripOrderPrefix(q.toUpperCase().replace(/[^A-Z0-9]/g, ''));
   // Nothing an order reference could be: match nothing, rather than everything.
   if (!/^[0-9A-F]{8}$/.test(tail)) return { orderRef: '(no such order)' };
   return { orderRef: `AB-${tail}` };

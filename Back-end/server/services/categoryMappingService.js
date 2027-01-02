@@ -18,21 +18,23 @@ class CategoryMappingService {
     try {
       const categories = await categoryRepository.find({});
 
-      // Build cache with multiple lookup keys
-      categories.forEach(category => {
-        // Add by ID
-        this.categoryCache.set(category._id.toString(), category);
-
-        // Add by slug
-        this.categoryCache.set(category.slug.toLowerCase(), category);
-
-        // Add by name
-        this.categoryCache.set(category.name.toLowerCase(), category);
-
-        // Add normalized name (remove special characters)
-        const normalizedName = category.name.toLowerCase().replace(/[^a-z0-9]/g, '');
-        this.categoryCache.set(normalizedName, category);
-      });
+      // One map holds ids, slugs and names, so two categories can claim one key. A
+      // switched-off duplicate NAMED "suspension" (slug suspension-3) took the
+      // "suspension" key from the live department, whose page then showed 2 products
+      // instead of over 100. First claim wins, in this order: ids, then live categories before
+      // switched-off ones, and for each of those slugs before names.
+      const claim = (key, category) => {
+        if (key && !this.categoryCache.has(key)) this.categoryCache.set(key, category);
+      };
+      categories.forEach((category) => claim(category._id.toString(), category));
+      for (const live of [true, false]) {
+        const group = categories.filter((category) => (category.isActive !== false) === live);
+        group.forEach((category) => claim(category.slug.toLowerCase(), category));
+        group.forEach((category) => {
+          claim(category.name.toLowerCase(), category);
+          claim(category.name.toLowerCase().replace(/[^a-z0-9]/g, ''), category);
+        });
+      }
 
       if (process.env.NODE_ENV !== 'test') {
         console.log(`📚 Category mapping service initialized with ${categories.length} categories`);

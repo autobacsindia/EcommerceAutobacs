@@ -55,6 +55,8 @@ const OLD_MENU = [
   // Added Jan 2027: everything in the HR panel, so an admin can run HR when HR is away.
   '/hr', '/hr/leave', '/hr/fixes', '/hr/reasons', '/hr/late-early', '/hr/workflows', '/hr/employees', '/hr/payroll',
   '/hr/announcements', '/hr/history', '/hr/leave-types', '/hr/holidays', '/hr/rules', '/hr/settings',
+  // Added Jan 2027: department Google accounts and who may use them.
+  '/admin/google-accounts',
 ];
 
 const hrefs = allAdminNavItems().map((i) => i.href);
