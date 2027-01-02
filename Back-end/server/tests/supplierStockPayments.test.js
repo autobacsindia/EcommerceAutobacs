@@ -52,6 +52,9 @@ const { default: User } = await import('../models/User.js');
 const { default: Order } = await import('../models/Order.js');
 const { default: PaymentRequest } = await import('../models/PaymentRequest.js');
 const { default: Supplier } = await import('../models/Supplier.js');
+const { default: FeatureFlag } = await import('../models/FeatureFlag.js');
+const { default: cacheService } = await import('../services/cacheService.js');
+const { featureCacheKey } = await import('../config/featureFlags.js');
 const { default: ChatMessage } = await import('../models/ChatMessage.js');
 const { default: ChatChannel } = await import('../models/ChatChannel.js');
 const { default: orderStatusService } = await import('../services/orderStatusService.js');
@@ -400,6 +403,29 @@ describe('Supplier payment not for one order (stock)', () => {
     const order = await paidOrder();
     const res = await procurement.session.form('/payment-requests/supplier', { orderId: String(order._id), amount: 500, supplierId: s.id });
     expect(res.status).toBe(400);
+  });
+
+  it('the order life cycle: a payment for a customer goes through the order; stock says so; an old app still works', async () => {
+    const s = await addSupplier();
+    expect((await stock(procurement.session, { supplierId: s.id, forCustomerOrder: 'yes' })).status).toBe(201); // switched off: as before
+    await FeatureFlag.findOneAndUpdate({ app: 'team-panel', key: 'life-cycle' }, { enabled: true }, { upsert: true });
+    await cacheService.delete(featureCacheKey('team-panel'));
+    try {
+      const yes = await stock(sales.session, { supplierId: s.id, forCustomerOrder: 'yes' });
+      expect([yes.status, yes.body.message]).toEqual([409, expect.stringMatching(/Procurement raises it from that order/)]);
+      expect((await stock(procurement.session, { supplierId: s.id, forCustomerOrder: 'maybe' })).status).toBe(400);
+      expect(await PaymentRequest.countDocuments()).toBe(1);
+      const noteOf = async (fields) => {
+        const res = await stock(procurement.session, { supplierId: s.id, ...fields });
+        expect(res.status).toBe(201);
+        return (await PaymentRequest.findById(res.body.request.id).lean()).history[0].note;
+      };
+      expect(await noteOf({ forCustomerOrder: 'no' })).toMatch(/not for a customer's order/);
+      expect(await noteOf({})).toMatch(/not asked whether/);
+    } finally {
+      await FeatureFlag.deleteMany({});
+      await cacheService.delete(featureCacheKey('team-panel'));
+    }
   });
 });
 

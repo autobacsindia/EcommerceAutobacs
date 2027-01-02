@@ -10,6 +10,7 @@ import {
   CHANNELS, PAYMENT_METHODS, type PastSale, type PastSaleSeller, type Viewer,
 } from './types';
 import { DateField } from '@/components/ui/DateField';
+import { useFeature } from '@/lib/features/useFeature';
 
 const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100';
 const label = 'mb-1 block text-xs font-medium text-gray-700';
@@ -90,6 +91,7 @@ export default function PastSaleForm({ sale, viewer, onDone, onCancel }: {
   onCancel: () => void;
 }) {
   const queryClient = useQueryClient();
+  const lifeCycleOn = useFeature('team-panel', 'life-cycle', false);
   const [f, setF] = useState(() => ({
     saleDate: sale?.saleDate || '',
     invoiceNo: sale?.invoiceNo || '',
@@ -175,6 +177,11 @@ export default function PastSaleForm({ sale, viewer, onDone, onCancel }: {
   return (
     <form onSubmit={submit} className="space-y-5 rounded-xl border border-blue-200 bg-blue-50/30 p-4 sm:p-5" aria-label={sale ? 'Edit past sale' : 'Add a past sale'}>
       <h2 className="text-base font-semibold text-gray-900">{sale ? 'Edit past sale' : 'Add a past sale'}</h2>
+      {!sale && lifeCycleOn && (
+        <p role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          Only for a sale that is already finished. If anything still has to be billed, packed, sent or fitted, log it as an order instead. Nobody is asked to do anything for a past sale.
+        </p>
+      )}
 
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-sm"><span className={label}>Sale date *</span>
