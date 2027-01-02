@@ -146,6 +146,14 @@ export const returnPaths = {
 
 // ── suppliers ────────────────────────────────────────────────────────────────
 
+/** Where a supplier is: staff only, customers read `shipsFromCity`. `place` may be ''. */
+export type SupplierLocation = { stateCode: string; state: string; districtCode: string; district: string; place: string };
+export type NamedPlace = { code: string; name: string; aka?: string[] };
+/** GET /suppliers/locations: every state and union territory with its districts. */
+export type SupplierLocations = { states: (NamedPlace & { districts: NamedPlace[] })[]; canAdd: boolean };
+/** GET /suppliers/locations/places?district=: its towns, each with the city a customer would read. */
+export type DistrictPlaces = { places: { name: string; aka: string[]; added?: boolean; customerCity: string }[]; customerCity: string };
+
 export type SupplierMethod = 'bank' | 'upi' | 'none';
 export type SupplierPayInput = {
   method: SupplierMethod; upiId: string; accountName: string; accountNumber: string; ifsc: string; swift: string; bankName: string;
@@ -154,10 +162,14 @@ export type SupplierInput = {
   name: string; contactPerson: string; phone: string; email: string; gstin: string; address: string; notes: string;
   /** The city their parcels leave from; customers may read it. Sent only when known or picked. */
   shipsFromCity?: string;
+  /** Sent only when it was changed here; null clears it. The server sets `shipsFromCity` from it. */
+  location?: Pick<SupplierLocation, 'stateCode' | 'districtCode' | 'place'> | null;
   payment: SupplierPayInput;
 };
 /** GET /suppliers/:id — `payment.accountNumber` is filled only for those who edit suppliers (procurement, admin). */
-export type SupplierFull = SupplierInput & {
+export type SupplierFull = Omit<SupplierInput, 'location'> & {
+  /** Missing from an older server; null when none was chosen. */
+  location?: SupplierLocation | null;
   id: string;
   active: boolean;
   payment: SupplierPayInput & { accountMasked: string };
@@ -218,6 +230,10 @@ export interface SupplyApi {
   raiseReturn(body: RaiseBody): Promise<{ id: string; ref: string }>;
 
   supplier(id: string): Promise<SupplierFull>;
+  supplierLocations(): Promise<SupplierLocations>;
+  districtPlaces(districtCode: string): Promise<DistrictPlaces>;
+  /** A town the list does not have; already there by any spelling = the saved one comes back. */
+  addSupplierPlace(body: { stateCode: string; districtCode: string; name: string }): Promise<{ name: string }>;
   createSupplier(body: SupplierInput): Promise<SupplierFull>;
   updateSupplier(id: string, body: SupplierInput): Promise<SupplierFull>;
   setSupplierActive(id: string, active: boolean): Promise<void>;
@@ -268,6 +284,9 @@ export function createSupplyApi({ http, isWeb = false }: { http: Http; isWeb?: b
     },
 
     supplier: async (id) => (await http.get<{ supplier: SupplierFull }>(`${S}/${enc(id)}`)).supplier,
+    supplierLocations: () => http.get<SupplierLocations>(`${S}/locations`),
+    districtPlaces: (code) => http.get<DistrictPlaces>(`${S}/locations/places?district=${enc(code)}`),
+    addSupplierPlace: async (body) => (await http.post<{ place: { name: string } }>(`${S}/locations/places`, body)).place,
     createSupplier: async (body) => (await http.post<{ supplier: SupplierFull }>(S, body)).supplier,
     updateSupplier: async (id, body) => (await http.put<{ supplier: SupplierFull }>(`${S}/${enc(id)}`, body)).supplier,
     async setSupplierActive(id, active) {

@@ -16,6 +16,7 @@
  * in api/desk.ts; refunds, return refunds and supplier payments in api/money.ts.)
  */
 import type { SupplierRating } from './supplierFeedback';
+import type { SupplierLocation } from './supply';
 import type { ListQuery } from '../lib/listFilters';
 import type { SalesTypeView, typeChangeBody } from '../lib/shipBeforePay';
 import type { Http } from './http';
@@ -213,6 +214,8 @@ export type SupplierRow = {
   gstin?: string;
   /** The city their parcels leave from. */
   shipsFromCity?: string;
+  /** Where they are: state, district, town. */
+  location?: SupplierLocation | null;
   active: boolean;
   /** Never the full account number: the list drops it (see `listRow`). */
   payment?: { method?: string; accountMasked?: string; upiId?: string; bankName?: string } | null;
@@ -234,7 +237,7 @@ export type SupplierStatus = 'active' | 'inactive' | 'all';
 export function listRow(s: SupplierRow & { payment?: Record<string, unknown> | null }): SupplierRow {
   const p = s.payment;
   return {
-    id: s.id, name: s.name, contactPerson: s.contactPerson, phone: s.phone, email: s.email, gstin: s.gstin, shipsFromCity: s.shipsFromCity || '', active: s.active !== false,
+    id: s.id, name: s.name, contactPerson: s.contactPerson, phone: s.phone, email: s.email, gstin: s.gstin, shipsFromCity: s.shipsFromCity || '', location: s.location ?? null, active: s.active !== false,
     payment: p ? { method: p.method as string, accountMasked: p.accountMasked as string, upiId: p.upiId as string, bankName: p.bankName as string } : null,
     bankChangedAt: s.bankChangedAt ?? null, bankChangedBy: s.bankChangedBy,
     can: { edit: s.can?.edit === true, revealAccount: s.can?.revealAccount === true },
