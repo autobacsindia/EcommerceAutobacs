@@ -32,9 +32,11 @@ import { canViewAllOrders } from '../middleware/authMiddleware.js';
 import { canViewWorkflowOrder } from './teamWorkflowService.js';
 import { normalizePhone } from './installerService.js';
 import { journeyOn } from './installerJourney/switch.js';
+import { isInLifeCycle } from './lifeCycle/rules.js';
+import { lifeCycleSince } from './lifeCycle/switch.js';
 import { tellTeams } from './installerJourney/alerts.js';
 import { customerMessagesOn, customerToldView, queueCustomerMessage } from './installerJourney/customerMessage.js';
-import { journeyView, JOURNEY_ACTION } from './installerJourney/view.js';
+import { journeyAction, journeyView } from './installerJourney/view.js';
 import { afterInstallerChange, journeyOf, newRound, currentStage, waiting, MAX_ROUNDS } from './installerJourney/rules.js';
 import { afterClause, and, decodeCursor, encodeCursor, istDayStart, plainQuery, searchWords } from '../utils/listQuery.js';
 
@@ -58,7 +60,7 @@ const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 // ── The order behind a record ──────────────────────────────────────────────
 
 // What the view rules, the list row and "is it still live" read; nothing about money but its status.
-const ORDER_SELECT = 'orderNumber createdAt status paymentStatus workflow.enteredAt paidAt buyerTypeCheck.status '
+const ORDER_SELECT = 'orderNumber createdAt source status paymentStatus workflow.enteredAt paidAt buyerTypeCheck.status '
   + 'salesUser user shippingAddress items.name items.variantLabel items.quantity';
 const ORDER_POPULATE = [{ path: 'user', select: 'name phone' }, { path: 'salesUser', select: 'name' }];
 
@@ -151,7 +153,7 @@ export async function view(actor, order, r) {
     },
     journey,
     history: (r?.history || []).slice().reverse().map((h) => ({
-      at: h.at, by: h.byName || 'Staff', team: h.team || '', action: ACTION[h.action] || JOURNEY_ACTION[h.action] || h.action, note: h.note || '',
+      at: h.at, by: h.byName || 'Staff', team: h.team || '', action: ACTION[h.action] || journeyAction(h.action, r) || h.action, note: h.note || '',
     })),
   };
 }
@@ -358,6 +360,7 @@ async function saveMark(actor, order, input, req) {
   const fresh = {
     status: S.NEEDED, note, neededAt: new Date(), neededBy: actor._id, neededByName: actor.name || '', neededByTeam: teamOf(actor),
     installer: null, operationsNote: '', updatedByName: actor.name || '',
+    lifeCycle: isInLifeCycle(order, await lifeCycleSince()),
   };
   // Twice at most: a lost race leaves a record behind, which the second look finds.
   for (let attempt = 0; attempt < 2; attempt += 1) {
