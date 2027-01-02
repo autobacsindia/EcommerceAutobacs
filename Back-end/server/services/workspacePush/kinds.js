@@ -111,6 +111,8 @@ export function pathFor(r) {
     return OBJECT_ID_RE.test(a) ? `/training/${a}` : '/';
   }
   if (r.kind === 'soup_summary') return '/hot-soup';
+  // Fixed in the Admin Panel, which the app has no screen for: opens as the full notification.
+  if (r.kind === 'google_connection') return '/';
   if (r.kind.startsWith('calendar_')) {
     const e = idOf(r.event);
     return OBJECT_ID_RE.test(e) ? `/calendar/event/${e}` : '/calendar';
