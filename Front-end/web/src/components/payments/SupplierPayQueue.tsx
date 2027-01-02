@@ -8,6 +8,7 @@ import { STATUS_TONE, errorMessage, fileHref, paymentKeys, postForm, rupees, toL
 import { DealLine } from './DealSummary';
 import FilePicker from './FilePicker';
 import HoldLine from './HoldLine';
+import { PayLaterLine } from './SupplierPayLater';
 import { useSlipReader } from './slipReader';
 import SlipReadStatus, { SlipFieldTag } from './SlipReadStatus';
 import PayProofCheck, { payProofAllows, payProofState } from './PayProofCheck';
@@ -174,6 +175,7 @@ export function GroupDetail({
                     <td className="p-3">
                       <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_TONE[r.status]}`}>{r.statusLabel}</span>
                       <HoldLine hold={r.hold ?? (r.status === 'on_hold' ? { note: r.decisionNote, byName: '', role: '', at: null } : null)} className="mt-1" />
+                      <PayLaterLine payLater={r.payLater} className="mt-1" />
                     </td>
                     <td className="p-3 text-right font-semibold">{rupees(r.amount)}</td>
                   </tr>

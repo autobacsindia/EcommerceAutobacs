@@ -17,6 +17,7 @@ import {
 import PaymentRequestDetail from './PaymentRequestDetail';
 import { DealLine } from './DealSummary';
 import HoldLine from './HoldLine';
+import { PayLaterLine } from './SupplierPayLater';
 import { ImportBadge } from './ImportShipment';
 import OrderTypeTag from '@/components/orders/OrderTypeTag';
 import { STAFF_TEAM_LABELS } from '@/lib/staffTeams';
@@ -246,6 +247,7 @@ export default function PaymentRequestList({
                     </p>
                   )}
                   <HoldLine hold={r.hold} className="mt-0.5" />
+                  <PayLaterLine payLater={r.payLater} paid={r.status === 'paid'} className="mt-0.5" />
                 </div>
                 <span className="shrink-0 text-right text-sm font-semibold text-gray-900">
                   {amountText(r)}

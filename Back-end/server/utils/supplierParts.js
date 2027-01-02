@@ -87,27 +87,33 @@ export function partsOf(wfLine) {
     status: PART_STATUS.ACTIVE,
     paymentAt: wfLine.supplierPaymentAt || null,
     paymentRef: wfLine.supplierPaymentAt ? wfLine.supplierPaymentRef || '' : '',
+    ...(wfLine.supplierPaymentAt && wfLine.supplierPayLaterAt ? { payLaterAt: wfLine.supplierPayLaterAt } : {}),
     // An old "ordered" mark may carry no date: still ordered (epoch = "date unknown").
     orderedAt: !wfLine.supplierPaymentAt && wfLine.stock === 'ordered' ? wfLine.stockAt || UNKNOWN_DATE : null,
   }];
 }
 
+/** Its payment is still open, but the supplier agreed to ship first and be paid later. */
+export const shipsBeforePay = (p) => Boolean(p?.paymentAt && p.payLaterAt);
+/** May this part's goods leave its supplier? Paid, or agreed to be paid later. */
+const released = (p) => Boolean(p.orderedAt) || shipsBeforePay(p);
+
 export const activeParts = (parts) => (parts || []).filter((p) => p.status === PART_STATUS.ACTIVE);
 
 /**
  * Where a split line's supplier parts stand:
- *   paymentPending — some active part has a PR waiting
- *   allOrdered     — every active part is paid ("Ordered From Supplier")
+ *   paymentPending — some active part has a PR waiting (and its supplier will not ship before it is paid)
+ *   allOrdered     — every active part is paid, or its supplier ships first ("Ordered From Supplier")
  *   waiting        — active parts not yet paid (what holds the dispatch back)
  */
 export function partsState(parts) {
   const active = activeParts(parts);
-  const waiting = active.filter((p) => !p.orderedAt);
+  const waiting = active.filter((p) => !released(p));
   return {
     active,
     waiting,
-    paymentPending: active.some((p) => p.paymentAt),
-    anyOrdered: active.some((p) => p.orderedAt),
+    paymentPending: active.some((p) => p.paymentAt && !p.payLaterAt),
+    anyOrdered: active.some(released),
     allOrdered: active.length > 0 && waiting.length === 0,
   };
 }
@@ -265,7 +271,7 @@ export function partPaymentRaised(parts, { partId, ref, supplierName }, now = ne
   if (!part || part.status !== PART_STATUS.ACTIVE) return null;
   const name = clean(supplierName, NAME_MAX);
   return parts.map((p) => (p === part ? {
-    ...p, paymentAt: now, paymentRef: String(ref || '').slice(0, 20), ...(!p.supplierName && name ? { supplierName: name } : {}),
+    ...p, paymentAt: now, payLaterAt: null, paymentRef: String(ref || '').slice(0, 20), ...(!p.supplierName && name ? { supplierName: name } : {}),
   } : p));
 }
 
@@ -273,14 +279,21 @@ export function partPaymentRaised(parts, { partId, ref, supplierName }, now = ne
 export function partPaymentPaid(parts, { partId, ref }, now = new Date()) {
   const part = partForEvent(parts, { partId, ref });
   if (!part || !part.paymentAt) return null;
-  return parts.map((p) => (p === part ? { ...p, paymentAt: null, paymentRef: '', orderedAt: now, orderedRef: part.paymentRef || ref || '' } : p));
+  return parts.map((p) => (p === part ? { ...p, paymentAt: null, paymentRef: '', payLaterAt: null, orderedAt: now, orderedRef: part.paymentRef || ref || '' } : p));
 }
 
 /** The PR was cancelled / declined: the part waits for a payment again. */
 export function partPaymentCleared(parts, { partId, ref }) {
   const part = partForEvent(parts, { partId, ref });
   if (!part || !part.paymentAt) return null;
-  return parts.map((p) => (p === part ? { ...p, paymentAt: null, paymentRef: '' } : p));
+  return parts.map((p) => (p === part ? { ...p, paymentAt: null, paymentRef: '', payLaterAt: null } : p));
+}
+
+/** The supplier of the part PR `ref` pays for ships first (`on`), or that choice is taken back. Null: not that part any more. */
+export function partPayLater(parts, { partId, ref, on }, now = new Date()) {
+  const part = partForEvent(parts, { partId, ref });
+  if (!part || part.status !== PART_STATUS.ACTIVE || !part.paymentAt || part.paymentRef !== ref || Boolean(part.payLaterAt) === on) return null;
+  return parts.map((p) => (p === part ? { ...p, payLaterAt: on ? now : null } : p));
 }
 
 /** The supplier name the line shows elsewhere (returns, chat): its first active part's. */
@@ -314,7 +327,9 @@ export function partsView(wfLine) {
     what: p.what || '',
     supplierName: p.supplierName || '',
     status: p.status,
-    state: p.status !== PART_STATUS.ACTIVE ? p.status : p.paymentAt ? 'payment_pending' : p.orderedAt ? 'ordered' : 'to_order',
+    state: p.status !== PART_STATUS.ACTIVE ? p.status : p.paymentAt && !p.payLaterAt ? 'payment_pending' : released(p) ? 'ordered' : 'to_order',
+    // 'ordered', but the supplier is still owed: it ships first and is paid later.
+    payLater: shipsBeforePay(p),
     paymentRef: p.paymentRef || '',
     orderedAt: known(p.orderedAt),
     createdAt: known(p.createdAt),

@@ -6,6 +6,7 @@ const ACTION_LABELS: Record<string, string> = {
   submitted: 'Raised', approved: 'Approved', declined: 'Declined',
   on_hold: 'Put on hold', released: 'Hold released', paid: 'Paid', cancelled: 'Cancelled',
   edited: 'Edited', resubmitted: 'Edited and sent again', payment_edited: 'Payment record corrected',
+  pay_later: 'Supplier ships now, we pay later', pay_later_undone: '“We pay later” taken back',
 };
 
 type Entry = PaymentRequest['history'][number] & { edit?: PaymentEdit };

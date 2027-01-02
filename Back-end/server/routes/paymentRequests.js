@@ -6,6 +6,7 @@ import {
   concurrentUploadGuard, attachmentSizeGuard, uploadPaymentRequestFiles, uploadPaymentProof, handleAttachmentError,
 } from '../middleware/uploadMiddleware.js';
 import * as pr from '../services/paymentRequestService.js';
+import * as payLater from '../services/supplierPayLaterService.js';
 import * as deals from '../services/supplierDealService.js';
 import * as bills from '../services/supplierBillService.js';
 import * as claims from '../services/reimbursement.js';
@@ -201,6 +202,15 @@ router.post('/:id/hold', asyncHandler(async (req, res) => {
 // POST /payment-requests/:id/release — accounts or admin: lift a hold (back to approved, payable again)
 router.post('/:id/release', asyncHandler(async (req, res) => {
   res.json({ success: true, request: await pr.release(req.user, req.params.id, req.body, req) });
+}));
+// POST /payment-requests/:id/pay-later { note?, payBy?: 'YYYY-MM-DD' } — procurement or admin: the supplier
+//   ships now and is paid later (an approved supplier payment on an order). Its items can then be dispatched.
+router.post('/:id/pay-later', asyncHandler(async (req, res) => {
+  res.json({ success: true, request: await payLater.choose(req.user, req.params.id, req.body, req) });
+}));
+// POST /payment-requests/:id/pay-later/undo — take it back, until the goods leave
+router.post('/:id/pay-later/undo', asyncHandler(async (req, res) => {
+  res.json({ success: true, request: await payLater.undo(req.user, req.params.id, req) });
 }));
 // POST /payment-requests/:id/pay — multipart: method, reference, note?, proof
 router.post('/:id/pay', concurrentUploadGuard, attachmentSizeGuard, uploadPaymentProof, handleAttachmentError, asyncHandler(async (req, res) => {

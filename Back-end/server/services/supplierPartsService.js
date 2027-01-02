@@ -88,11 +88,11 @@ async function save(actor, orderId, itemId, line, parts, action, note, rootSet =
   const legacyStock = [STOCK.PENDING, STOCK.ORDERED, null, undefined].includes(line.stock);
   // Splitting a line: also hold its own payment mark as read, so a payment raised
   // on the unsplit line at this very moment is not lost (the loser refreshes).
-  const expect = fromLegacy ? { supplierPaymentAt: line.supplierPaymentAt || null, stock: line.stock ?? null } : {};
+  const expect = fromLegacy ? { supplierPaymentAt: line.supplierPaymentAt || null, supplierPayLaterAt: line.supplierPayLaterAt || null, stock: line.stock ?? null } : {};
   const updated = await writeLineParts(orderId, itemId, line, parts, {
     expect,
     set: legacyStock ? { stock: STOCK.IN_STOCK, stockBy: actor._id, stockAt: line.stockAt || new Date() } : {},
-    unset: fromLegacy ? ['supplierPaymentAt', 'supplierPaymentRef', 'paymentInitiatedBy', 'paymentInitiatedAt'] : [],
+    unset: fromLegacy ? ['supplierPaymentAt', 'supplierPaymentRef', 'supplierPayLaterAt', 'paymentInitiatedBy', 'paymentInitiatedAt'] : [],
     rootSet,
   }, workflowEvent(actor, action, { itemId: line.itemId, note: String(note || '').slice(0, 500) }));
   if (!updated) throw fail(WORKFLOW_RACE, 409);
@@ -171,7 +171,7 @@ export async function changeSupplier(actor, orderId, itemId, partId, input = {},
   }
   // No payment is open on it any more (just checked against the records): a stale
   // "payment pending" mark on the part must not block the change.
-  if (old.paymentAt) parts = parts.map((p) => (p === old ? { ...p, paymentAt: null, paymentRef: '' } : p));
+  if (old.paymentAt) parts = parts.map((p) => (p === old ? { ...p, paymentAt: null, paymentRef: '', payLaterAt: null } : p));
   const resolvedId = idOf(old._id);
 
   const { parts: next, old: was, part } = rule(() => replacePart(parts, resolvedId, input, actor, { newId }));

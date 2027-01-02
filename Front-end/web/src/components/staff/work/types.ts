@@ -47,6 +47,8 @@ export type SupplierPart = {
   status: 'active' | 'replaced' | 'removed';
   /** Where an active part stands; a replaced/removed part repeats its status. */
   state: 'to_order' | 'payment_pending' | 'ordered' | 'replaced' | 'removed';
+  /** 'ordered', but its supplier ships before it is paid. */
+  payLater?: boolean;
   paymentRef: string;
   orderedAt: string | null;
   createdAt: string | null;
