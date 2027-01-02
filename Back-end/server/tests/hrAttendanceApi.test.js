@@ -995,7 +995,7 @@ describe('HR never decides their own attendance (owner, 2026-12-05)', () => {
   });
 
   test('their own held clock-in: HR is refused, the admin decides', async () => {
-    await enrolFace(hr.agent, [0, 0, 1, 0]);
+    await enrolFace(hr.agent, ALICE_FACE);
     const held = await punchReq(hr.agent, { offline: true, at: new Date(Date.now() - 30 * 3600000), purpose: 'offline' });
     expect(held.res.body.punch.status).toBe('pending_review');
     const id = (await AttendancePunch.findOne({ employee: hrP._id }).lean())._id;
