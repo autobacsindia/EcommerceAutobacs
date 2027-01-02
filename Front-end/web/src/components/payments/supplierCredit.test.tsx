@@ -6,7 +6,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import PaymentRequestForm from './PaymentRequestForm';
 import SupplierCreditTab, { SupplierCreditPanel, SupplierRefundLine } from './SupplierCredit';
-import type { CreditEntry } from './credit';
+import { creditUses, type CreditEntry } from './credit';
+import AuthContext from '@/context/AuthContext';
 import type { Supplier } from './suppliers';
 
 const get = jest.fn();
@@ -374,5 +375,103 @@ describe('credit on a waiting payment (request detail)', () => {
     wrap(<CreditControl r={{ ...base, amount: 12000, bill: 20000, credit: { amount: 8000 }, rev: 1 }} onSaved={jest.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: /Remove credit/ }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/payment-requests/r1/credit', { creditToUse: 0, rev: 1 }));
+  });
+});
+
+describe('"No credit left" — where the credit went', () => {
+  const INR0 = { ...ARB, credit: [] };
+  const used = (id: string, number: string, amount: number, over: Partial<CreditEntry> = {}) => entry({
+    id: `u-${id}-${over.kind ?? 'credit_used'}-${amount}`, kind: 'credit_used', status: 'approved', amount, signedAmount: -amount,
+    paymentRequest: { id, number }, createdAt: '2027-01-02T11:00:00Z', ...over,
+  });
+  // India Motor Stores on 2 January 2027, newest first: ₹64,200 given, all of it used.
+  const HISTORY = [
+    used('p318', 'PR-0318', 3360), used('p319', 'PR-0319', 1560, { kind: 'credit_restored', signedAmount: 1560 }),
+    used('p319', 'PR-0319', 31200), used('p318', 'PR-0318', 31200),
+    entry({ id: 'g', kind: 'credit_given', status: 'approved', amount: 64200, signedAmount: 64200 }),
+  ];
+  const as = (team: string | null, ui: React.ReactElement) => wrap(
+    <AuthContext.Provider value={{ user: team === 'admin' ? { role: 'admin' } : { role: 'staff', staff: { team } } } as never}>{ui}</AuthContext.Provider>,
+  );
+  const serve = (page: object) => get.mockImplementation(async (url: string) => {
+    if (url.startsWith('/suppliers/s1/credit')) return { supplier: { id: 's1', name: 'ARB Supplies' }, balances: [], entries: [], nextAfter: null, can: {}, ...page };
+    if (url.startsWith('/suppliers/s1')) return { supplier: INR0 };
+    return { suppliers: [INR0], nextAfter: null };
+  });
+  const pick = async () => {
+    fireEvent.change(screen.getByLabelText('Supplier'), { target: { value: 'ar' } });
+    fireEvent.click(await screen.findByRole('option', { name: /ARB Supplies/ }));
+  };
+  const form = <PaymentRequestForm supplier={{ orderId: 'o1', orderNumber: '#AB12', customer: 'Ravi', closedBy: 'Website', lines: [{ itemId: 'i1', name: 'Lift kit' }] }} onDone={jest.fn()} />;
+  const creditCalls = () => get.mock.calls.filter(([u]) => String(u).includes('/s1/credit'));
+
+  it('adds up each payment: used less given back, newest first; nothing for one given back in full, waiting or in another currency', () => {
+    expect(creditUses(HISTORY, 'INR').map((u) => [u.number, u.amount])).toEqual([['PR-0318', 34560], ['PR-0319', 29640]]);
+    expect(creditUses([used('a', 'PR-1', 100.1, { kind: 'credit_restored' }), used('a', 'PR-1', 100.1)], 'INR')).toEqual([]);
+    expect(creditUses([used('a', 'PR-1', 5, { status: 'pending' }), used('b', 'PR-2', 5, { currency: 'USD' })], 'INR')).toEqual([]);
+  });
+
+  it.each(['procurement', 'accounts', 'admin'])('%s: the payment form says it is used up and lists the payments', async (team) => {
+    serve({ entries: HISTORY });
+    as(team, form);
+    await pick();
+    const box = await screen.findByLabelText('No supplier credit left');
+    expect(box).toHaveTextContent('No credit left with ARB Supplies');
+    expect(box).toHaveTextContent('PR-0318₹34,5602 Jan 2027');
+    expect(box).toHaveTextContent('PR-0319₹29,640');
+    expect(screen.queryByRole('checkbox', { name: /Use supplier credit/ })).toBeNull();
+  });
+
+  it('staff who may not see credit get nothing, and the credit history is not asked for', async () => {
+    serve({ entries: HISTORY });
+    as('operations', form);
+    await pick();
+    expect(screen.queryByLabelText('No supplier credit left')).toBeNull();
+    expect(creditCalls()).toHaveLength(0);
+  });
+
+  it('a supplier who never gave us credit: no message', async () => {
+    serve({});
+    as('procurement', form);
+    await pick();
+    await waitFor(() => expect(creditCalls()).toHaveLength(1));
+    expect(screen.queryByLabelText('No supplier credit left')).toBeNull();
+  });
+
+  it('credit still waiting for accounts is named; a long history shows five and points to the rest', async () => {
+    serve({
+      balances: [{ currency: 'INR', owed: 0, owedText: '₹0', pending: 5000, pendingText: '₹5,000' }],
+      entries: Array.from({ length: 6 }, (_, i) => used(`p${i}`, `PR-010${i}`, 100)),
+    });
+    as('procurement', form);
+    await pick();
+    const box = await screen.findByLabelText('No supplier credit left');
+    expect(box).toHaveTextContent('₹5,000 more is waiting for accounts');
+    expect(within(box).getAllByRole('listitem')).toHaveLength(5);
+    expect(box).toHaveTextContent('Older ones are in Suppliers, under Credit.');
+  });
+
+  it('the history could not be read: the form still works, with no message', async () => {
+    get.mockImplementation(async (url: string) => { if (url.includes('/s1/credit')) throw new Error('down'); return { suppliers: [INR0], nextAfter: null }; });
+    as('procurement', form);
+    await pick();
+    await waitFor(() => expect(creditCalls()).toHaveLength(1));
+    expect(screen.queryByLabelText('No supplier credit left')).toBeNull();
+    expect(screen.getByRole('button', { name: /Send for approval/ })).toBeEnabled();
+  });
+
+  it('on a waiting payment: shown when credit ran out before covering the bill, not when it covers all of it', async () => {
+    const { CreditControl } = await import('./RequestCredit');
+    const r = {
+      id: 'r1', number: 'PR-0318', status: 'submitted', kind: 'supplier', currency: 'INR', amount: 3360, bill: 34560, credit: { amount: 31200 },
+      rev: 1, payee: { name: 'ARB Supplies' }, supplier: { id: 's1' },
+    } as unknown as import('./api').PaymentRequest;
+    serve({ entries: HISTORY });
+    const first = as('procurement', <CreditControl r={r} onSaved={jest.fn()} />);
+    expect(await screen.findByLabelText('No supplier credit left')).toHaveTextContent('PR-0319');
+    first.unmount();
+    as('procurement', <CreditControl r={{ ...r, amount: 0, credit: { amount: 34560 } } as typeof r} onSaved={jest.fn()} />);
+    await screen.findByRole('button', { name: /Remove credit/ });
+    expect(screen.queryByLabelText('No supplier credit left')).toBeNull();
   });
 });

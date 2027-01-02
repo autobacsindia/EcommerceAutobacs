@@ -5,6 +5,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import apiClient from '@/lib/api-client';
 import { creditPreview, errorMessage, money, setRequestCredit, type PaymentRequest } from './api';
+import NoCreditLeft from './NoCreditLeft';
 import { supplierKeys, type Supplier } from './suppliers';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -59,7 +60,9 @@ export function CreditControl({ r, onSaved }: { r: PaymentRequest; onSaved: (r: 
   // Using more: what this payment already uses + what the supplier still has, up to the bill.
   const more = owed > 0 && used < bill ? creditPreview(round2(owed + used), bill) : null;
   if (supplierQ.isPending) return null;
-  if (!more && !used) return null;
+  // Nothing left for a bill (or the rest of one): say where the credit went.
+  const usedUp = owed <= 0 && used < bill ? <NoCreditLeft supplierId={sid} name={r.payee.name} currency={cur} /> : null;
+  if (!more && !used) return usedUp;
   return (
     <div className="rounded-lg border border-emerald-200 bg-white p-3 text-sm" aria-label="Use supplier credit">
       <p className="text-gray-800">
@@ -84,6 +87,7 @@ export function CreditControl({ r, onSaved }: { r: PaymentRequest; onSaved: (r: 
           </button>
         )}
       </div>
+      {usedUp}
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
     </div>
   );

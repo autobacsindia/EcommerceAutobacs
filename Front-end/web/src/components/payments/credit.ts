@@ -128,6 +128,25 @@ export type SupplierCreditPage = {
 
 export type OwingRow = CreditBalance & { supplier: { id: string; name: string } };
 
+export type CreditUse = { id: string; number: string; amount: number; at: string };
+
+/**
+ * The payments that used a supplier's credit, newest first, from its history (newest
+ * first): what each used less what was given back. One given back in full is left out.
+ */
+export function creditUses(entries: CreditEntry[], currency: string): CreditUse[] {
+  const uses = new Map<string, CreditUse & { paise: number }>();
+  for (const e of entries) {
+    if (e.status !== 'approved' || e.currency !== currency || !e.paymentRequest) continue;
+    if (e.kind !== 'credit_used' && e.kind !== 'credit_restored') continue;
+    const { id, number } = e.paymentRequest;
+    const u = uses.get(id) ?? { id, number, amount: 0, at: e.createdAt, paise: 0 };
+    u.paise += Math.round(e.amount * 100) * (e.kind === 'credit_used' ? 1 : -1);
+    uses.set(id, u);
+  }
+  return [...uses.values()].filter((u) => u.paise > 0).map(({ paise, ...u }) => ({ ...u, amount: paise / 100 }));
+}
+
 /** Under supplierKeys.all ('suppliers'), so a supplier change refreshes credit too. */
 export const creditKeys = {
   all: ['suppliers', 'credit'] as const,
