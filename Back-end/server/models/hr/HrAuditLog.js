@@ -26,6 +26,9 @@ const HrAuditLogSchema = new mongoose.Schema({
   subject: { type: ObjectId, ref: 'EmployeeProfile', default: null }, // whose record
   actor: { type: ObjectId, ref: 'User', default: null }, // null = system (cron)
   actorName: { type: String, default: 'system', maxlength: 120 },
+  // What they were acting as at that moment ('admin', 'hr', 'head', 'employee', 'system').
+  // '' on rows written before 2027-01: the name was kept, the role was not.
+  actorRole: { type: String, default: '', maxlength: 20 },
   reason: { type: String, default: '', maxlength: 1000 },
   changes: { type: [ChangeSchema], default: [] },
   requestId: { type: String, default: '', maxlength: 80 },

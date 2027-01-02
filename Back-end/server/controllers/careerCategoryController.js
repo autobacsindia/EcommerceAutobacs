@@ -15,6 +15,7 @@
 import careerCategoryRepository from '../repositories/careerCategoryRepository.js';
 import { slugify } from '../utils/slug.js';
 import { invalidateCache } from '../middleware/cacheMiddleware.js';
+import { recordCareers } from '../services/hr/careersAudit.js';
 
 const CACHE_TAG = 'careers';
 
@@ -51,6 +52,7 @@ export const createCategory = async (req, res) => {
   try {
     const category = await careerCategoryRepository.create({ name, slug, sortOrder });
     invalidateCache(CACHE_TAG);
+    await recordCareers(req, 'category_added', 'CareerCategory', category._id, [{ field: 'category', from: null, to: category.name }]);
     res.status(201).json({ success: true, category });
   } catch (err) {
     // Unique index (slug or case-insensitive name) is the real source of truth
@@ -103,6 +105,7 @@ export const updateCategory = async (req, res) => {
   }
 
   invalidateCache(CACHE_TAG);
+  await recordCareers(req, 'category_updated', 'CareerCategory', category._id, [{ field: 'category', from: renamedFrom, to: category.name }]);
   res.json({ success: true, category, postingsUpdated });
 };
 
@@ -119,6 +122,7 @@ export const reorderCategories = async (req, res) => {
 
   await careerCategoryRepository.bulkReorder(orderedIds);
   invalidateCache(CACHE_TAG);
+  await recordCareers(req, 'categories_reordered', 'CareerCategory', null);
   const categories = await careerCategoryRepository.findAllOrdered();
   res.json({ success: true, categories });
 };
@@ -141,5 +145,6 @@ export const deleteCategory = async (req, res) => {
 
   await careerCategoryRepository.findByIdAndDelete(category._id);
   invalidateCache(CACHE_TAG);
+  await recordCareers(req, 'category_deleted', 'CareerCategory', category._id, [{ field: 'category', from: category.name, to: null }]);
   res.json({ success: true, message: 'Category deleted' });
 };

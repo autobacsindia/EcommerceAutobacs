@@ -15,6 +15,7 @@ import { normalizeSeo } from '../utils/seo.js';
 import { invalidateCache } from '../middleware/cacheMiddleware.js';
 import { revalidateFrontendTags } from '../services/frontendRevalidator.js';
 import { careersTags } from '../utils/nextTags.js';
+import { recordCareers } from '../services/hr/careersAudit.js';
 
 const CACHE_TAG = 'careers';
 
@@ -204,6 +205,7 @@ export const createPosting = async (req, res) => {
     const posting = await jobPostingRepository.create(doc);
     invalidateCache(CACHE_TAG);
     revalidateFrontendTags(careersTags());
+    await recordCareers(req, 'job_added', 'JobPosting', posting._id, [{ field: 'job', from: null, to: posting.title }]);
     res.status(201).json({ success: true, posting });
   } catch (err) {
     if (err?.code === 11000) {
@@ -221,6 +223,7 @@ export const updatePosting = async (req, res) => {
   const posting = await jobPostingRepository.findById(req.params.id);
   if (!posting) return res.status(404).json({ success: false, message: 'Role not found' });
 
+  const before = { title: posting.title, status: posting.status };
   if (b.title !== undefined) {
     const title = typeof b.title === 'string' ? b.title.trim() : '';
     if (!title) return res.status(400).json({ success: false, message: 'Title cannot be empty' });
@@ -260,6 +263,10 @@ export const updatePosting = async (req, res) => {
     await posting.save();
     invalidateCache(CACHE_TAG);
     revalidateFrontendTags(careersTags());
+    await recordCareers(req, 'job_updated', 'JobPosting', posting._id, [
+      { field: 'job', from: before.title === posting.title ? null : before.title, to: posting.title },
+      ...(before.status === posting.status ? [] : [{ field: 'status', from: before.status, to: posting.status }]),
+    ]);
     res.json({ success: true, posting });
   } catch (err) {
     if (err?.code === 11000) {
@@ -277,5 +284,6 @@ export const deletePosting = async (req, res) => {
   if (!posting) return res.status(404).json({ success: false, message: 'Role not found' });
   invalidateCache(CACHE_TAG);
   revalidateFrontendTags(careersTags());
+  await recordCareers(req, 'job_deleted', 'JobPosting', posting._id, [{ field: 'job', from: posting.title, to: null }]);
   res.json({ success: true, message: 'Role deleted' });
 };

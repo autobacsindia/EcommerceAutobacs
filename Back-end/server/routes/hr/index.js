@@ -20,10 +20,13 @@ import overtimeRoutes from './overtime.js';
 import teamRoutes from './team.js';
 import announcementRoutes from './announcements.js';
 import exitRoutes from './exit.js';
+import historyRoutes from './history.js';
+import { announceHrChange } from '../../middleware/hrLive.js';
 
 const router = express.Router();
 
 router.use(protect, hrRateLimit);
+router.use(announceHrChange); // open HR screens refresh when HR, an admin or an employee changes something
 router.use(employeeRoutes);
 router.use(settingsRoutes);
 router.use(attendanceRoutes);
@@ -34,5 +37,6 @@ router.use(overtimeRoutes);
 router.use(teamRoutes);
 router.use(announcementRoutes);
 router.use(exitRoutes);
+router.use(historyRoutes);
 
 export default router;
