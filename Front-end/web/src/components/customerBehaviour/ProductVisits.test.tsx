@@ -42,6 +42,14 @@ it('the tab is in the address, asks only for its own figures, and keeps the date
   expect(replace.mock.calls[0][0]).toBe('/admin/customer-behaviour?from=2027-01-14&to=2027-01-20');
 });
 
+it.each([['', '2026-12-27', true], ['tab=products&', '2027-01-01', true], ['', '2027-01-02', false], ['tab=products&', '2027-01-02', false]])(
+  'dates from before recording began say so, on both tabs (%s%s)', (tab, from, shown) => {
+    params = new URLSearchParams(`${tab}from=${from}&to=2027-01-20`);
+    get.mockReturnValue(new Promise(() => {}));
+    render(<QueryClientProvider client={new QueryClient()}><CustomerBehaviourPage /></QueryClientProvider>);
+    expect(!!screen.queryByText(/Counting since 1 January 2027/)).toBe(shown);
+  });
+
 it('ranks by views, and by anything else on request', async () => {
   show();
   const card = await ranking();
