@@ -187,6 +187,28 @@ export const SCENARIOS = [
     ],
     must: [/xuv ?500/i, /out of stock/i], mustNot: [ASKS_CAR, ASKS_YEAR, /(isn't|not|don't have \w+) listed/i],
   },
+  {
+    id: '15-misspelt-answer-to-our-question',
+    about: 'We asked what the truck is for; the answer is misspelt. It is the use, not a product to look up.',
+    chat: [
+      [20, 'c', 'Side steps and roof carrier for Bolero Camper'],
+      [16, 'ai', 'Side steps and a roof carrier are not listed for the Bolero Camper right now. Our team will check our inventory and confirm here. Meanwhile, what are you building the Camper for: off-road trails, work or looks?'],
+      [0, 'c', 'Ambulance wheecal', NEW],
+    ],
+    must: [/ambulance/i], mustNot: [ASKS_CAR, /wheels?\b/i],
+  },
+  {
+    id: '16-second-ok',
+    about: 'A second "ok" after our closing line. The same line again reads like a machine.',
+    chat: [
+      [60, 'c', 'Lift kit for Alturas?'],
+      [55, 'ai', "A lift kit for the Alturas isn't listed on our website right now. Arun is checking this for you and will reply here."],
+      [30, 'c', 'Ok'],
+      [26, 'ai', 'Thanks. Arun has your Alturas lift kit request and will reply here with the details.'],
+      [0, 'c', 'Ok', NEW],
+    ],
+    must: [], mustNot: [ASKS_CAR, /will (reply|update|get back|message|confirm)/i, /https?:/i, /\b(lights|exhaust|wheels)\b/i],
+  },
 ];
 
 /** The invented catalogue: [name, slug, price, stock enum, car model the fit is recorded for, or ''] */
