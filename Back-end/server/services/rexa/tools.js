@@ -66,6 +66,24 @@ function toCustomerProducts(out, refs, ctx) {
   };
 }
 
+const squash = (t) => String(t || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+export const NAMED_FOR_CAR_NOTE = 'No product has a recorded fit for this car, but these are named for it, so they ARE listed. Never say nothing is listed for the car. Say our team confirms the fit before the customer buys.';
+
+/**
+ * Nothing is recorded as fitting this car. Some products are only NAMED for it (live
+ * 2027-01-02: two XUV500 suspensions, and the AI said "no XUV500 products listed"): look
+ * for the model in the product names before saying so.
+ */
+async function namedForCar(model, what, ctx) {
+  const wanted = squash(model);
+  if (wanted.length < 2) return null;
+  const refs = new RefBook();
+  const out = await searchProducts(null, { query: [model, what].filter(Boolean).join(' ').slice(0, 100) }, { refs, now: ctx.now });
+  const products = (out.products || []).filter((p) => squash(p.name).includes(wanted));
+  if (!products.length) return null;
+  return { ...toCustomerProducts({ products, total: products.length }, refs, ctx), fitNote: NAMED_FOR_CAR_NOTE };
+}
+
 async function findProducts(input, ctx) {
   const refs = new RefBook();
   const out = await searchProducts(null, {
@@ -73,6 +91,10 @@ async function findProducts(input, ctx) {
     ...(input.car_make ? { vehicle_make: input.car_make } : {}),
     ...(input.car_model ? { vehicle_model: input.car_model } : {}),
   }, { refs, now: ctx.now });
+  if (!out.products?.length && input.car_model) {
+    const named = await namedForCar(input.car_model, input.query, ctx);
+    if (named) return named;
+  }
   return toCustomerProducts(out, refs, ctx);
 }
 
@@ -81,6 +103,10 @@ async function whatFitsMyCar(input, ctx) {
   const out = await vehicleFitment(null, {
     make: input.car_make, model: input.car_model, category: input.product_type,
   }, { refs, now: ctx.now });
+  if (!out.products?.length && input.car_model) {
+    const named = await namedForCar(input.car_model, input.product_type, ctx);
+    if (named) return { car: out.vehicle, ...named };
+  }
   return {
     car: out.vehicle,
     fitmentNote: 'Fitment is recorded by car make and model only, not by year or variant. If the year or variant matters, the team confirms before the customer buys.',
@@ -165,6 +191,9 @@ async function myOrders(input, ctx) {
 
 // ── hand over to a person ───────────────────────────────────────────────────
 
+/** Live 2027-01-02: the answer was written before this call, and only what follows it is sent. */
+const WRITE_ALL = 'Nothing you wrote before this call was sent. Write the complete reply now, starting with the answer to what they asked.';
+
 async function handToTeam(input, ctx) {
   // Recorded only. The reply service does the hand-over after the reply is checked.
   // Two in one reply ("will it fit, and can you fit it for me?"): the one that needs a
@@ -190,6 +219,7 @@ async function handToTeam(input, ctx) {
       ok: true,
       teamIsOpenNow: ctx.teamOpen,
       tellCustomer: 'Use the approved line for this case if your instructions have one; otherwise tell the customer in one short line that our team will check our inventory and confirm. Then keep helping: offer similar products from the catalogue with their links, or ask what else they need. Do not promise a time.',
+      important: WRITE_ALL,
     };
   }
   return {
@@ -198,6 +228,7 @@ async function handToTeam(input, ctx) {
     tellCustomer: ctx.teamOpen
       ? 'Use the approved line for this case if your instructions have one; otherwise tell the customer in one short line that a team member will reply to them here shortly. Do not promise a time.'
       : 'Use the approved line for this case if your instructions have one, plus when the team is back; otherwise tell the customer in one short line that the team is closed right now and a team member will reply here when they are back. Do not promise a time.',
+    important: `${WRITE_ALL} You stop answering this chat after this reply, so ask no question unless it is in the approved line: nobody would read the answer until a salesperson is free.`,
   };
 }
 

@@ -885,15 +885,16 @@ describe('the stored conversation', () => {
     expect(api.calls[0].params.messages[0].content.length).toBeLessThanOrEqual(1500);
   });
 
-  it('earlier turns are replayed in order, starting on a customer turn', () => {
+  it('earlier turns are replayed in order, starting on a user turn, and what our side wrote first is kept', () => {
     const turns = rexa.buildMessages([
-      { dir: 'out', state: 'sent', text: 'orphan reply' },
+      { dir: 'out', state: 'sent', text: 'we wrote first' },
       { dir: 'in', type: 'text', text: 'hi' },
       { dir: 'out', state: 'blocked', text: 'never sent ₹1' },
       { dir: 'out', state: 'sent', text: 'Hello!' },
     ], [{ type: 'text', text: 'mats?' }, { type: 'image', text: '' }]);
-    expect(turns.map((t) => t.role)).toEqual(['user', 'assistant', 'user']);
-    expect(JSON.stringify(turns)).not.toMatch(/never sent|orphan/);
-    expect(turns[2].content).toMatch(/^mats\?\n\[The customer also sent/);
+    expect(turns.map((t) => t.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user']);
+    expect(turns[1].content).toBe('we wrote first');
+    expect(JSON.stringify(turns)).not.toMatch(/never sent/);
+    expect(turns[4].content).toMatch(/^mats\?\n\[The customer also sent/);
   });
 });

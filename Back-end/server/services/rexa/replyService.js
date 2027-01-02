@@ -7,7 +7,7 @@ import { storefrontOrigin } from '../../utils/storefrontUrl.js';
 import { getWhatsAppConfig } from '../../config/whatsapp.js';
 import { isWithinSupportHours } from '../../config/supportHours.js';
 import {
-  assistantConfig, deliveryFor, MAX_INBOUND_CHARS, HISTORY_MESSAGES_IN_PROMPT,
+  assistantConfig, deliveryFor,
   SOFT_HANDOFF_REASONS, MODEL_HANDOFF_REASONS, CUSTOMER_WINDOW_MS,
 } from '../../config/whatsappAssistant.js';
 import { isSmallTalk, isNudge, isReactionOnly, stillWaiting, SIGN_OFF_MAX_AGE_MS, waitingNote, WAITING_NOTE, WAITING_NOTE_GAP_MS } from './smallTalk.js';
@@ -23,7 +23,9 @@ import { checkReply, tidyReply, dropRepeats, linksIn } from './guard.js';
 import { isGreetingOnly, isFirstContact, dropOpeningGreeting } from './greeting.js';
 import { baseWaitMs, aiReplyDue, pauseEndsAt, humanOnChat, splitByTeamReply } from './handoverTiming.js';
 import { inboundText } from './inboundText.js';
+import { buildTurns, customerWords, isCallPermissionTap } from './chatHistory.js';
 
+export { isCallPermissionTap };
 export { baseWaitMs, aiReplyDue, pauseEndsAt, humanOnChat };
 
 /**
@@ -198,46 +200,22 @@ const firstNameOf = (name) => {
 };
 
 /** The customer asked for a discount earlier in this chat; the AI is back on it (owner 2026-12-21). */
-export const DISCOUNT_ASKED_NOTE = 'This customer asked for a discount earlier and our sales team has that request. Do not bring it up, and never repeat, confirm, explain or comment on any price, discount or offer the team wrote in this chat: prices come only from the product tool. If the newest message is about a discount, a better price, the team\'s offer, or how much the product they wanted the discount on costs, hand over again with reason discount and do not state its price, so you never contradict the salesperson. If a message since then shows a complaint, a refund, a return, a cancellation or a payment problem, hand over with that reason. Otherwise help as usual.';
+export const DISCOUNT_ASKED_NOTE = 'This customer asked for a discount earlier and our sales team has that request. Do not bring it up, and never repeat, confirm, explain or comment on any price, discount or offer the team wrote in this chat: prices come only from the product tool. If the newest message is about a discount, a better price, the team\'s offer, or how much the product they wanted the discount on costs, hand over again with reason discount and do not state its price, so you never contradict the salesperson. If a message since then shows a complaint, a refund, a return, a cancellation or a payment problem, hand over with that reason. If they no longer want it or bought it elsewhere, take it kindly in one line and do not hand over. Otherwise help as usual.';
 export const TEAM_HANDLED_MARK = '[Everything above is already answered or is with our sales team. Answer only what the customer wrote below.]';
 
 /** salesman: Waplify's welcome already greeted this customer — no second greeting. */
 export const FIRST_CONTACT_NOTE = 'This is the customer\'s first message. Our WhatsApp welcome message has already greeted them, so do not greet, welcome or introduce yourself. Start straight with the answer.';
 export const GREETING_ONLY_NOTE = 'Waplify\'s welcome covers this. No AI reply.';
 
-/**
- * WhatsApp's "allow calls" tap (type `call_permission_reply`, stored cut to 20 chars as
- * `call_permission_repl`) is a button press, not something the customer said. It stays on
- * the chat for the panel but the assistant never answers it.
- */
-export const isCallPermissionTap = (m) => String(m?.type || '').startsWith('call_permission');
+/** An "allow calls" tap stays on the chat for the panel; the assistant never answers it. */
 export const CALL_PERMISSION_NOTE = 'Customer allowed WhatsApp calls. No reply needed.';
 
 const MEDIA_NOTE = `[The customer also sent a photo, voice note or file. You cannot see it and must not ask for another. Answer their text. If the file seems to matter, say: "${FIXED_REPLIES.mediaOpen}"]`;
 
-/** Stored chat → API messages: customer = user, assistant = assistant, merged, starting on a user turn. */
-export function buildMessages(history, pending, { teamHandled = false } = {}) {
-  const turns = [];
-  const push = (role, text) => {
-    const clean = String(text ?? '').trim();
-    if (!clean) return;
-    const last = turns[turns.length - 1];
-    if (last && last.role === role) last.content += `\n${clean}`;
-    else turns.push({ role, content: clean });
-  };
-  for (const m of history.slice(-HISTORY_MESSAGES_IN_PROMPT)) {
-    if (m.dir === 'in' && isCallPermissionTap(m)) continue;
-    if (m.dir === 'in') push('user', m.type === 'text' ? m.text.slice(0, MAX_INBOUND_CHARS) : '');
-    else if (m.state === 'sent' || m.state === 'shadow') push('assistant', m.text);
-  }
-  while (turns.length && turns[0].role !== 'user') turns.shift();
-  if (teamHandled && turns.length) push('user', TEAM_HANDLED_MARK);
-  for (const m of pending) {
-    if (isCallPermissionTap(m)) continue;
-    push('user', m.type === 'text' ? m.text.slice(0, MAX_INBOUND_CHARS) : MEDIA_NOTE);
-  }
-  return turns;
-}
+/** Stored chat → API messages (services/rexa/chatHistory.js). */
+export const buildMessages = (history, pending, { teamHandled = false } = {}) => buildTurns(history, pending, {
+  handledMark: teamHandled ? TEAM_HANDLED_MARK : '', mediaNote: MEDIA_NOTE,
+});
 
 // ── delivery ────────────────────────────────────────────────────────────────
 
@@ -527,8 +505,8 @@ async function answer(channel, phone, conv, pending, ids, config, { finalAttempt
     handoff: { reason, summary },
   }, plan, opts);
 
-  // Only photos / voice notes / files: nothing for the model to read.
-  if (!pending.some((m) => m.type === 'text' && m.text.trim())) {
+  // Only photos / voice notes / files with no words on them: nothing for the model to read.
+  if (!pending.some(customerWords)) {
     return fixed('media', 'media', 'Sent a photo, voice note or file with no text.');
   }
 
@@ -585,7 +563,7 @@ async function answer(channel, phone, conv, pending, ids, config, { finalAttempt
   }
 
   // Never the same product twice (owner 2026-12-16).
-  const customerText = pending.filter((m) => m.type === 'text').map((m) => m.text).join('\n');
+  const customerText = pending.map(customerWords).filter(Boolean).join('\n');
   const once = dropRepeats(draft, { earlierReplies: sentTexts, customerText });
   if (once.skipped && ctx.handoff && !SOFT_HANDOFF_REASONS.includes(ctx.handoff.reason)) {
     // Asked for a person again (a second discount question): the hand-over line may be the
