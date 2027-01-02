@@ -19,7 +19,12 @@ import { HrEmpty, HrErrorState, HrLoading, HrPageHeader, hrBtnGhost, hrCard, hrF
 const STATUS: Record<LoginRow['status'], { label: string; tone: ChipTone }> = {
   active: { label: 'Can sign in', tone: 'ok' }, paused: { label: 'Paused', tone: 'warn' }, removed: { label: 'No access', tone: 'muted' },
 };
-const roleText = (l: LoginRow) => (l.role === 'admin' ? 'Admin' : [l.teamLabel, l.roleLabel || (l.isHead ? 'Head' : 'Member')].filter(Boolean).join(' · '));
+/** "Operations · Member"; a label that already names the team ("GTM head") stands alone. */
+const roleText = (l: LoginRow) => {
+  if (l.role === 'admin') return 'Admin';
+  const label = l.roleLabel || (l.isHead ? 'Head' : 'Member');
+  return l.teamLabel && !label.startsWith(l.teamLabel) ? `${l.teamLabel} · ${label}` : label;
+};
 
 /** Every word must appear in the name, login, email, mobile or employee code. */
 export function filterLogins(rows: LoginRow[], { q, team }: { q: string; team: string }): LoginRow[] {

@@ -62,7 +62,8 @@ export const hrKeys = {
   heldPhoto: (id: string) => [...hrKeys.all, 'held-punches', 'photo', id] as const,
   /** Paged list of employees for the report (useInfiniteQuery). */
   reportPeople: (month: string) => [...hrKeys.all, 'report', month, 'people'] as const,
-  employeeMonth: (id: string, month: string) => [...hrKeys.employees(), 'month', id, month] as const,
+  employeeMonths: (id: string) => [...hrKeys.employees(), 'month', id] as const,
+  employeeMonth: (id: string, month: string) => [...hrKeys.employeeMonths(id), month] as const,
   face: (id: string) => [...hrKeys.employees(), 'face', id] as const,
   reasons: (date: string, team?: string) => [...hrKeys.all, 'reasons', date, team || ''] as const,
   sites: () => [...hrKeys.all, 'sites'] as const,

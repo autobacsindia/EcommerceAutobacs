@@ -48,6 +48,9 @@ export function describeHrError(err: unknown): HrErrorView {
   if (status === 400 || status === 422) {
     return { kind: 'invalid', title: 'Please check', message: message || 'Some details are not right.' };
   }
+  if (status === 429) {
+    return { kind: 'other', title: 'Please wait a minute', message: 'That was a lot of requests in a short time. Nothing was changed. Wait a minute and try again.' };
+  }
   return { kind: 'other', title: 'Something went wrong', message: 'We could not load this. Check your connection and try again.' };
 }
 

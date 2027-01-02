@@ -68,8 +68,10 @@ function Editor({ employeeId, date, punches, onClose, onSaved, onReload }: {
   const save = useMutation({
     mutationFn: (changes: DayChange[]) => hrApi.editDay(employeeId, date, { changes, reason: reason.trim(), clientEditId: editId.current }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: hrKeys.employees() });
+      // Only what a clock-in changes, not the whole page: HR may put many days right in a row.
+      qc.invalidateQueries({ queryKey: hrKeys.employeeMonths(employeeId) });
       qc.invalidateQueries({ queryKey: hrKeys.history(employeeId) });
+      for (const k of ['today', 'teamToday', 'teamTodayPeople']) qc.invalidateQueries({ queryKey: [...hrKeys.all, k] });
       onSaved();
     },
     onError: (err) => { setError(hrErrorText(err)); setStale(describeHrError(err).kind === 'conflict'); },
