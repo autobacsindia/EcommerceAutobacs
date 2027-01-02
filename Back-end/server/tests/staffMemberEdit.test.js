@@ -101,7 +101,7 @@ describe('Admin edits team members', () => {
     expect((await admin.put(`/staff/members/${a.id}`, { username: 'akash.operations' })).status).toBe(409);
   });
 
-  it('only an admin may edit — not a team head', async () => {
+  it('a team head may not edit (HR may: staffLoginControl.test.js)', async () => {
     await companyLogin({ name: 'Head', username: 'ops.head', isHead: true });
     const m = await companyLogin();
     const head = await signIn('ops.head');

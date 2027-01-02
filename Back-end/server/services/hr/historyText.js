@@ -11,6 +11,16 @@ const ACTIONS = {
   'employee.updated': 'Employee details changed',
   'employee.login_linked': 'App login linked',
   'employee.login_unlinked': 'App login removed',
+  'login.created': 'Login made',
+  'login.edited': 'Login changed',
+  'login.password_reset': 'New password set',
+  'login.paused': 'Login paused',
+  'login.resumed': 'Login switched on again',
+  'login.signed_out': 'Signed out of every device',
+  'login.removed': 'Access removed',
+  'login.restored': 'Access given back',
+  'login.admin_given': 'Made an Admin',
+  'login.admin_removed': 'Admin access taken away',
   'onboarding.done': 'Joining step ticked',
   'onboarding.undone': 'Joining step unticked',
   'exit.recorded': 'Resignation or exit recorded',
@@ -120,7 +130,7 @@ function valueText(field, v) {
 }
 
 const FIELDS = {
-  name: 'Name', status: 'Status', teamClash: 'Team clash', components: 'Salary parts', effectiveFrom: 'From', lastDay: 'Last day', joinDate: 'Joining date', anywhereAllowed: 'May clock in anywhere', manualAttendance: 'Attendance by hand', uan: 'UAN (PF)', pan: 'PAN', bank: 'Bank details', dob: 'Date of birth',
+  name: 'Name', isHead: 'Team head', subRole: 'GTM role', status: 'Status', teamClash: 'Team clash', components: 'Salary parts', effectiveFrom: 'From', lastDay: 'Last day', joinDate: 'Joining date', anywhereAllowed: 'May clock in anywhere', manualAttendance: 'Attendance by hand', uan: 'UAN (PF)', pan: 'PAN', bank: 'Bank details', dob: 'Date of birth',
 };
 
 /** ["Status: pending hr → approved", "Bank details changed"] */

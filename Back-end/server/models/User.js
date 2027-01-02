@@ -79,12 +79,9 @@ const UserSchema = new mongoose.Schema({
   // Not required for users migrated from WooCommerce (phpass hashes can't move to bcrypt);
   // those users are forced through password reset on first login (see mustResetPassword).
   passwordHash: { type: String, required: function () { return !this.migratedFromWp; } },
-  // STAFF ONLY: an encrypted copy of the password (utils/fieldEncryption.js), so the
-  // admin — and the person's team head — can look it up in the team panel. The
-  // owner's decision (2026-10-27). Never selected by default, never serialised;
-  // checked against passwordHash on every view, so a password changed some other
-  // way reads as "not available" instead of showing a stale one. Removed when
-  // staff access is removed.
+  // RETIRED 2027-01-02 (owner): a readable copy of a staff password is no longer kept.
+  // Nothing writes or reads it; every password change removes it. It stays declared so
+  // that removal works, until scripts/remove-staff-password-copies.js has run.
   staffPasswordView: { type: String, select: false },
   role: { type: String, enum: ["customer", "staff", "admin"], default: "customer" },
 
@@ -122,6 +119,9 @@ const UserSchema = new mongoose.Schema({
   */
   username: { type: String, lowercase: true, trim: true, default: undefined },
   companyAccount: { type: Boolean, default: false },
+  // Access switched off for now by HR or an admin (services/staffLoginAdmin.js): every
+  // session ends and nobody signs in with it. Team, tasks and records stay as they are.
+  loginPausedAt: { type: Date, default: undefined },
 
   // WooCommerce migration linkage (ADR-005)
   wpId: { type: Number, index: { unique: true, sparse: true } },

@@ -636,6 +636,34 @@ export const validateMemberUpdate = [
   body('subRole').optional({ values: 'null' }).isIn(GTM_SUB_ROLE_VALUES).withMessage('Choose a GTM role'),
 ];
 
+/** HR or an admin making a login for an employee: name, mobile and team may come from their profile. */
+export const validateEmployeeLogin = [
+  body('username').isString().trim().toLowerCase().matches(STAFF_USERNAME_PATTERN).withMessage(`Username: ${STAFF_USERNAME_HINT}`),
+  newPassword('password'),
+  body('phone').optional({ values: 'falsy' }).customSanitizer(normalizeIndianMobile).matches(INDIAN_MOBILE).withMessage('Enter a valid 10-digit Indian mobile number'),
+  body('team').optional().isIn(STAFF_TEAM_VALUES).withMessage('Choose a team'),
+  body('isHead').optional().isBoolean().withMessage('Invalid head setting').toBoolean(),
+  body('subRole').optional({ values: 'falsy' }).isIn(GTM_SUB_ROLE_VALUES).withMessage('Choose a GTM role'),
+];
+
+export const validateLoginList = [
+  query('state').optional().isIn(['current', 'removed']).withMessage('Unknown list'),
+];
+
+const changeReason = body('reason').optional().isString().trim().isLength({ max: 500 }).withMessage('Keep the reason under 500 characters');
+/** Pause, switch on, sign out, make Admin: who, and why if they say. */
+export const validateLoginAction = [param('id').custom(isObjectId).withMessage('Invalid member id'), changeReason];
+
+/** Giving access back, or an Admin going to a team. */
+export const validateLoginPlace = [
+  ...validateLoginAction,
+  body('team').isIn(STAFF_TEAM_VALUES).withMessage('Choose a team'),
+  body('isHead').optional().isBoolean().withMessage('Invalid head setting').toBoolean(),
+  body('subRole').optional({ values: 'falsy' }).isIn(GTM_SUB_ROLE_VALUES).withMessage('Choose a GTM role'),
+  body('password').optional().isString().isLength({ min: 8, max: 72 }).withMessage('Password must be between 8 and 72 characters')
+    .custom((value) => !isCommonPassword(value)).withMessage(COMMON_PASSWORD_MESSAGE),
+];
+
 // ── Customer bank details (refunds / NEFT) ──────────────────────────────────────
 const validateCustomerBankTarget = [
   param('kind').isIn(['quotation', 'order']).withMessage('Unknown record'),

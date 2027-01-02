@@ -2,6 +2,7 @@ import BaseRepository from './baseRepository.js';
 import User from '../models/User.js';
 import StaffDeparture from '../models/StaffDeparture.js';
 import EmployeeProfile from '../models/hr/EmployeeProfile.js';
+import Counter from '../models/Counter.js';
 import { STAFF_TEAMS } from '../config/staff.js';
 import { formatIsoDateIST } from '../utils/datetime.js';
 import { escapeRegex as escapeRegexForSearch } from '../utils/listQuery.js';
@@ -16,23 +17,54 @@ class UserRepository extends BaseRepository {
     return User.findOne({ username: String(username || '').trim().toLowerCase() });
   }
 
-  /** Set a password on a staff account and end every session it has. */
-  /** `passwordView`: the encrypted copy (staffPasswordView), or null to drop any old one. */
-  async setStaffPassword(userId, passwordHash, passwordView = null) {
+  /** Create one login inside a transaction. */
+  async createInSession(doc, session) {
+    const [user] = await User.create([doc], { session });
+    return user;
+  }
+
+  /** Set a password on a staff or admin login, and end every session it has. No readable copy is kept. */
+  async setStaffPassword(userId, passwordHash, session = null) {
     return User.findOneAndUpdate(
-      { _id: userId, role: 'staff' },
-      {
-        $set: { passwordHash, ...(passwordView && { staffPasswordView: passwordView }) },
-        ...(!passwordView && { $unset: { staffPasswordView: '' } }),
-        $inc: { sessionVersion: 1 },
-      },
-      { new: true }
+      { _id: userId, role: { $in: ['staff', 'admin'] } },
+      { $set: { passwordHash }, $unset: { staffPasswordView: '' }, $inc: { sessionVersion: 1 } },
+      { new: true, session }
     );
   }
 
-  /** One staff member with the password fields the "Show password" check needs. */
-  async findStaffPasswordView(userId) {
-    return User.findById(userId).select('+staffPasswordView passwordHash role staff name').lean();
+  /**
+   * One write to a login, only while it still matches `where` (null otherwise, so two
+   * people acting at once never both win). `endSessions` refuses every token already out.
+   */
+  changeLogin(userId, where, { set = {}, unset = [], endSessions = false }, session = null) {
+    return User.findOneAndUpdate(
+      { _id: userId, ...where },
+      {
+        ...(Object.keys(set).length ? { $set: set } : {}),
+        ...(unset.length ? { $unset: Object.fromEntries(unset.map((k) => [k, ''])) } : {}),
+        ...(endSessions ? { $inc: { sessionVersion: 1 } } : {}),
+      },
+      { new: true, runValidators: true, session }
+    );
+  }
+
+  /**
+   * Admins who can sign in, counted inside `session`. The counter write makes two such
+   * transactions run one after the other, so two admins cannot remove each other at once.
+   */
+  async countOpenAdmins(session) {
+    await Counter.updateOne({ _id: 'admin_login_guard' }, { $inc: { seq: 1 } }, { upsert: true, session });
+    return User.countDocuments({ role: 'admin', loginPausedAt: null }).session(session);
+  }
+
+  /** Every login that is or was staff, and every admin. People, not customers: tens of rows. */
+  async findTeamLogins({ state, limit }) {
+    const where = state === 'removed'
+      ? { 'staff.team': { $in: Object.values(STAFF_TEAMS) }, 'staff.active': false, role: 'customer' }
+      : { $or: [{ role: 'admin' }, { role: 'staff', 'staff.active': true }] };
+    return User.find(where)
+      .select('name email phone role staff createdAt username companyAccount loginPausedAt lastLoginAt')
+      .sort({ name: 1, _id: 1 }).limit(limit).lean();
   }
 
   async findByEmail(email, session = null) {
@@ -354,7 +386,7 @@ class UserRepository extends BaseRepository {
 
   /** The login linked to an HR profile, for display (no secrets). */
   async findLoginSummary(id) {
-    return User.findById(id).select('name email username role companyAccount staff.team staff.active staff.waplifyAgentId').lean();
+    return User.findById(id).select('name email username role companyAccount loginPausedAt staff.team staff.isHead staff.active staff.waplifyAgentId').lean();
   }
 
   /** The account, only if it exists and was not deleted. */
@@ -371,13 +403,12 @@ class UserRepository extends BaseRepository {
    * Grant staff access to an existing account (an invite was redeemed). Bumps
    * sessionVersion so any session opened under the old role is re-issued.
    */
-  async grantStaff(userId, { passwordHash, staff, phone, passwordView = null }) {
+  async grantStaff(userId, { passwordHash, staff, phone }) {
     const set = { role: 'staff', staff, passwordHash, isVerified: true, mustResetPassword: false };
     if (phone) set.phone = phone;
-    if (passwordView) set.staffPasswordView = passwordView;
     return User.findOneAndUpdate(
       { _id: userId, role: { $ne: 'admin' } },
-      { $set: set, ...(!passwordView && { $unset: { staffPasswordView: '' } }), $inc: { sessionVersion: 1 } },
+      { $set: set, $unset: { staffPasswordView: '', loginPausedAt: '' }, $inc: { sessionVersion: 1 } },
       { new: true }
     );
   }
@@ -386,11 +417,6 @@ class UserRepository extends BaseRepository {
    * Remove staff access: back to an ordinary customer account. Conditional on the
    * account still being active staff so a double click is a no-op, not a second
    * sessionVersion bump. Returns the updated user, or null if nothing changed.
-   */
-  /**
-   * Edit an ACTIVE staff member. `bumpSession` ends every session (a change to
-   * what they may do, or to the username they sign in with). `staff.subRole`
-   * set to undefined is unset.
    */
   /** The active staff member already linked to Waplify agent `agentId`, other than `exceptId`. */
   findByWaplifyAgent(agentId, exceptId = null) {
@@ -411,25 +437,7 @@ class UserRepository extends BaseRepository {
     ).select('_id name staff').lean();
   }
 
-  async updateActiveStaff(userId, set, { bumpSession = false } = {}) {
-    const $set = {};
-    const $unset = {};
-    for (const [k, v] of Object.entries(set)) {
-      if (v === undefined) $unset[k] = '';
-      else $set[k] = v;
-    }
-    return User.findOneAndUpdate(
-      { _id: userId, role: 'staff', 'staff.active': true },
-      {
-        ...(Object.keys($set).length ? { $set } : {}),
-        ...(Object.keys($unset).length ? { $unset } : {}),
-        ...(bumpSession ? { $inc: { sessionVersion: 1 } } : {}),
-      },
-      { new: true, runValidators: true }
-    );
-  }
-
-  async revokeStaff(userId, deactivatedBy, now = new Date()) {
+  async revokeStaff(userId, deactivatedBy, now = new Date(), session = null) {
     return User.findOneAndUpdate(
       { _id: userId, role: 'staff', 'staff.active': true },
       {
@@ -439,11 +447,10 @@ class UserRepository extends BaseRepository {
           'staff.deactivatedBy': deactivatedBy,
           'staff.deactivatedAt': now,
         },
-        // No longer staff: nobody needs to look their password up any more.
-        $unset: { staffPasswordView: '' },
+        $unset: { staffPasswordView: '', loginPausedAt: '' },
         $inc: { sessionVersion: 1 },
       },
-      { new: true }
+      { new: true, session }
     );
   }
 

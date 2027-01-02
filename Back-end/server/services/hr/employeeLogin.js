@@ -18,6 +18,7 @@ import AppError from '../../utils/AppError.js';
 import { isCompanyEmail } from '../../config/staff.js';
 import { recordHrAudit } from './audit.js';
 import { shapeEmployee } from './employeeService.js';
+import { createCompanyAccount } from '../staffService.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 const SEARCH_MAX = 20;
@@ -38,6 +39,7 @@ export function shapeLogin(u) {
     role: u.role,
     team: u.staff?.team || '',
     active: isActiveStaff(u),
+    paused: !!u.loginPausedAt,
   };
 }
 
@@ -109,4 +111,32 @@ export async function setEmployeeLogin(actor, employeeId, { user, rev, reason = 
     changes: [{ field: 'user', from: current, to: login ? String(login._id) : null }],
   });
   return { employee: shapeEmployee(updated), login: shapeLogin(login) };
+}
+
+/**
+ * POST /hr/employees/:id/login { username, password, team, isHead?, subRole?, phone?, rev }:
+ * make a company login for this person and link it, in one step. Both are saved or
+ * neither is. The password is never returned: whoever typed it hands it over.
+ */
+export async function createEmployeeLogin(actor, employee, input = {}, req = null) {
+  const rev = Number(input.rev);
+  if (!Number.isInteger(rev)) throw fail('rev is required', 400);
+  if (employee.status === 'exited') throw fail('This employee has left; their record is read-only', 409);
+  if (employee.user) throw fail('This employee already has a login', 409);
+  let linked = null;
+  const member = await createCompanyAccount(actor, {
+    ...input, name: employee.name, phone: input.phone || employee.phone, team: input.team || employee.team,
+  }, req, {
+    employee,
+    alsoInTx: async (user, session) => {
+      const set = { user: user._id, ...(employee.team ? {} : { team: user.staff.team }) };
+      linked = await employeeRepository.setLoginIfRev(employee._id, rev, set, actor._id, { tickLogin: true, session });
+      if (!linked) throw fail('This profile was changed by someone else since you opened it. Reload and try again.', 409);
+      await recordHrAudit({
+        action: 'employee.login_linked', entity: 'EmployeeProfile', entityId: linked._id, subject: linked._id, actor, req, session,
+        changes: [{ field: 'user', from: null, to: String(user._id) }],
+      });
+    },
+  });
+  return { employee: shapeEmployee(linked), login: shapeLogin(await userRepository.findLoginSummary(member.id)) };
 }

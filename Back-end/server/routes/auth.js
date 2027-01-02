@@ -1,3 +1,4 @@
+import { companyLoginClosed, loginPaused, LOGIN_PAUSED_MESSAGE } from '../services/staffAuthority.js';
 import express from "express";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
@@ -238,7 +239,7 @@ router.post("/login", loginRateLimit, validateLogin, asyncHandler(async (req, re
   // A company account whose access was removed cannot sign in at all — it is the
   // company's login, not a personal shopping account to fall back to. Answered
   // exactly like a wrong password, so it reveals nothing about the account.
-  const blocked = user?.companyAccount && !(user.role === 'staff' && user.staff?.active === true);
+  const blocked = companyLoginClosed(user);
   if (!user || blocked) {
     // Log failed attempt (for IP tracking)
     return failedLoginRateLimit(req, res, async () => {
@@ -279,6 +280,12 @@ router.post("/login", loginRateLimit, validateLogin, asyncHandler(async (req, re
         message: "Invalid email or password"
       });
     });
+  }
+
+  // Said only after the right password, so it tells a stranger nothing.
+  if (loginPaused(user)) {
+    await logLoginAttempt(user, false, ipAddress, userAgent);
+    return res.status(403).json({ success: false, message: LOGIN_PAUSED_MESSAGE, code: 'LOGIN_PAUSED' });
   }
 
   // Generate tokens with session management
@@ -954,9 +961,10 @@ export const findOrCreateSocialUser = async ({ name, email, isVerified, trustedF
   let user = await User.findOne({ email: normalizedEmail });
 
   if (user) {
-    if (user.companyAccount && !(user.role === 'staff' && user.staff?.active === true)) {
+    if (companyLoginClosed(user)) {
       throw new SocialLoginRefused('social_account_blocked', 'This account cannot sign in.');
     }
+    if (loginPaused(user)) throw new SocialLoginRefused('login_paused', LOGIN_PAUSED_MESSAGE);
     if (!isVerified) {
       throw new SocialLoginRefused(
         'social_email_unverified',
@@ -1172,6 +1180,7 @@ router.get("/google", (req, res) => {
  * Shared by the Google and Apple app sign-ins.
  */
 async function sendAppSession(req, res, user) {
+  if (loginPaused(user)) return res.status(403).json({ success: false, message: LOGIN_PAUSED_MESSAGE, code: 'LOGIN_PAUSED' });
   const ipAddress = req.headers['cf-connecting-ip'] || req.ip || req.connection?.remoteAddress;
   const userAgent = req.headers['user-agent'];
   const tokens = generateSessionTokenPair(user, ipAddress, userAgent);

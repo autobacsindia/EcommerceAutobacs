@@ -9,7 +9,9 @@ import { hrOrAdmin, requireEmployeeAccess, loadSelfEmployee } from '../../middle
 import {
   listEmployees, createEmployee, updateEmployee, setOnboardingItem, shapeEmployee, employeeWithManager,
 } from '../../services/hr/employeeService.js';
-import { searchStaffLogins, getEmployeeLogin, setEmployeeLogin } from '../../services/hr/employeeLogin.js';
+import { validateRequest } from '../../middleware/validateRequest.js';
+import { validateEmployeeLogin } from '../../validators/staff.validator.js';
+import { searchStaffLogins, getEmployeeLogin, setEmployeeLogin, createEmployeeLogin } from '../../services/hr/employeeLogin.js';
 
 const router = express.Router();
 
@@ -45,6 +47,11 @@ router.patch('/employees/:employeeId', hrOrAdmin, requireEmployeeAccess('profile
 
 router.get('/employees/:employeeId/login', hrOrAdmin, requireEmployeeAccess('profile'), asyncHandler(async (req, res) => {
   res.json({ success: true, login: await getEmployeeLogin(req.employee) });
+}));
+
+// { username, password, team?, isHead?, subRole?, phone?, rev } — make a login and link it.
+router.post('/employees/:employeeId/login', hrOrAdmin, requireEmployeeAccess('profile'), validateEmployeeLogin, validateRequest, asyncHandler(async (req, res) => {
+  res.status(201).json({ success: true, ...(await createEmployeeLogin(req.user, req.employee, req.body, req)) });
 }));
 
 // { user: <login id> | null, rev, reason? } — link, change or unlink the app login.
