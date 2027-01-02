@@ -794,6 +794,19 @@ export type AlarmAnswerRow = AlarmAnswer & {
   employee?: { id: string; name: string; employeeCode: string; team: string };
 };
 
+/** One line of the HR history, worded by the server. */
+export type HrHistoryRow = {
+  id: string;
+  at: string;
+  text: string;
+  actorName: string;
+  /** 'Admin', 'HR', 'Team head', 'Employee'; '' on old lines. */
+  actorRole: string;
+  employee: { id: string; name: string; code: string } | null;
+  reason: string;
+  changes: string[];
+};
+
 /** Half-days. */
 export type CompOffBalanceRow = { employeeId: string; name: string; employeeCode: string; team: string; balance: number };
 

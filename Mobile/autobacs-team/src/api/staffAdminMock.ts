@@ -129,6 +129,16 @@ export function createMockStaffAdmin(api: HrApi): StaffAdminApi {
       await wait();
       return { nextCursor: null, items: [{ id: 'a1', clientId: 'a1', date, kind: 'clock_in', choice: 'late', reason: 'Traffic', eventAt: now(), answeredAt: now(), expectedAt: now(), overtimeMinutes: null, headNotified: true, employee: { id: 'e2', name: 'Ravi Sample', employeeCode: 'AB-0011', team: 'procurement' } }] };
     },
+    async history(id) {
+      await wait();
+      const joe = { id: 'e2', name: 'Ravi Sample', code: 'AB-0011' };
+      const items = [
+        { id: 'h1', at: now(), text: 'Leave approved', actorName: 'Asha Admin', actorRole: 'Admin', employee: joe, reason: '', changes: ['Status: pending hr → approved'] },
+        { id: 'h2', at: now(), text: 'HR settings changed', actorName: 'Hema Sample', actorRole: 'HR', employee: null, reason: '', changes: ['Payday: 5 → 7'] },
+        { id: 'h3', at: now(), text: 'Automatic clock-out replaced', actorName: 'system', actorRole: 'Automatic', employee: joe, reason: '', changes: [] },
+      ];
+      return { items: id ? items.filter((r) => r.employee) : items, nextCursor: null };
+    },
     async compOffBalances() { await wait(); return { enabled: true, items: [{ employeeId: 'e2', name: 'Ravi Sample', employeeCode: 'AB-0011', team: 'procurement', balance: 3 }] }; },
 
     async announcements(status) { await wait(); return { items: notices.filter((n) => n.status === status), nextCursor: null }; },

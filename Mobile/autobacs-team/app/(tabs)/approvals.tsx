@@ -10,7 +10,7 @@
  */
 import { useRef, useState } from 'react';
 import { Image } from 'react-native';
-import { router } from 'expo-router';
+import { router, useIsFocused } from 'expo-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, errorMessage, type Decision } from '../../src/api';
 import { canApproveAnything, useCapabilityState } from '../../src/auth/capabilities';
@@ -26,6 +26,10 @@ import { CertificateLink } from '../../src/ui/CertificateLink';
 import { ShowMore } from '../../src/ui/ShowMore';
 import { usePages } from '../../src/lib/usePages';
 import { FeatureScreen } from '../../src/featureFlags';
+
+/** HR and an admin may decide at the same time: while the list is on screen it is read again by itself. */
+const LIVE_MS = 30_000;
+const useLive = () => ({ refetchInterval: useIsFocused() ? LIVE_MS : undefined });
 
 const KEY = (s: Section) => ['approvals', s] as const;
 
@@ -187,7 +191,7 @@ function DecisionCard({
 
 function LeaveList() {
   const { caps } = useCapabilityState();
-  const q = usePages(KEY('leave'), (c) => api.leaveInbox(c));
+  const q = usePages(KEY('leave'), (c) => api.leaveInbox(c), useLive());
   const m = useDecide<{ id: string; rev?: number }>('leave', (x) => x.id, (r, d, note) => api.decideLeave(r.id, d, note, r.rev));
   return (
     <ListState q={q} what="Leave approvals">
@@ -244,7 +248,7 @@ function LeaveList() {
  * (the leave list below says "all clear").
  */
 function OnDutyInboxList() {
-  const q = usePages([...KEY('leave'), 'on-duty'], (c) => api.onDutyInbox(c));
+  const q = usePages([...KEY('leave'), 'on-duty'], (c) => api.onDutyInbox(c), useLive());
   const m = useDecide<{ id: string; rev?: number }>('leave', (x) => x.id, (r, d, note) => api.decideOnDuty(r.id, d, note, r.rev));
   if (q.isPending || !q.rows.length) {
     return q.error && !(q.error instanceof ApiError && q.error.notAvailable) ? (
@@ -284,7 +288,7 @@ function OnDutyInboxList() {
 
 /** Leave early: one answer decides it, and it is usually for today, so it comes first. */
 function EarlyLeaveInboxList() {
-  const q = usePages([...KEY('leave'), 'early'], (c) => api.earlyLeaveInbox(c));
+  const q = usePages([...KEY('leave'), 'early'], (c) => api.earlyLeaveInbox(c), useLive());
   const m = useDecide<{ id: string; rev?: number }>('leave', (x) => x.id, (r, d, note) => api.decideEarlyLeave(r.id, d, note, r.rev));
   if (q.isPending || !q.rows.length) {
     return q.error && !(q.error instanceof ApiError && q.error.notAvailable) ? (
@@ -322,7 +326,7 @@ function EmployeeLabel({ id, name, code }: { id?: string; name?: string; code?: 
 }
 
 function FixDayList() {
-  const q = usePages(KEY('fixDay'), (c) => api.pendingCorrections(c));
+  const q = usePages(KEY('fixDay'), (c) => api.pendingCorrections(c), useLive());
   const m = useDecide<{ id: string; rev?: number }>('fixDay', (x) => x.id, (c, d, note) => api.decideCorrection(c.id, d, note, c.rev));
   return (
     <ListState q={q} what="Fix-day requests">
@@ -370,7 +374,7 @@ function PunchPhoto({ id }: { id: string }) {
 }
 
 function FacePunchList() {
-  const q = usePages(KEY('facePunch'), (c) => api.reviewPunches(c));
+  const q = usePages(KEY('facePunch'), (c) => api.reviewPunches(c), useLive());
   const m = useDecide<{ id: string }>('facePunch', (x) => x.id, (p, d, note) => api.decidePunch(p.id, d, note));
   return (
     <ListState q={q} what="Face-check queue">

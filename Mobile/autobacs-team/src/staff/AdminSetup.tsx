@@ -14,7 +14,7 @@ async function setUpMe(): Promise<void> {
 }
 
 export function AdminSetup({ onDone }: { onDone: () => void }) {
-  const save = useSend(setUpMe, { success: onDone, error: onDone });
+  const save = useSend(setUpMe, { success: onDone });
   return (
     <>
       <T>You are signed in as an Admin, but this app needs an employee record to open. Make yours now: no clock-in, no reminders, no salary. You can change it later under All staff.</T>

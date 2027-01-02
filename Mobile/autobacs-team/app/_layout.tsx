@@ -191,6 +191,7 @@ function Gate() {
         <Stack.Screen name="staff/logins" options={{ title: 'Logins' }} />
         <Stack.Screen name="staff/setup-many" options={{ title: 'Set up several people' }} />
         <Stack.Screen name="staff/tools" options={{ title: 'HR tools' }} />
+        <Stack.Screen name="staff/history" options={{ title: 'HR history' }} />
         <Stack.Screen name="staff/board" options={{ title: 'Attendance board' }} />
         <Stack.Screen name="staff/alarm-answers" options={{ title: 'Alarm answers' }} />
         <Stack.Screen name="staff/late-early" options={{ title: 'Late and early' }} />

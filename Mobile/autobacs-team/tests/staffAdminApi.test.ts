@@ -76,8 +76,11 @@ describe('everyone', () => {
     expect(await api.todayBoard('hr', 'c')).toEqual({ date: '2026-12-29', items: [], nextCursor: null });
     await api.alarmAnswers('2026-12-29', '');
     expect(await api.compOffBalances()).toEqual({ enabled: false, items: [] });
+    await api.history(null);
+    await api.history('e1', 'c');
     expect(calls.map((c) => c.path)).toEqual([
       '/hr/holidays?year=2026&home=true', '/hr/attendance/today?limit=25&team=hr&cursor=c', '/hr/attendance-reasons?date=2026-12-29&limit=25', '/hr/comp-off/balances',
+      '/hr/history?limit=25', '/hr/history?limit=25&employee=e1&cursor=c',
     ]);
   });
 });
