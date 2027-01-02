@@ -374,6 +374,19 @@ export const gstInvoiceSource = source({
   })],
 });
 
+/**
+ * When the goods can be expected with us, so Operations is asked to check them: the day a
+ * parcel was delivered, else a few days after it left. Null while nothing has left.
+ */
+const TRAVEL_MS = 3 * 24 * 60 * 60 * 1000;
+const goodsWithUs = (o) => {
+  const gone = [...(o.shipments || []), o.fulfillmentMetrics || {}];
+  const delivered = latest(gone.map((x) => x.deliveredAt));
+  const shipped = latest(gone.map((x) => x.shippedAt));
+  const at = delivered || (shipped && new Date(new Date(shipped).getTime() + TRAVEL_MS));
+  return at && new Date(at) <= new Date() ? at : null;
+};
+
 // ── Installer: Operations finds one by hand for an order somebody marked ─────
 // Its clock starts when Operations can first act: marked, or put back to "looking",
 // or the order reaching them (a quotation order can be marked before it is paid).
@@ -394,11 +407,13 @@ export const orderInstallerSource = source({
     const reached = r.order.workflow?.enteredAt || r.order.paidAt;
     const seller = r.order.salesUser;
     // Switched off and never begun: only the installer to find, as before the journey existed.
-    const list = r.since || r.journey ? waiting(r) : waiting(r).filter((w) => w.key === 'find');
+    const begun = r.since || r.journey || r.lifeCycle;
+    const arrival = r.lifeCycle ? goodsWithUs(r.order) : null;
+    const list = waiting(r).filter((w) => (begun || w.key === 'find') && !(r.lifeCycle && w.key === 'before' && !arrival));
     return list.map((w) => soupStep(cfg, {
-      ...base, stage: w.key, team: w.team, acceptTeams: [w.team],
+      ...base, stage: w.key, team: w.team, acceptTeams: [w.team, ...(w.cover || [])],
       candidate: w.team === 'sales' && seller ? person(seller) : null,
-      enteredAt: latest([waitingSince(w.key, r), reached, w.key !== 'find' && r.since]),
+      enteredAt: latest([waitingSince(w.key, r), reached, w.key !== 'find' && r.since, w.key === 'before' && arrival]),
       dueAt: w.date ? new Date(`${w.date}T${officeHoursOn(w.date).end}:00+05:30`) : null,
       title: w.key === 'find' && !r.installer ? 'Customer needs an installer' : w.text,
       hrefTeam: w.key === 'find' ? `/team/orders/${idOf(r._id)}` : '/team/installer-requests',

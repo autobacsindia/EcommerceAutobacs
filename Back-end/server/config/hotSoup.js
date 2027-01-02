@@ -96,7 +96,7 @@ export const SOUP_STAGE_LABELS = Object.freeze({
   'order_installer.find': 'Installer — find one for the customer',
   'order_installer.customer': 'Installer — ask the customer for a date',
   'order_installer.agree': 'Installer — confirm the date with them',
-  'order_installer.before': 'Installer — check the product before dispatch',
+  'order_installer.before': 'Installer — check the product before it leaves',
   'order_installer.arrived': 'Installer — get the product to them',
   'order_installer.after': 'Installer — check the product with them',
   'order_installer.resolve': 'Installer — settle the product problem',

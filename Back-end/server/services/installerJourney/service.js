@@ -104,13 +104,18 @@ const DO = {
     if (date < today) throw fail('That date has passed. Ask GTM for another one.', 409);
     return { journey: { ...j, agreed: { ...sign(noteOf(input)), date } }, set: withDay(r, date), action: 'agree', note: [date, noteOf(input)].filter(Boolean).join(' · ') };
   },
-  before({ order, j, input, sign, files, photos }) {
+  before({ order, r, j, input, sign, files, photos }) {
+    if (r.lifeCycle && textOf(input.skipped) === 'true') throw fail('Check the product first, or ask a team head or an admin to let it go without the check.', 403);
     if (textOf(input.skipped) === 'true' || j.arrived) { // already there: only the reason can be written now
       const note = needNote(input, 'Write why the product was not checked before dispatch.');
       return { journey: { ...j, before: { ...sign(note), skipped: true, photos: [] } }, action: 'before_skipped', note };
     }
-    const c = { ...checkFrom(input, { files, photos, sign }), late: SHIPPED.has(order.status) };
+    const c = { ...checkFrom(input, { files, photos, sign }), late: !r.lifeCycle && SHIPPED.has(order.status) };
     return checked(j, 'before', c, sign);
+  },
+  release({ j, input, sign }) {
+    const note = needNote(input, 'Write why the product may go to the garage now.');
+    return { journey: { ...j, release: sign(note) }, action: 'release', note };
   },
   arrived({ j, input, sign, today }) {
     const date = pastDay(input.date, today);
@@ -197,7 +202,7 @@ export async function takeStep(actor, orderId, step, input = {}, files = [], req
   if (!STEPS.includes(step)) throw fail('Unknown step.', 404);
   const { order, current } = await loadActive(actor, orderId);
   if (!await journeyOn(current)) throw fail('The installer journey is not switched on yet.', 409);
-  if (!mayStep(actor, step)) throw fail('This step belongs to another team.', 403);
+  if (!mayStep(actor, step, current)) throw fail('This step belongs to another team.', 403);
   const requestId = textOf(input.requestId);
   if (!REQUEST_ID.test(requestId)) throw fail('Please reload the page and try again.', 400);
   const saved = (r) => isActive(r) && journeyOf(r).lastRequest === requestId;

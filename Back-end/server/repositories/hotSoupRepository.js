@@ -92,12 +92,12 @@ const hotSoupRepository = {
   orderInstallers: (cursor, limit) => page(OrderInstallerRequest, { $or: [
     { status: { $in: [INSTALLER_STATUS.NEEDED, INSTALLER_STATUS.FOUND] } },
     { status: INSTALLER_STATUS.DONE, 'journey.fitted': { $type: 'object' }, 'journey.handover': null },
-  ] }, '_id', cursor, limit, `status neededAt installer.name installer.place installer.workshop installer.address history.at history.action journey.rounds.at ${
-    ['customer', 'ask', 'agreed', 'before', 'arrived', 'after', 'problem', 'fitted', 'handover'].map((k) => `journey.${k}`).join(' ')}`),
+  ] }, '_id', cursor, limit, `status neededAt lifeCycle installer.name installer.place installer.workshop installer.address history.at history.action journey.rounds.at ${
+    ['customer', 'ask', 'agreed', 'before', 'release', 'arrived', 'after', 'problem', 'fitted', 'handover'].map((k) => `journey.${k}`).join(' ')}`),
 
   /** The orders behind them: only what decides whether Operations has the order. */
   installerOrders: (ids) => (ids.length
-    ? Order.find({ _id: { $in: ids } }).select('orderNumber status paymentStatus paidAt salesUser workflow.enteredAt').limit(ids.length).lean()
+    ? Order.find({ _id: { $in: ids } }).select('orderNumber status paymentStatus paidAt salesUser workflow.enteredAt shipments.shippedAt shipments.deliveredAt fulfillmentMetrics.shippedAt fulfillmentMetrics.deliveredAt').limit(ids.length).lean()
     : []),
 
   /** Orders in the life cycle (placed since `since`) that are still being worked on — `{ status, createdAt }`. */

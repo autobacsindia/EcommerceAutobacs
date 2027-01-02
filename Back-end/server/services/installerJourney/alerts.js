@@ -41,6 +41,7 @@ export function newsOf(before, after, { emailed = false } = {}) {
   if (openProblem(was) && !openProblem(is)) {
     news.push({ key: 'settled', team: T.SALES, text: is.problem ? 'The product problem is settled' : 'The product is being replaced. The date may change' });
   }
+  if (after.lifeCycle && is.arrived && !was.arrived) news.push({ key: 'sent', team: T.SALES, text: 'The product has reached the garage' });
   if (is.handover && !was.handover) news.push({ key: 'returned', team: T.SALES, text: 'The vehicle is back with the customer' });
   return news;
 }
