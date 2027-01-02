@@ -79,6 +79,8 @@ export const FEATURE_FLAGS = Object.freeze({
     // Off until every team's part is built and tried. An order whose journey has started keeps it either way.
     f('installer-journey', 'Installer journey', 'Orders that need an installer are followed by Operations, GTM and Procurement until the vehicle is back with the customer. Off = only the installer note and list. Turning it on messages no customer.', { defaultEnabled: false }),
     f('installer-customer-messages', 'Installation date email', 'Emails the customer once the customer and the installer agree on a date, and again if it changes. Read the wording first: Admin → Installer needed. Off = GTM tells the customer.', { defaultEnabled: false }),
+    // Off until the owner picks the day. Only orders placed after it is turned on are in it (services/lifeCycle/).
+    f('life-cycle', 'Customer call and handover steps', 'GTM records a call with the customer on every new sale: what they need, fitting or not, and the handover date. Covers only orders placed after it is turned on. Off = nobody is asked.', { defaultEnabled: false }),
   ],
   'customer-app': [
     // Off by default: owner 2026-12-11 — only one sample car so far. It also needs an app

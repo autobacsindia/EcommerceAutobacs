@@ -62,6 +62,8 @@ export const DEFAULT_SOUP_SLA_MIN = Object.freeze({
   'order_installer.resolve': DAY,
   'order_installer.fitted': null, // the day agreed with the customer
   'order_installer.handover': DAY,
+  // The order life cycle (services/lifeCycle), only while it is switched on.
+  'life_cycle.call': DAY,
 });
 
 /** What each stage is called on the summary, the board and in alerts. */
@@ -100,6 +102,7 @@ export const SOUP_STAGE_LABELS = Object.freeze({
   'order_installer.resolve': 'Installer — settle the product problem',
   'order_installer.fitted': 'Installer — get the installation done',
   'order_installer.handover': 'Installer — return the vehicle to the customer',
+  'life_cycle.call': 'Customer call — needs, fitting and handover date',
 });
 
 /**
@@ -129,6 +132,7 @@ export const SOUP_SOURCES = Object.freeze({
   problem: 'Problems log',
   gst_invoice: 'GST invoices',
   order_installer: 'Installers',
+  life_cycle: 'Customer calls',
 });
 
 /**

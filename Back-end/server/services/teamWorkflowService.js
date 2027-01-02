@@ -90,6 +90,7 @@ import { saleHistoryOf } from './orderAttributionService.js';
 import { refundableValuePaise } from '../utils/orderTransfer.js';
 import { staffShipsFrom } from './shipsFromView.js';
 import { installerMarks } from './orderInstallerMarks.js';
+import { handoverDates } from './lifeCycle/handoverDates.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
 
@@ -653,8 +654,9 @@ export async function listQueue(actor, queue, { cursor, ...filters } = {}) {
   // …and what the order comes to after money sent back (null when none).
   const withExtras = (r) => ({ ...r, extras: rowExtras(sources.get(r.id), byOrder.get(r.id) || []), net: netWithPriceChange(sources.get(r.id), byOrder.get(r.id)) });
   // "Installer needed / found / done" (models/OrderInstallerRequest.js): null when nobody marked it.
-  const marks = await installerMarks([...sources.keys()]);
-  const marked = (r) => ({ ...withExtras(r), installer: marks.get(r.id) || null });
+  // …and the handover date GTM agreed with the customer.
+  const [marks, dates] = await Promise.all([installerMarks([...sources.keys()]), handoverDates([...sources.keys()])]);
+  const marked = (r) => ({ ...withExtras(r), installer: marks.get(r.id) || null, ...(dates.has(r.id) ? { handoverDate: dates.get(r.id) } : {}) });
   return { orders: [...inPinOrder(pinned, pins), ...orders].map(marked), nextCursor };
 }
 

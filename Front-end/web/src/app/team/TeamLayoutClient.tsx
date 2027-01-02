@@ -39,7 +39,7 @@ const PASSWORD_PATH = '/team/password';
 export { TEAM_MORE_HREFS };
 
 /** Exported for lib/workflows/workflows.test.ts: a guide may only link to a page its reader has here. */
-export function navFor(team: string, isHead: boolean, canSell: boolean, installerJourney = false): NavItem[] {
+export function navFor(team: string, isHead: boolean, canSell: boolean, installerJourney = false, lifeCycle = false): NavItem[] {
   const nav: NavItem[] = [
     { href: '/team', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/team/chat', label: 'Team chat', icon: MessagesSquare },
@@ -85,6 +85,8 @@ export function navFor(team: string, isHead: boolean, canSell: boolean, installe
   if (team === 'sales') nav.push({ href: '/team/whatsapp-chats', label: 'WhatsApp chats', icon: MessageCircle });
   // Customer phone calls to the business number (Exotel): GTM only (the API decides).
   if (team === 'sales') nav.push({ href: '/team/calls', label: 'Calls', icon: PhoneIncoming });
+  // New orders whose customer has to be called: all of GTM, once the order life cycle is switched on.
+  if (team === 'sales' && lifeCycle) nav.push({ href: '/team/customer-calls', label: 'Customers to call', icon: PhoneCall });
   // GTM: how we talk to customers and close a sale. Static reference, no API (lib/sales/salesPlaybook.ts).
   if (team === 'sales') nav.push({ href: '/team/sales-playbook', label: 'Sales playbook', icon: BookOpen });
   // Everyone who scanned a campaign QR and what they bought. View only; Marketing runs the campaigns.
@@ -250,7 +252,7 @@ export default function TeamLayoutClient({
     return () => { delete root.dataset.ffTeamOff; };
   }, [teamOffKeys]);
 
-  const items = navFor(team, isHead, canSell, flags?.['installer-journey'] === true).filter(({ href }) => !isRouteOff(TEAM_PANEL_ROUTES, href, flags)).map(({ href, label, icon }) => ({
+  const items = navFor(team, isHead, canSell, flags?.['installer-journey'] === true, flags?.['life-cycle'] === true).filter(({ href }) => !isRouteOff(TEAM_PANEL_ROUTES, href, flags)).map(({ href, label, icon }) => ({
     href,
     label,
     icon,

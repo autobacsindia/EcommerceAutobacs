@@ -33,6 +33,7 @@ export const SOUP_SOURCES: Record<string, string> = {
   payment_request: 'Payments & expenses', bank_transfer: 'Bank transfers', extra_charge: 'Extra charges', return: 'Returns & refunds',
   supplier_return: 'Supplier returns', leave: 'Leave', enquiry: 'Procurement enquiries', problem: 'Problems log', gst_invoice: 'GST invoices',
   order_installer: 'Installers',
+  life_cycle: 'Customer calls',
 };
 
 const NEWEST = 'Newest first';

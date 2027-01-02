@@ -23,6 +23,9 @@ import { dispatchedAt, orderRef } from '../gstInvoiceService.js';
 import { isLiveForOperations } from '../orderInstallerService.js';
 import { waiting, waitingSince } from '../installerJourney/rules.js';
 import { journeySince } from '../installerJourney/switch.js';
+import orderLifeCycleRepository from '../../repositories/orderLifeCycleRepository.js';
+import { waiting as lifeCycleWaiting } from '../lifeCycle/rules.js';
+import { lifeCycleSince } from '../lifeCycle/switch.js';
 
 const idOf = (v) => (v == null ? '' : String(v._id ?? v));
 const MIN = 60 * 1000;
@@ -403,9 +406,28 @@ export const orderInstallerSource = source({
   },
 });
 
+// ── The order life cycle: GTM calls the customer of every new order ─────────
+// The seller first; a website order nobody sold waits on the whole GTM team. Off: nothing is read.
+export const lifeCycleSource = source({
+  subject: 'life_cycle',
+  read: async (after, limit, lookback) => {
+    const since = await lifeCycleSince();
+    if (!since) return [];
+    const orders = await hotSoupRepository.lifeCycleOrders(after, limit, latest([since, lookback]));
+    const records = new Map((await orderLifeCycleRepository.forOrders(orders.map((o) => o._id))).map((r) => [idOf(r), r]));
+    return orders.map((o) => ({ ...o, record: records.get(idOf(o)) || null }));
+  },
+  field: 'createdAt',
+  steps: (o, cfg) => lifeCycleWaiting(o, o.record, { live: isLiveForOperations(o) }).map((w) => soupStep(cfg, {
+    subject: 'life_cycle', stage: w.key, id: o._id, team: w.team, acceptTeams: [w.team],
+    candidate: o.salesUser ? person(o.salesUser) : null, enteredAt: o.workflow?.enteredAt || o.paidAt,
+    title: w.text, refLabel: orderRef(o), hrefAdmin: `/admin/orders/${idOf(o._id)}`, hrefTeam: '/team/customer-calls',
+  })),
+});
+
 /** Every non-order source, in the order the board lists them. */
 export const SOUP_SOURCE_LIST = Object.freeze([
   taskSource, metaLeadSource, leadSource, quotationSource, paymentRequestSource, bankTransferSource,
   extraChargeSource, returnSource, supplierReturnSource, leaveSource, enquirySource, problemSource, gstInvoiceSource,
-  orderInstallerSource,
+  orderInstallerSource, lifeCycleSource,
 ]);
