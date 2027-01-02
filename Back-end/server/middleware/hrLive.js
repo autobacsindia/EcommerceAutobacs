@@ -20,10 +20,31 @@ const PRIVATE = /^\/me\/(push-token|notifications|face\/challenge)(\/|$)/;
 export const changesHrLists = (method, path, status) => !READS.has(method)
   && status >= 200 && status < 300 && !PRIVATE.test(path);
 
+/**
+ * Who HR and the admins are, read at most once a minute: every clock-in lands here, and the
+ * whole company clocks in together. Someone added or removed waits up to a minute; the nudge
+ * carries no data and every read checks access again, so that is safe.
+ */
+const PEOPLE_MS = 60_000;
+let people = null; // { at, ids: Promise }
+export const forgetHrPeople = () => { people = null; };
+
+function hrPeople() {
+  if (!people || Date.now() - people.at >= PEOPLE_MS) {
+    const mine = {
+      at: Date.now(),
+      ids: Promise.all([userRepository.findActiveStaff(STAFF_TEAMS.HR), userRepository.findAdmins()])
+        .then(([hr, admins]) => [...hr, ...admins].map((u) => String(u._id))),
+    };
+    people = mine;
+    mine.ids.catch(() => { if (people === mine) people = null; }); // a failed read is tried again next time
+  }
+  return people.ids;
+}
+
 export async function tellHrPanels() {
   try {
-    const [hr, admins] = await Promise.all([userRepository.findActiveStaff(STAFF_TEAMS.HR), userRepository.findAdmins()]);
-    publishWork([...hr, ...admins], 'hr');
+    publishWork(await hrPeople(), 'hr');
   } catch (err) {
     console.error(`[hr-live] could not tell the HR panels: ${err?.message}`);
   }

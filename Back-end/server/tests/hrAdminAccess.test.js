@@ -31,6 +31,7 @@ const { app, cronService, adaptiveThrottlingService } = await import('../app.js'
 const dbHandler = await import('./db-handler.js');
 // One listener on 127.0.0.1 for the file (see hrLeave.test.js: supertest port collisions).
 const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+const { forgetHrPeople } = await import('../middleware/hrLive.js');
 const { default: hrRouter } = await import('../routes/hr/index.js');
 const { default: User } = await import('../models/User.js');
 const { default: EmployeeProfile } = await import('../models/hr/EmployeeProfile.js');
@@ -83,7 +84,7 @@ const HEAD_OWN_TEAM = new Set(['GET /team/today', 'GET /team/today/people', 'GET
 const ADMIN_ONLY = new Set(['POST /payroll/:month/approve', 'POST /payroll/:month/reopen', 'POST /payroll/:month/payouts']);
 
 beforeAll(async () => { await dbHandler.connect(); await Promise.all((await loadHrModels()).map((M) => M.init())); });
-beforeEach(() => publishWork.mockClear());
+beforeEach(() => { publishWork.mockClear(); forgetHrPeople(); });
 afterAll(async () => {
   await new Promise((r) => { server.close(r); });
   await dbHandler.closeDatabase();
@@ -202,7 +203,16 @@ describe('HR and Admin together', () => {
     expect(publishWork).toHaveBeenCalledTimes(1);
     const [people, what] = publishWork.mock.calls[0];
     expect(what).toBe('hr');
-    expect(people.map((u) => String(u._id)).sort()).toEqual([hr.id, admin.id].sort());
+    expect([...people].sort()).toEqual([hr.id, admin.id].sort());
+    // The next change does not look the people up again (a whole company clocks in at once).
+    const ops = [];
+    mongoose.set('debug', (coll, method) => ops.push(`${coll}.${method}`));
+    try {
+      await h.call(admin, 'post', `${HR}/holidays`, { date: '2027-03-23', name: 'Holi two' }).expect(201);
+      for (let i = 0; i < 40 && publishWork.mock.calls.length < 2; i += 1) await new Promise((r) => { setTimeout(r, 25); });
+    } finally { mongoose.set('debug', false); }
+    expect(publishWork).toHaveBeenCalledTimes(2);
+    expect(ops).not.toContain('staffdepartures.aggregate');
   });
 });
 
