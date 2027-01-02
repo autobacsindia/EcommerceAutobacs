@@ -165,6 +165,8 @@ describe('connecting', () => {
     const list = await h.call(admin, 'get', BASE);
     for (const text of [res.text, list.text, JSON.stringify(saved), JSON.stringify(await AuditLog.find().lean())]) expect(text).not.toContain(PASS);
     expect(list.text).not.toMatch(/token|pending|enc:v1/);
+    // The audit log really has both steps (its writes fail silently).
+    expect((await AuditLog.find({ resource: 'GoogleConnection', resourceId: SALES }).lean()).map((r) => r.action).sort()).toEqual(['CREATE', 'UPDATE']);
   });
 
   it('works once, and only for the admin who started it', async () => {
