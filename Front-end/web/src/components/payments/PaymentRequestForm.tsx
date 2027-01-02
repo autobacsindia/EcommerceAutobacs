@@ -18,6 +18,7 @@ import FilePicker from './FilePicker';
 import BankCodeField, { bankCodePayload, bankCodeProblem, kindOf, type BankCodeKind } from './BankCodeField';
 import CardFields, { cardPayload, EMPTY_CARD, last4Problem, type CardDetails, type PayMethod } from './CardFields';
 import { MAX_ATTACHMENTS, PHOTO_ONLY, PHOTO_OR_PDF } from '@/lib/attachments';
+import NoCreditLeft from './NoCreditLeft';
 import SupplierPicker, { SupplierSuggestions } from './SupplierPicker';
 import type { Supplier } from './suppliers';
 import RichTextBox from '@/components/ui/RichTextBox';
@@ -525,6 +526,7 @@ export default function PaymentRequestForm({
               {useCredit && !preview && <p className="mt-2 text-xs text-emerald-800">Enter the bill amount to see what is left to pay.</p>}
             </div>
           )}
+          {paysSupplier && !available && <NoCreditLeft supplierId={picked.id} name={picked.name} currency={currency} />}
         </div>
       )}
 
