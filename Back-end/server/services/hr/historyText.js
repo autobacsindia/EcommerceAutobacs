@@ -131,8 +131,9 @@ export function changeLines(changes = []) {
     const b = valueText(field, to);
     // Ids, lists and masked values: say that it changed, never half of it.
     if (a === null || b === null || a === '••••' || b === '••••') return `${label} changed`;
+    if (a && a === b) return null; // recorded, but nothing moved ("Employee count: 4 → 4")
     if (a && b) return `${label}: ${a} → ${b}`;
     if (b) return `${label}: ${b}`;
     return a ? `${label} removed (was ${a})` : `${label} changed`;
-  });
+  }).filter(Boolean);
 }

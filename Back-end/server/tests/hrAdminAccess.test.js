@@ -251,6 +251,7 @@ describe('HR history', () => {
     expect(changeLines([
       { field: 'status', from: 'pending_hr', to: 'approved' }, { field: 'pan', from: '••••', to: '••••' },
       { field: 'manager', from: null, to: FAKE }, { field: 'audience', from: 'x', to: { a: 1 } }, { field: 'note', from: 'old', to: '' },
+      { field: 'employeeCount', from: 4, to: 4 }, // nothing moved: not listed
     ])).toEqual(['Status: pending hr → approved', 'PAN changed', 'Manager changed', 'Audience changed', 'Note removed (was old)']);
   });
 });
