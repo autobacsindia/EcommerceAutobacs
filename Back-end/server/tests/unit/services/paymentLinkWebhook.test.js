@@ -57,10 +57,20 @@ describe('handlePaymentLinkPaid', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
-  it('throws when the order id is missing', async () => {
-    await expect(
-      razorpayService.handlePaymentLinkPaid({ payment_link: { entity: {} }, payment: { entity: { id: 'p', amount: 100, currency: 'INR' } } })
-    ).rejects.toThrow(/Missing orderId/);
+  // A link made by hand in the Razorpay dashboard: throwing answered 500, so Razorpay
+  // retried for 24 hours, and it switches the webhook off when failures go on that long.
+  it.each([
+    ['no reference', undefined],
+    ['a reference typed by hand', 'Fortuner bumper'],
+  ])('accepts a link that is not ours (%s) without touching any order', async (_name, reference_id) => {
+    const order = await seedAwaitingOrder(1);
+    await expect(razorpayService.handlePaymentLinkPaid({
+      payment_link: { entity: { id: 'plink_manual', reference_id, notes: [] } }, // Razorpay sends [] for empty notes
+      payment: { entity: { id: 'pay_manual', amount: 100, currency: 'INR', notes: [] } },
+    })).resolves.toBeUndefined();
+    expect(spy).not.toHaveBeenCalled();
+    const after = await Order.findById(order._id).lean();
+    expect([after.status, after.paymentStatus]).toEqual(['awaiting_payment', 'pending']);
   });
 
   it('throws when the order does not exist', async () => {
