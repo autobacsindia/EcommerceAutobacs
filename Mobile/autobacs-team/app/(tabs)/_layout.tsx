@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useEmployee } from '../../src/auth/session';
 import { useCapabilityState } from '../../src/auth/capabilities';
 import { approvalsTab, waitingBadge } from '../../src/lib/approvals';
+import { canSeeStaff } from '../../src/lib/staff';
 import { colors, font } from '../../src/theme';
 import { haptic, Logo, type IconName } from '../../src/ui';
 import { badgeLabel } from '../../src/notifications/inbox';
@@ -19,12 +20,14 @@ import { Pressable, Text } from '../../src/ui/selectable';
 /** Tab → its feature switch (Back-end config/featureFlags.js, app 'rv-team'). */
 const TAB_FEATURE: Record<string, string> = { leave: 'leave', approvals: 'approvals', payslips: 'payslips' };
 
-const TABS: { name: string; title: string; icon: IconName; approverOnly?: boolean }[] = [
+const TABS: { name: string; title: string; icon: IconName; approverOnly?: boolean; hrOnly?: boolean }[] = [
   { name: 'index', title: 'Today', icon: 'time-outline' },
   { name: 'history', title: 'History', icon: 'list-outline' },
   { name: 'leave', title: 'Leave', icon: 'leaf-outline' },
   // Heads and HR only — and only when the server says so (GET /hr/me/app).
   { name: 'approvals', title: 'Approve', icon: 'checkmark-done-outline', approverOnly: true },
+  // All of HR: an HR login and an admin get the same tab (GET /hr/me/app isHr).
+  { name: 'hr', title: 'HR', icon: 'people-outline', hrOnly: true },
   { name: 'payslips', title: 'Pay', icon: 'document-text-outline' },
   { name: 'me', title: 'Me', icon: 'person-circle-outline' },
 ];
@@ -168,7 +171,7 @@ export default function TabsLayout() {
           ...(Platform.OS === 'web' ? { height: 62, paddingBottom: 8 } : null),
         },
         tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11 },
-        // Up to six tabs on a 320-pt phone: scaled labels would truncate.
+        // Up to seven tabs on a 320-pt phone: scaled labels would truncate.
         tabBarAllowFontScaling: false,
         sceneStyle: { backgroundColor: colors.bg },
       }}
@@ -180,7 +183,7 @@ export default function TabsLayout() {
           options={{
             title: t.title,
             // href null hides the tab and sends anyone opening it to Today.
-            ...((t.approverOnly && approvals === 'closed') || switchedOff(t.name) ? { href: null } : null),
+            ...((t.approverOnly && approvals === 'closed') || (t.hrOnly && !canSeeStaff(caps)) || switchedOff(t.name) ? { href: null } : null),
             ...(t.approverOnly && approvals === 'waiting' ? { tabBarItemStyle: { display: 'none' as const } } : null),
             ...(t.approverOnly && waiting ? { tabBarBadge: waiting, tabBarBadgeStyle: { backgroundColor: colors.bad, color: colors.white, fontFamily: font.bold, fontSize: 10 }, tabBarAccessibilityLabel: `${t.title}, ${waiting} waiting` } : null),
             tabBarIcon: ({ color, size }) => <Ionicons name={t.icon} size={size - 2} color={color as string} />,

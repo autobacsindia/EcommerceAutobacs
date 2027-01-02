@@ -356,6 +356,7 @@ function ProfileTab({ id }: { id: string }) {
       {readOnly ? null : <Button label="Change details" icon="create-outline" onPress={() => router.push({ pathname: '/staff/edit', params: { id } })} />}
       <LeavingCard employee={e} />
       <ProfileCards employee={e} />
+      <Button label="History of changes" icon="time-outline" onPress={() => router.push({ pathname: '/staff/history', params: { id, name: e.name } })} />
       <T kind="h2">Documents</T>
       {readOnly ? null : <UploadDocument employeeId={id} />}
       <DocumentList employeeId={id} emptyMessage="No documents added for this person yet." />

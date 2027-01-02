@@ -59,3 +59,7 @@ export const monthCounts = (s: MonthSummary): [string, string][] => [
   ['Days cut', String(s.marksLopDays ?? 0)],
   ['Absent', String(s.absentDays ?? 0)],
 ];
+
+/** "By Asha (Admin)"; the system's own lines say so. */
+export const historyBy = (r: { actorName: string; actorRole: string }): string =>
+  r.actorName === 'system' ? 'Done automatically' : `By ${r.actorName}${r.actorRole ? ` (${r.actorRole})` : ''}`;

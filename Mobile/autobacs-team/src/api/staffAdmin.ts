@@ -7,7 +7,7 @@ import { filePart, listPage, type ReadFile } from './hr';
 import type { Http } from './http';
 import type { PickedFile } from '../lib/certificate';
 import type {
-  CompOffBalanceRow, Employee, EmployeeDevice, EmployeeDocument, EmployeeInput, FaceStatus, HolidayRecord, HrAnnouncement, HrShift, HrSite,
+  CompOffBalanceRow, Employee, EmployeeDevice, EmployeeDocument, EmployeeInput, FaceStatus, HolidayRecord, HrAnnouncement, HrHistoryRow, HrShift, HrSite,
   LeaveRequest, LeaveType, EarlyLeaveRequest, OnDutyRequest, OnDutySession, Page, PunchType, SalaryInput, SalaryStructure, SeenReport, StaffLogin, AlarmAnswerRow, TodayRow,
 } from './types';
 
@@ -57,6 +57,8 @@ export interface StaffAdminApi {
   holidays(year: number): Promise<HolidayRecord[]>;
   todayBoard(team: string, cursor?: string | null): Promise<Page<TodayRow> & { date: string }>;
   alarmAnswers(date: string, team: string, cursor?: string | null): Promise<Page<AlarmAnswerRow>>;
+  /** Who changed what in HR, newest first: everyone's (null) or one person's. */
+  history(employeeId: string | null, cursor?: string | null): Promise<Page<HrHistoryRow>>;
   compOffBalances(): Promise<{ enabled: boolean; items: CompOffBalanceRow[] }>;
 
   // announcements
@@ -129,6 +131,7 @@ export function createStaffAdminApi({ http, isWeb, readFile }: Deps): StaffAdmin
       return { date: r.date, items: (r.items ?? []).map((x) => ({ ...x, id: x.employee.id })), nextCursor: r.nextCursor ?? null };
     },
     alarmAnswers: (date, team, cursor) => listPage<AlarmAnswerRow>(http, `/hr/attendance-reasons?date=${enc(date)}&limit=25${team ? `&team=${enc(team)}` : ''}`, cursor),
+    history: (id, cursor) => listPage<HrHistoryRow>(http, `/hr/history?limit=25${id ? `&employee=${enc(id)}` : ''}`, cursor),
     compOffBalances: async () => {
       const r = await http.get<{ enabled?: boolean; items?: CompOffBalanceRow[] }>('/hr/comp-off/balances');
       return { enabled: !!r.enabled, items: r.items ?? [] };
