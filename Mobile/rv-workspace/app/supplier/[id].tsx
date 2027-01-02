@@ -29,6 +29,8 @@ import { isRichText, richTextToPlain } from '../../src/lib/richText';
 import { colors } from '../../src/theme';
 import { Button, ErrorState, Field, Screen, Segmented, T } from '../../src/ui';
 import { CityPicker } from '../../src/ui/CityPicker';
+import { LOCATIONS_KEY, LocationPicker } from '../../src/ui/LocationPicker';
+import { locationProblem, withLocation, type LocationDraft } from '../../src/lib/supplierLocation';
 import { ConfirmButton } from '../../src/ui/ConfirmButton';
 import { DetailSkeleton, Section } from '../../src/ui/kit';
 import { showToast } from '../../src/ui/toast';
@@ -45,7 +47,12 @@ function Form({ supplier }: { supplier?: SupplierFull }) {
   const [v, setV] = useState<SupplierInput>(supplier ? supplierToInput(supplier) : EMPTY_SUPPLIER);
   const [kind, setKind] = useState<BankCodeKind>(supplier ? kindOf(supplier.payment) : 'ifsc');
   const [problem, setProblem] = useState('');
-  const cities = useQuery({ queryKey: ['ships-from-cities'], queryFn: () => ordersApi.shipsFromCities(), staleTime: Infinity });
+  const [where, setWhere] = useState<LocationDraft | null>(supplier?.location ?? null);
+  const [placed, setPlaced] = useState(false);
+  const lists = useQuery({ queryKey: LOCATIONS_KEY, queryFn: () => supplyApi.supplierLocations(), staleTime: 60 * 60 * 1000 });
+  // A server from before locations answers with an error and sends no location: keep its city list.
+  const cities = useQuery({ queryKey: ['ships-from-cities'], queryFn: () => ordersApi.shipsFromCities(), staleTime: Infinity, enabled: lists.isError && !where });
+  const oldServer = lists.isError && !where && !!cities.data;
   const set = (k: keyof Omit<SupplierInput, 'payment'>) => (text: string) => setV((x) => ({ ...x, [k]: text }));
   const setPay = (k: keyof SupplierInput['payment']) => (text: string) => setV((x) => ({ ...x, payment: { ...x.payment, [k]: text } }));
   const bank = v.payment.method === 'bank';
@@ -55,7 +62,10 @@ function Form({ supplier }: { supplier?: SupplierFull }) {
 
   const save = useMutation({
     meta: { haptic: true },
-    mutationFn: () => (supplier ? supplyApi.updateSupplier(supplier.id, supplierBody(v, kind)) : supplyApi.createSupplier(supplierBody(v, kind))),
+    mutationFn: () => {
+      const body = withLocation(supplierBody(v, kind), placed, where);
+      return supplier ? supplyApi.updateSupplier(supplier.id, body) : supplyApi.createSupplier(body);
+    },
     onSuccess: async (s) => {
       await Promise.all([qc.invalidateQueries({ queryKey: SUPPLIERS_KEY }), qc.invalidateQueries({ queryKey: SUPPLIER_CREDIT_KEY })]);
       showToast({ text: `Saved · ${s.name}`, icon: 'checkmark-circle-outline', tone: 'ok' });
@@ -63,7 +73,7 @@ function Form({ supplier }: { supplier?: SupplierFull }) {
     },
   });
   const submit = () => {
-    const p = supplierProblem(v, kind);
+    const p = supplierProblem(v, kind) || locationProblem(placed, where);
     setProblem(p);
     if (!p) save.mutate();
   };
@@ -77,9 +87,13 @@ function Form({ supplier }: { supplier?: SupplierFull }) {
         <Field label="Email" value={v.email} onChangeText={set('email')} maxLength={160} keyboardType="email-address" autoCapitalize="none" />
         <Field label="GST number (optional)" value={v.gstin} onChangeText={set('gstin')} maxLength={15} autoCapitalize="characters" />
         <Field label="Address" value={v.address} onChangeText={set('address')} maxLength={500} multiline />
-        <T kind="label">Ships from (city)</T>
-        {cities.data ? <CityPicker value={v.shipsFromCity ?? ''} cities={cities.data} clearLabel="Not set" onPick={(shipsFromCity) => setV((x) => ({ ...x, shipsFromCity }))} /> : <T kind="body">{v.shipsFromCity || 'Not set'}</T>}
-        <T kind="caption">{cities.isError ? 'Could not load the cities. Open this screen again to change it.' : 'Where their parcels leave from. Customers may see only this city, never the supplier. Leave it empty for a supplier outside India.'}</T>
+        <T kind="label">Location</T>
+        {oldServer ? (
+          <CityPicker value={v.shipsFromCity ?? ''} cities={cities.data ?? []} clearLabel="Not set" onPick={(shipsFromCity) => setV((x) => ({ ...x, shipsFromCity }))} />
+        ) : (
+          <LocationPicker value={where} savedCity={v.shipsFromCity ?? ''} onChange={(l) => { setWhere(l); setPlaced(true); }}
+            onClear={() => { setWhere(null); setPlaced(true); setV((x) => ({ ...x, shipsFromCity: '' })); }} />
+        )}
       </Section>
 
       <Section title="How we pay them">

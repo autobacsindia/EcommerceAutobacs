@@ -11,6 +11,7 @@ import { languageName } from '../../config/whatsappTranslate.js';
 import { aiReplyDue, pauseEndsAt } from './handoverTiming.js';
 import { cutText } from '../../utils/cutText.js';
 import { shownState } from './unconfirmedSend.js';
+import { awayOf, catchUpView } from './catchUpService.js';
 
 /**
  * The staff view of customer WhatsApp chats (the panel's "WhatsApp chats" page):
@@ -236,6 +237,9 @@ export async function getChat(rawPhone, { user = null, now = new Date() } = {}) 
     firstReply: c.firstReply?.state
       ? { state: c.firstReply.state, dueAt: c.firstReply.dueAt || null, at: c.firstReply.at || null, note: c.firstReply.note || null }
       : null,
+    // What the AI did while the team was away, and the kept catch-up of the chat.
+    away: awayOf(c, handoffOf(c)),
+    catchUp: catchUpView(c),
     // "AI will reply in 2:41 unless you answer" / "Back to the AI at 4:30 pm".
     ai: aiTimingOf(c, now),
     canMove: !!user && canMove(user),

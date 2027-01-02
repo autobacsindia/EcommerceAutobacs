@@ -111,8 +111,13 @@ export const MAX_REPLY_CHARS = 1400;
 /** Messages kept per phone number (older ones drop off). */
 export const MAX_STORED_MESSAGES = 120;
 
-/** Earlier messages sent back to the model with each new one. */
-export const HISTORY_MESSAGES_IN_PROMPT = 16;
+/**
+ * The AI reads the WHOLE stored chat with each new message (services/rexa/chatHistory.js).
+ * This only stops a runaway one: about 7,500 tokens. The longest live chat on 2027-01-02
+ * was 6,400 characters, so in practice nothing is cut. (It was the last 16 messages, and
+ * customers were asked again for a car they had already named.)
+ */
+export const MAX_HISTORY_CHARS = 30_000;
 
 /** A conversation is deleted this long after its last message. */
 export const CONVERSATION_TTL_DAYS = 90;

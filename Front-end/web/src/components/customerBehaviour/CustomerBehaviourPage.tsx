@@ -7,19 +7,23 @@ import { AlertTriangle, Lightbulb, X } from 'lucide-react';
 import apiClient from '@/lib/api';
 import { formatDateTimeIST } from '@/lib/datetime';
 import { useListParams } from '@/lib/hooks/useListParams';
-import { ListClear, ListDateRange, ListSelect } from '@/components/panel/ListControls';
+import { ListClear, ListSelect } from '@/components/panel/ListControls';
 import Customers from './Customers';
+import DateChoice from './DateChoice';
 import Funnel from './Funnel';
 import HowWeCount from './HowWeCount';
+import { Actions, Leaving, Routes } from './Leaving';
 import { Card, Table, Tile } from './parts';
-import type { GroupRow, HistoryDay, PageRow, ProblemRow, ProductRow, Report, TermRow } from './types';
-import { dayName, DEVICES, istDayOf, istToday, num, problemName, share, SOURCES, TYPES } from './words';
+import ProductVisits from './ProductVisits';
+import Visits from './Visits';
+import type { Action, Area, GroupRow, HistoryDay, PageRow, ProblemRow, ProductRow, Reason, Report, TermRow } from './types';
+import { ACTIONS, AREAS, dayName, DEVICES, istDayOf, istToday, num, problemName, REASONS, share, SOURCES, TYPES } from './words';
 import './customerBehaviour.css';
 
 const DayChart = dynamic(() => import('./DayChart'), { ssr: false, loading: () => <div className="h-[200px] rounded bg-gray-100" aria-hidden /> });
 
-const RANGES = [{ days: 1, label: 'Today' }, { days: 7, label: '7 days' }, { days: 30, label: '30 days' }, { days: 90, label: '90 days' }];
 const options = (names: Record<string, string>) => Object.entries(names).map(([value, label]) => ({ value, label }));
+const REASON_OPTIONS = Object.entries(REASONS).map(([value, r]) => ({ value, label: r.name }));
 const TYPE_OPTIONS = Object.entries(TYPES).map(([value, t]) => ({ value, label: t.name }));
 
 /**
@@ -28,15 +32,38 @@ const TYPE_OPTIONS = Object.entries(TYPES).map(([value, t]) => ({ value, label: 
  * open it, and that only the admin and the marketing head see named customers.
  */
 export default function CustomerBehaviourPage() {
-  return <Suspense><CustomerBehaviour /></Suspense>;
+  return <Suspense><Tabs /></Suspense>;
+}
+
+const TABS = [{ key: '', name: 'Visitor behaviour' }, { key: 'products', name: 'Product visits' }];
+
+/** The tab is in the address, so a link opens the same one. The dates stay when it changes. */
+function Tabs() {
+  const { values: { tab }, set } = useListParams({ tab: '' });
+  const current = TABS.some((t) => t.key === tab) ? tab : '';
+  return (
+    <div className="cb-root space-y-4">
+      <div role="tablist" aria-label="Customer behaviour" className="flex gap-1 border-b border-gray-200">
+        {TABS.map((t) => (
+          <button key={t.key} id={`cb-tab-${t.key}`} type="button" role="tab" aria-selected={current === t.key} aria-controls="cb-panel" onClick={() => set({ tab: t.key })}
+            className={`-mb-px border-b-2 px-3 py-2.5 text-sm font-semibold ${current === t.key ? 'border-blue-600 text-blue-700' : 'border-transparent text-gray-600 hover:text-gray-900'}`}>
+            {t.name}
+          </button>
+        ))}
+      </div>
+      <div id="cb-panel" role="tabpanel" aria-labelledby={`cb-tab-${current}`}>
+        {current === 'products' ? <ProductVisits /> : <CustomerBehaviour />}
+      </div>
+    </div>
+  );
 }
 
 function CustomerBehaviour() {
-  const { values: v, set, clear } = useListParams({ from: '', to: '', device: '', source: '', type: '', product: '', productName: '' });
+  const { values: v, set, clear } = useListParams({ from: '', to: '', device: '', source: '', type: '', area: '', reason: '', did: '', product: '', productName: '' });
   const today = istToday();
   const from = v.from || istToday(6);
   const to = v.to || today;
-  const filters = { from, to, device: v.device, source: v.source, type: v.type, product: v.product };
+  const filters = { from, to, device: v.device, source: v.source, type: v.type, area: v.area, reason: v.reason, did: v.did, product: v.product };
   const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value)).toString();
   const { data, error, isFetching, isPlaceholderData } = useQuery({
     queryKey: ['journey-report', query],
@@ -45,10 +72,10 @@ function CustomerBehaviour() {
     staleTime: 60_000,
     retry: 1,
   });
-  const filtered = Boolean(v.device || v.source || v.type || v.product);
+  const filtered = Boolean(v.device || v.source || v.type || v.area || v.reason || v.did || v.product);
 
   return (
-    <div className="cb-root space-y-4">
+    <div className="space-y-4">
       <p className="max-w-3xl text-sm text-gray-600">
         What visitors do on the website, where they stop, and what you could try. Staff and robots are not counted.
         A visit appears here about 30 minutes after it ends.
@@ -56,22 +83,13 @@ function CustomerBehaviour() {
 
       <div role="search" aria-label="Choose what to show" className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Dates" className="flex flex-wrap gap-1.5">
-            {RANGES.map((r) => {
-              const start = istToday(r.days - 1);
-              const active = to === today && from === start;
-              return (
-                <button key={r.days} type="button" aria-pressed={active} onClick={() => set({ from: r.days === 7 ? '' : start, to: '' })}
-                  className={`rounded-full px-3 py-1.5 text-sm font-medium ${active ? 'bg-gray-900 text-white' : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'}`}>
-                  {r.label}
-                </button>
-              );
-            })}
-          </div>
-          <ListDateRange label="Dates" from={from} to={to} onChange={(a, b) => set({ from: a, to: b })} />
+          <DateChoice from={from} to={to} onChange={set} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ListSelect label="Kind of visitor" value={v.type} onChange={(type) => set({ type })} options={TYPE_OPTIONS} allLabel="Every kind of visitor" />
+          <ListSelect label="Left at" value={v.area} onChange={(area) => set({ area })} options={options(AREAS)} allLabel="Left anywhere" />
+          <ListSelect label="Reason" value={v.reason} onChange={(reason) => set({ reason })} options={REASON_OPTIONS} allLabel="Any reason" />
+          <ListSelect label="Did this" value={v.did} onChange={(did) => set({ did })} options={options(ACTIONS)} allLabel="Did anything" />
           <ListSelect label="Device" value={v.device} onChange={(device) => set({ device })} options={options(DEVICES)} allLabel="Every device" />
           <ListSelect label="Came from" value={v.source} onChange={(source) => set({ source })} options={options(SOURCES)} allLabel="Came from anywhere" />
           {v.product && (
@@ -88,9 +106,11 @@ function CustomerBehaviour() {
       {!data && isFetching && <p role="status" className="py-10 text-center text-sm text-gray-500">Working out the figures…</p>}
       {data && (
         <div className={`space-y-4 ${isPlaceholderData ? 'opacity-60' : ''}`} aria-busy={isPlaceholderData}>
-          <Figures data={data} onProduct={(p) => set({ product: p.id, productName: p.name })} />
+          <Figures data={data} onProduct={(p) => set({ product: p.id, productName: p.name })}
+            onLeaving={(area, reason) => set({ area, reason: reason ?? '' })} onAction={(did) => set({ did })} />
         </div>
       )}
+      {data?.seesCustomers && <Visits query={query} />}
       {data?.seesCustomers && <Customers />}
       <AllDays />
       <HowWeCount />
@@ -98,7 +118,9 @@ function CustomerBehaviour() {
   );
 }
 
-function Figures({ data, onProduct }: { data: Report; onProduct: (p: ProductRow) => void }) {
+function Figures({ data, onProduct, onLeaving, onAction }: {
+  data: Report; onProduct: (p: ProductRow) => void; onLeaving: (area: Area, reason?: Reason) => void; onAction: (key: Action) => void;
+}) {
   const { totals: t, orders } = data;
   if (!t.visits) {
     return (
@@ -136,9 +158,16 @@ function Figures({ data, onProduct }: { data: Report; onProduct: (p: ProductRow)
           )}
         </Card>
         <div className="min-w-0 space-y-4">
-          <Card title="Visitors each day"><DayChart days={data.days} field="people" name="Visitors" color="var(--cb-main)" kind="line" /></Card>
-          <Card title="Carts each day" hint="People who added something to the cart."><DayChart days={data.days} field="carts" name="Added to cart" color="var(--cb-second)" kind="bar" /></Card>
+          <Card title="Visitors each day"><DayChart rows={data.days} x="day" field="people" name="Visitors" color="var(--cb-main)" kind="line" /></Card>
+          <Card title="Carts each day" hint="People who added something to the cart."><DayChart rows={data.days} x="day" field="carts" name="Added to cart" color="var(--cb-second)" kind="bar" /></Card>
         </div>
+      </div>
+
+      <Leaving rows={data.leaving ?? []} onPick={onLeaving} />
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Routes rows={data.routes ?? []} />
+        <Actions rows={data.actions ?? []} visits={t.visits} onPick={onAction} />
       </div>
 
       <Card title="Kinds of visitor" hint="Each person is counted once, at the furthest they got.">
@@ -168,7 +197,7 @@ function Figures({ data, onProduct }: { data: Report; onProduct: (p: ProductRow)
 
 function Advice({ insights, visitors }: { insights: Report['insights']; visitors: number }) {
   if (!insights) {
-    return <p className="text-sm text-gray-600">Suggestions are worked out for all visitors. Remove the kind of visitor and product choices to see them.</p>;
+    return <p className="text-sm text-gray-600">Suggestions are worked out for all visitors. Remove the other filters to see them (device and source can stay).</p>;
   }
   return (
     <Card title="What to look at first" hint="A problem is something the website recorded. A pattern only shows where people leave: the reason is not known, so treat the advice as something to try.">

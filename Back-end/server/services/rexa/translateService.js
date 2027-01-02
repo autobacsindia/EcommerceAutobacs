@@ -90,13 +90,17 @@ export function customerLanguage(messages = []) {
   return code ? { code, name: languageName(code) } : null;
 }
 
-async function guarded(user, text) {
+/**
+ * One model call for a person in the chat panel, inside the daily count and the monthly
+ * limit, with a plain-English reason when it cannot help. Also used by catchUpService.js.
+ */
+export async function guardedModelCall(user, call, kind = 'translate') {
   const quota = await takeDailyMessage(user, LIMITS);
-  if (!quota.allowed) throw new TranslateRefused(429, 'You have used today\'s translations. They start again tomorrow.');
+  if (!quota.allowed) throw new TranslateRefused(429, 'You have used today\'s translations and summaries. They start again tomorrow.');
   if (await budgetExhausted(LIMITS)) throw new TranslateRefused(429, 'The translator has reached this month\'s limit. Please tell the admin.');
   try {
-    const out = await callTranslate(text);
-    await recordUsage({ costUsd: out.costUsd, usage: out.usage, kind: 'translate' }, LIMITS);
+    const out = await call();
+    await recordUsage({ costUsd: out.costUsd, usage: out.usage, kind }, LIMITS);
     return out;
   } catch (err) {
     if (err instanceof TranslateError) {
@@ -106,6 +110,8 @@ async function guarded(user, text) {
     throw err;
   }
 }
+
+const guarded = (user, text) => guardedModelCall(user, () => callTranslate(text));
 
 const cleanText = (text) => {
   const s = String(text ?? '').trim();

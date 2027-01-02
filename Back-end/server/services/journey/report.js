@@ -9,7 +9,7 @@
  * who said no and came back are counted again; the page says so.
  */
 import mongoose from 'mongoose';
-import { SOURCES, STAGE, STAGES, VISIT_TYPE, VISIT_TYPES } from '../../config/journey.js';
+import { ACTIONS, AREAS, SOURCES, STAGE, STAGES, VISIT_TYPE, VISIT_TYPES } from '../../config/journey.js';
 import journeyVisitRepository from '../../repositories/journeyVisitRepository.js';
 import { addDays, dayStart } from './istDay.js';
 
@@ -18,11 +18,14 @@ const objectId = (id) => new mongoose.Types.ObjectId(id);
 const run = (pipeline) => journeyVisitRepository.aggregate(pipeline);
 const sumIf = (condition) => ({ $sum: { $cond: [condition, 1, 0] } });
 
-export function matchOf({ from, to, device, source, type, product }) {
+export function matchOf({ from, to, device, source, type, product, area, reason, did }) {
   const match = { day: { $gte: from, $lte: to } };
   if (device) match.device = device;
   if (source) match.source = source;
   if (type) match.type = VISIT_TYPE[type];
+  if (area) match.exitArea = area;
+  if (reason) match.reason = reason;
+  if (did) match.did = did;
   if (product) match.$or = [{ products: objectId(product) }, { carted: objectId(product) }];
   return match;
 }
@@ -189,14 +192,43 @@ const problems = (match) => run([
   { $limit: 50 },
 ]);
 
+/** Where visits without an order ended, and the reason as far as it is known. */
+const leaving = (match) => run([
+  { $match: { $and: [match, { exitArea: { $type: 'string' }, reason: { $type: 'string' } }] } },
+  { $group: { _id: { area: '$exitArea', reason: '$reason' }, visits: { $sum: 1 } } },
+  { $sort: { visits: -1, _id: 1 } },
+]);
+
+const routes = (match) => run([
+  { $match: { $and: [match, { route: { $type: 'string', $ne: '' } }] } },
+  { $group: { _id: '$route', visits: { $sum: 1 }, bought: sumIf({ $eq: ['$outcome', 'paid'] }) } },
+  { $sort: { visits: -1, _id: 1 } },
+  { $limit: LIST },
+]);
+
+const actions = (match) => run([
+  { $match: match },
+  { $unwind: '$did' },
+  { $group: { _id: '$did', visits: { $sum: 1 }, bought: sumIf({ $eq: ['$outcome', 'paid'] }) } },
+]);
+
+/** One row per part of the website, with its reasons. Pure. */
+export function leavingOfAreas(rows) {
+  return AREAS.map((area) => {
+    const reasons = rows.filter((r) => r._id.area === area).map((r) => ({ reason: r._id.reason, visits: r.visits }));
+    return { area, visits: reasons.reduce((n, r) => n + r.visits, 0), reasons };
+  }).filter((a) => a.visits).sort((a, b) => b.visits - a.visits);
+}
+
 const top = (rows, by, keep = () => true) => rows.filter(keep).sort((a, b) => b[by] - a[by]).slice(0, LIST);
 
 /** @param {{ from: string, to: string, device?, source?, type?, product? }} filter */
 export async function buildReport(filter) {
   const match = matchOf(filter);
-  const [people, totals, series, pageRows, productRows, searchRows, devices, sources, problemRows, orders] = await Promise.all([
+  const [people, totals, series, pageRows, productRows, searchRows, devices, sources, problemRows, leavingRows, routeRows, actionRows, orders] = await Promise.all([
     personRows(match), visitTotals(match), days(match), pages(match), products(match), searches(match),
     groups(match, 'device'), groups(match, 'source'), problems(match),
+    leaving(match), routes(match), actions(match),
     journeyVisitRepository.webOrders({ from: dayStart(filter.from), to: dayStart(addDays(filter.to, 1)) }),
   ]);
   const count = (rows, f = 'people') => rows.reduce((n, r) => n + r[f], 0);
@@ -224,6 +256,9 @@ export async function buildReport(filter) {
     orders,
     funnel: funnelOf(people),
     types: VISIT_TYPES.map((key, i) => ({ key, people: count(people.filter((r) => r._id.type === i)) })),
+    leaving: leavingOfAreas(leavingRows),
+    routes: routeRows.map(({ _id, ...row }) => ({ route: _id.split('>'), ...row })),
+    actions: ACTIONS.map((key) => actionRows.find((r) => r._id === key)).filter(Boolean).map(({ _id, ...row }) => ({ key: _id, ...row })),
     days: series.map(({ _id, ...row }) => ({ day: _id, ...row })),
     topPages: exitPages.slice(0, LIST),
     exitPages,

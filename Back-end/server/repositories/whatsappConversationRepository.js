@@ -518,6 +518,9 @@ const buildRepository = (Conversation, { listFields, searchFields }) => ({
     { arrayFilters: [{ 'm._id': new mongoose.Types.ObjectId(String(messageId)), 'm.translation': { $exists: false } }] },
   ),
 
+  /** Keep the staff catch-up of a chat (services/rexa/catchUpService.js). */
+  setCatchUp: (phone, catchUp) => Conversation.updateOne({ _id: phone }, { $set: { catchUp } }),
+
   /** Flag a chat for staff without pausing the assistant. */
   /**
    * Chats waiting for a person where a customer wrote after the last "customer is
@@ -663,7 +666,7 @@ export const VISIBLE_WRITES = Object.freeze([
   'recordInbound', 'markInbound', 'commitAiReply', 'commitWaitingNote', 'appendOutbound',
   'claimStaffSend', 'settleStaffSend', 'settleFirstReply', 'setMessageMedia',
   'setOwnerIfNone', 'setOwner', 'applyWaplifyOwner', 'recordInboxSend', 'markOutboundFailed', 'confirmUnconfirmedStaffSend',
-  'setTranslation', 'flagNeedsHuman', 'flagForTeam', 'pause', 'resume', 'autoResume', 'setHidden', 'resolve', 'reopen',
+  'setTranslation', 'setCatchUp', 'flagNeedsHuman', 'flagForTeam', 'pause', 'resume', 'autoResume', 'setHidden', 'resolve', 'reopen',
 ]);
 
 /**

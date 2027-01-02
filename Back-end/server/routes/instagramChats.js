@@ -2,8 +2,11 @@ import express from 'express';
 import { addChatResolveRoutes } from './leadResolve.js';
 import { asyncHandler } from '../middleware/errorMiddleware.js';
 import { protect, staffOrAdmin } from '../middleware/authMiddleware.js';
-import { authenticatedUserRateLimit, whatsappReplyRateLimit } from '../middleware/rateLimitMiddleware.js';
+import { authenticatedUserRateLimit, whatsappReplyRateLimit, whatsappTranslateRateLimit } from '../middleware/rateLimitMiddleware.js';
 import { canSeeChats } from '../services/rexa/chatPanelService.js';
+import { catchUp } from '../services/rexa/catchUpService.js';
+import { TranslateRefused } from '../services/rexa/translateService.js';
+import conversations from '../repositories/instagramConversationRepository.js';
 import { chatPeople } from '../services/rexa/chatOwnerService.js';
 import {
   chatIdFromParam, dmSummary, getDm, moveDm, pauseDm, resumeDm, sendDmReply, setDmHidden,
@@ -52,6 +55,17 @@ for (const [name, act] of Object.entries(ACTIONS)) {
     res.json({ success: true, chat: await act(chatIdFromParam(req.params.id), req.user, req.body) });
   }));
 }
+
+// POST …/:id/catch-up — what was discussed, promised and is pending. Sends NOTHING.
+router.post('/:id/catch-up', whatsappTranslateRateLimit, asyncHandler(async (req, res) => {
+  try {
+    const result = await catchUp(conversations, chatIdFromParam(req.params.id), req.user);
+    return result ? res.json({ success: true, catchUp: result }) : res.status(404).json({ success: false, message: 'Chat not found' });
+  } catch (err) {
+    if (err instanceof TranslateRefused) return res.status(err.status).json({ success: false, message: err.message });
+    throw err;
+  }
+}));
 
 // POST …/:id/reply { text, clientKey } — 200 sent / duplicate; 502 when Instagram refused it
 router.post('/:id/reply', whatsappReplyRateLimit, asyncHandler(async (req, res) => {

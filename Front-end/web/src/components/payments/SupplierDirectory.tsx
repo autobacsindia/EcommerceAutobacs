@@ -1,16 +1,17 @@
 'use client';
 
 import { useState } from 'react';
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Loader2, Pencil, Plus } from 'lucide-react';
 import { useListParams } from '@/lib/hooks/useListParams';
 import { ListClear, ListResultLine, ListSearch, ListSelect } from '@/components/panel/ListControls';
 import { errorMessage } from './api';
 import BankCodeField, { bankCodePayload, bankCodeProblem, kindOf, type BankCodeKind } from './BankCodeField';
+import SupplierLocationPicker, { locationLine, type LocationDraft } from './SupplierLocation';
 import { payLine } from './SupplierPicker';
 import { OwesBadge, SupplierCreditPanel } from './SupplierCredit';
 import {
-  createSupplier, listShipsFromCities, listSuppliers, revealAccountNumber, setSupplierActive, supplierKeys, updateSupplier,
+  createSupplier, listSuppliers, revealAccountNumber, setSupplierActive, supplierKeys, updateSupplier,
   type Supplier, type SupplierInput,
 } from './suppliers';
 import Link from 'next/link';
@@ -39,23 +40,6 @@ const toInput = (s: Party): SupplierInput => ({
   },
 });
 
-/** The city customers may read as "Partner warehouse, Delhi" — from the fixed list, never typed. */
-function ShipsFromCity({ value, onChange }: { value: string; onChange: (city: string) => void }) {
-  const cities = useQuery({ queryKey: supplierKeys.cities, queryFn: listShipsFromCities, staleTime: Infinity });
-  return (
-    <div className="sm:col-span-2">
-      <label className={label} htmlFor="sup-ships-from">Ships from (city)</label>
-      <select id="sup-ships-from" className={input} value={value} disabled={!cities.data} onChange={(e) => onChange(e.target.value)}>
-        <option value="">Not set</option>
-        {(cities.data?.cities ?? [value].filter(Boolean)).map((c) => <option key={c} value={c}>{c}</option>)}
-      </select>
-      <p className="mt-1 text-xs text-gray-600">
-        {cities.isError ? 'Could not load the cities. Refresh to change it.' : 'Where their parcels leave from. Customers may see only this city, never the supplier. Leave it empty for a supplier outside India.'}
-      </p>
-    </div>
-  );
-}
-
 /**
  * Add or edit one supplier — or, with `noun` and `save`, a courier partner (kept apart
  * from suppliers, same fields). The server checks every field again.
@@ -79,6 +63,9 @@ export function SupplierForm<T extends Party = Supplier>({ supplier, onDone, onC
   // partner is never created twice).
   const [savedId, setSavedId] = useState(supplier?.id || '');
   const [savedOnce, setSavedOnce] = useState(false);
+  const [where, setWhere] = useState<LocationDraft | null>(supplier?.location ?? null);
+  // Untouched, the location is not sent at all, so no other edit can change it.
+  const [moved, setMoved] = useState(false);
   const isQr = v.payment.method === 'qr';
   const qrSaved = Boolean(supplier?.payment.hasQr);
   // Accounts edits without seeing the full account number: empty keeps the saved one.
@@ -99,10 +86,13 @@ export function SupplierForm<T extends Party = Supplier>({ supplier, onDone, onC
     setError('');
     const codeProblem = bank ? bankCodeProblem(codeKind, v.payment[codeKind]) : '';
     if (codeProblem) { setError(codeProblem); return; }
+    if (moved && where && !where.districtCode) { setError('Choose the district too, or clear the location.'); return; }
     if (isQr && !qrFile && !qrSaved) { setError('Choose the picture of their QR code.'); return; }
     if (bankEdited && !savedOnce && !window.confirm(`You are changing where this ${noun} is paid. Did you confirm the new details with them by phone? Payments raised in the next 30 days will show a warning to accounts and the admin.`)) return;
     const body: SupplierInput = {
       ...v,
+      // The server sets the customer's city from the location, so a new one goes without the old city.
+      ...(moved ? (where ? { location: { stateCode: where.stateCode, districtCode: where.districtCode, place: where.place ?? '' }, shipsFromCity: undefined } : { location: null }) : {}),
       ...(supplier ? { reason: reason.trim() } : {}),
       gstin: v.gstin.trim().toUpperCase(),
       payment: { ...v.payment, accountNumber: v.payment.accountNumber.replace(/\s+/g, ''), ...(bank ? code : { ifsc: '', swift: '' }) },
@@ -150,7 +140,11 @@ export function SupplierForm<T extends Party = Supplier>({ supplier, onDone, onC
           <input id="sup-gstin" className={input} maxLength={15} value={v.gstin} onChange={set('gstin')} placeholder="Optional" autoCapitalize="characters" /></div>
         <div><label className={label} htmlFor="sup-address">Address</label>
           <input id="sup-address" className={input} maxLength={500} value={v.address} onChange={set('address')} /></div>
-        {noun === 'supplier' && <ShipsFromCity value={v.shipsFromCity || ''} onChange={(shipsFromCity) => setV((x) => ({ ...x, shipsFromCity }))} />}
+        {noun === 'supplier' && (
+          <SupplierLocationPicker value={where} savedCity={v.shipsFromCity || ''}
+            onChange={(l) => { setWhere(l); setMoved(true); }}
+            onClear={() => { setWhere(null); setMoved(true); setV((x) => ({ ...x, shipsFromCity: '' })); }} />
+        )}
       </div>
 
       <div>
@@ -275,7 +269,9 @@ function SupplierCard({ s, onEdit }: { s: Supplier; onEdit: () => void }) {
           </p>
           {s.can.revealAccount && <RevealAccount supplierId={s.id} />}
           {s.gstin && <p className="text-xs text-gray-500">GST {s.gstin}</p>}
-          {s.shipsFromCity && <p className="text-xs text-gray-500">Ships from {s.shipsFromCity}</p>}
+          {s.location
+            ? <p className="text-xs text-gray-500">{locationLine(s.location)}{s.shipsFromCity ? ` · customers see ${s.shipsFromCity}` : ''}</p>
+            : s.shipsFromCity && <p className="text-xs text-gray-500">Ships from {s.shipsFromCity}</p>}
           {s.rating && <Link href={ratings} title="See their ratings" className="mt-1 inline-block rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><RatingBadge rating={s.rating} label /></Link>}
           <OwesBadge balances={s.credit} />
           {s.bankChangedAt && <p className="text-xs text-amber-700">Bank details changed {new Date(s.bankChangedAt).toLocaleDateString('en-IN')} by {s.bankChangedBy}</p>}

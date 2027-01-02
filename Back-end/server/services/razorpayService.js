@@ -1675,10 +1675,20 @@ class RazorpayService {
       }
     }
 
-    const orderId = link?.notes?.orderId || link?.reference_id || paymentEntity.notes?.orderId;
+    // Every link we make carries notes.orderId (createPaymentLink). A reference typed by
+    // hand in the Razorpay dashboard can be any text, so it only counts if it is an id.
+    const reference = mongoose.isValidObjectId(link?.reference_id) ? link.reference_id : null;
+    const orderId = link?.notes?.orderId || reference || paymentEntity.notes?.orderId;
     if (!orderId) {
-      console.error('[SECURITY] payment_link.paid missing orderId (notes/reference)');
-      throw new Error('Missing orderId in payment link');
+      // Not our link: money taken outside the panel. Retrying can never find an order, and
+      // Razorpay switches a webhook off when deliveries keep failing for 24 hours. So answer
+      // OK and tell a person instead. No order is touched.
+      console.error(`[Webhook] payment_link.paid for a link not made here: ${link?.id}, payment ${paymentEntity.id}`);
+      Sentry.withScope((scope) => {
+        scope.setContext('unknown_payment_link', { linkId: link?.id, paymentId: paymentEntity.id, amountPaise: paymentEntity.amount });
+        Sentry.captureMessage('Payment received on a Razorpay link that belongs to no order', 'error');
+      });
+      return;
     }
 
     const order = await orderRepository.findById(orderId);

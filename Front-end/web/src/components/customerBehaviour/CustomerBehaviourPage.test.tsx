@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import apiClient from '@/lib/api';
 import CustomerBehaviourPage from './CustomerBehaviourPage';
-import type { FunnelStage, Report } from './types';
+import type { FunnelStage, Report, Visit } from './types';
 import { problemName } from './words';
 
 let params = new URLSearchParams();
@@ -28,8 +28,12 @@ const report = (over: Partial<Report> = {}): Report => ({
   insights: { enough: true, needed: 30, items: [{ key: 'login', kind: 'pattern', title: '75 people left at the login page', detail: '120 people added products.', advice: 'Consider guest checkout.' }] },
   ...over,
 });
+const VISIT: Visit = {
+  id: 'v1', hour: '2027-01-02T04:30:00.000Z', seconds: 107, device: 'mobile', source: 'google', type: 'browsing', exitArea: 'login', reason: 'login_not_tried',
+  steps: [{ k: 'page', p: '/', sec: 5 }, { k: 'page', p: '/products/alloy-wheel', sec: 60 }, { k: 'cart_add', product: 'Alloy wheel' }, { k: 'search', q: 'fog lamp', n: 0 }, { k: 'page', p: '/login', sec: 12 }],
+};
 const answer = (data: Report) => get.mockImplementation((url: string) =>
-  Promise.resolve({ data: url.includes('customers') ? { customers: [{ id: 'c1', name: 'Asha', type: 'checkout_left', visits: 2, last: '2026-12-31T06:00:00Z', products: ['Alloy wheel'], problems: [], contacted: null, lead: null }] } : data }));
+  Promise.resolve({ data: url.includes('/visits') ? { visits: [VISIT], next: null } : url.includes('customers') ? { customers: [{ id: 'c1', name: 'Asha', type: 'checkout_left', visits: 2, last: '2026-12-31T06:00:00Z', products: ['Alloy wheel'], problems: [], contacted: null, lead: null }] } : data }));
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><CustomerBehaviourPage /></QueryClientProvider>);
 
 beforeEach(() => { params = new URLSearchParams(); replace.mockClear(); get.mockReset(); answer(report()); });
@@ -80,6 +84,30 @@ it.each([true, false])('named customers are asked for only when the API says so:
   expect(get.mock.calls.some(([url]) => String(url).includes('customers'))).toBe(sees);
   if (sees) expect(await screen.findByText('Asha')).toBeInTheDocument();
   else expect(screen.queryByText('Asha')).toBeNull();
+});
+
+it('where people leave: each place with its reasons, and choosing one filters', async () => {
+  answer(report({ leaving: [{ area: 'login', visits: 9, reasons: [{ reason: 'login_not_tried', visits: 6 }, { reason: 'login_refused', visits: 3 }] }] }));
+  show();
+  const card = within(await screen.findByRole('region', { name: 'Where people leave, and why' }));
+  expect(card.getByText('Recorded')).toBeInTheDocument();
+  expect(card.getByText('Clue')).toBeInTheDocument();
+  fireEvent.click(card.getByRole('button', { name: 'Saw the login page and did not try' }));
+  expect(replace.mock.calls[0][0]).toContain('area=login&reason=login_not_tried');
+});
+
+it('a visit is shown step by step, with where and why it ended', async () => {
+  show();
+  const visit = within(await screen.findByTestId('visit'));
+  expect(visit.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+    'Home page 5 sec', 'Product: alloy wheel 1 min', 'Added to cart: Alloy wheel', 'Searched “fog lamp”, found nothing', 'Login 12 sec', 'Left',
+  ]);
+  expect(visit.getByText('Left at: Login or sign-up')).toBeInTheDocument();
+});
+
+it('an answer from before the release, without the new lists, still opens', async () => {
+  show();
+  expect(await screen.findByRole('region', { name: 'Most common routes' })).toBeInTheDocument();
 });
 
 it('names faults in plain words, and unknown codes as they are', () => {

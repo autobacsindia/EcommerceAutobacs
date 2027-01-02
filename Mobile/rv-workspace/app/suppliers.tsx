@@ -19,6 +19,7 @@ import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-q
 import { errorMessage, queuesApi, supplyApi, type SupplierRow, type SupplierStatus } from '../src/api';
 import { useAccess } from '../src/auth/session';
 import { formatWhen } from '../src/lib/dates';
+import { locationLine } from '../src/lib/supplierLocation';
 import { SUPPLIER_CREDIT_KEY, SUPPLIERS_KEY } from '../src/work/keys';
 import { RatingChip } from '../src/suppliers/RatingChip';
 import { colors, spacing } from '../src/theme';
@@ -75,7 +76,7 @@ function SupplierCard({ s }: { s: SupplierRow }) {
           <T kind="bodyBold">{s.name}</T>
           {!s.active ? <Chip label="Inactive" tone="grey" /> : null}
         </View>
-        <T kind="caption">{[s.contactPerson, s.email, s.gstin ? `GST ${s.gstin}` : null, s.shipsFromCity ? `Ships from ${s.shipsFromCity}` : null].filter(Boolean).join(' · ')}</T>
+        <T kind="caption">{[s.contactPerson, s.email, s.gstin ? `GST ${s.gstin}` : null, s.location ? locationLine(s.location) : s.shipsFromCity ? `Ships from ${s.shipsFromCity}` : null].filter(Boolean).join(' · ')}</T>
       </View>
       <RatingChip rating={s.rating} />
       {s.rating && access.supplierRatings ? <Button label="See ratings" variant="ghost" onPress={() => router.push({ pathname: '/supplier-ratings/[id]', params: { id: s.id } })} /> : null}
