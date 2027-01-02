@@ -29,6 +29,15 @@ export type PaymentEdit = {
   changes: { field: string; from: string; to: string }[];
 };
 
+/** The supplier sends the goods before we pay; the payment stays owed (server: supplierPayLaterService). */
+export type SupplierPayLater = {
+  at: string; byName: string; note: string;
+  /** 'YYYY-MM-DD' or ''. */
+  payBy: string;
+  /** The goods have left and the supplier is still owed (null: not looked up). */
+  shipped: boolean | null;
+};
+
 export type PaymentRequest = {
   id: string;
   /** An overseas purchase's import tracker badge (null / absent: not an import, or not shown to this viewer). */
@@ -105,6 +114,7 @@ export type PaymentRequest = {
   } | null;
   decisionNote: string;
   hold?: PaymentHold | null;
+  payLater?: SupplierPayLater | null;
   history: { at: string; byName: string; role: string; action: string; note: string }[];
   /**
    * Our margin on a supplier payment for an order, worked out by the server: the customer's
@@ -174,6 +184,11 @@ export type OrderPayment = {
   /** Why it was declined or put on hold ('' otherwise). */
   decisionNote?: string;
   hold?: PaymentHold | null;
+  payLater?: SupplierPayLater | null;
+  /** What this viewer may do about it now; `payLaterNeedsApproval`: only accounts' approval is missing. */
+  canPayLater?: boolean;
+  canUndoPayLater?: boolean;
+  payLaterNeedsApproval?: boolean;
   /** Rupees (0 while `rupeesPending`). A foreign bill's own amount is `foreignAmount` in `currency`. */
   amount: number;
   currency?: string;
@@ -494,12 +509,14 @@ export const setRequestCredit = (id: string, body: { useCredit?: boolean; credit
 const PAID_HOW: Record<string, string> = { credit: 'Supplier credit — nothing transferred', cash: 'Cash', cheque: 'Cheque' };
 export const paidHow = (method?: string) => (method ? PAID_HOW[method] ?? method.toUpperCase() : 'Method not given');
 
-export const actOn = (id: string, action: 'approve' | 'decline' | 'hold' | 'release' | 'cancel', note = '', rev?: number, acceptBelowMargin = false) =>
+export const actOn = (id: string, action: 'approve' | 'decline' | 'hold' | 'release' | 'cancel', note = '', rev?: number, acceptBelowMargin = false, notOwed = false) =>
   apiClient.post<{ request: PaymentRequest }>(`/payment-requests/${id}/${action}`, {
     note,
     ...(action === 'approve' && rev != null ? { rev } : {}),
     // Below the minimum margin: approving says "I accept the lower margin" (the server refuses without it).
     ...(action === 'approve' && acceptBelowMargin ? { acceptBelowMargin: true } : {}),
+    // Its supplier shipped before being paid: declining says "nothing is owed" (the server refuses without it).
+    ...(action === 'decline' && notOwed ? { notOwed: true } : {}),
   });
 
 /** 'YYYY-MM-DD' → "8 Nov 2026" (a calendar day: no time zone shift). */

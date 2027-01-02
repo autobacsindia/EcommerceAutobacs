@@ -215,7 +215,7 @@ const paymentRequestRepository = {
   // Supplier requests only: an expense linked to the order (a courier charge) never holds its items.
   findOpenForOrder: (orderId, session = null) => PaymentRequest.find({
     order: { $eq: orderId, $type: 'objectId' }, kind: 'supplier', status: { $in: ['submitted', 'approved', 'on_hold'] },
-  }).select('number status itemIds partId').session(session).lean(),
+  }).select('number status itemIds partId payLater').session(session).lean(),
 
   /** Every supplier request for an order, with what its margin needs (served by payment_request_order). */
   findCostsForOrder: (orderId) => PaymentRequest.find({ order: { $eq: orderId, $type: 'objectId' }, kind: 'supplier' })
@@ -237,7 +237,7 @@ const paymentRequestRepository = {
   findForOrder: (orderId) => PaymentRequest.find({ order: { $eq: orderId, $type: 'objectId' }, status: { $ne: 'incomplete' } })
     .sort({ createdAt: -1 })
     .limit(200) // bounded: one order's payments, far above any real order
-    .select('number status decisionNote kind category team amount currency foreignAmount itemIds itemNames partId partWhat payee.name payment createdAt requestedBy requestedByName deal part credit supplier files._id files.kind files.contentType')
+    .select('number status decisionNote kind category team amount currency foreignAmount itemIds itemNames partId partWhat payee.name payment createdAt requestedBy requestedByName deal part credit supplier payLater files._id files.kind files.contentType')
     .lean(),
 
   /**
@@ -249,7 +249,7 @@ const paymentRequestRepository = {
   findToPay: (limit) => PaymentRequest.find({ status: { $in: ['approved', 'on_hold'] } })
     .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
-    .select('number kind status team category amount currency foreignAmount payee.name orderNumber customer.name requestedByName approvedAt createdAt credit reimbursement.type subscription.name subscription.number')
+    .select('number kind status team category amount currency foreignAmount payee.name orderNumber customer.name requestedByName approvedAt createdAt credit payLater reimbursement.type subscription.name subscription.number')
     .lean(),
 
   /**

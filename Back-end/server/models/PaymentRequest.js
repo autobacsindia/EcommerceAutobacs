@@ -332,6 +332,22 @@ const PaymentRequestSchema = new mongoose.Schema(
       default: undefined,
     },
 
+    /*
+      The supplier ships now and is paid later (services/supplierPayLaterService.js). This
+      request IS the debt: it stays open and payable, and nothing else records the amount.
+      `payBy` is the agreed day ('YYYY-MM-DD', India), '' when none was given.
+    */
+    payLater: {
+      type: new mongoose.Schema({
+        at: { type: Date, required: true },
+        by: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+        byName: { type: String, default: '' },
+        note: { type: String, default: '', maxlength: 300 },
+        payBy: { type: String, default: '', maxlength: 10 },
+      }, { _id: false }),
+      default: undefined,
+    },
+
     files: { type: [FileSchema], default: [] },
 
     // Filled when accounts records the payment.

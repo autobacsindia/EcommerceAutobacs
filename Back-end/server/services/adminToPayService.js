@@ -33,6 +33,7 @@ import { rupeesPending, foreignLine, creditCovers } from './paymentRequestServic
 import { refundRowsOf } from '../utils/refundRows.js';
 import { plainQuery } from '../utils/listQuery.js';
 import { fromPaise } from '../utils/money.js';
+import { formatEtaDay } from '../utils/parcelEta.js';
 import { PAYOUT_STATUS } from '../config/affiliate.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
@@ -84,7 +85,8 @@ function requestRow(r) {
     detail: [r.orderNumber, r.customer?.name].filter(Boolean).join(' · ') || (r.requestedByName ? `Raised by ${r.requestedByName}` : ''),
     // A foreign bill has no rupee figure until the bank debits it: say what was billed.
     amount: noRupees ? null : round2(r.amount),
-    amountNote: noRupees ? `${foreignLine(r) || 'Foreign bill'} — rupees known when paid` : (creditCovers(r) ? 'Covered by supplier credit' : ''),
+    amountNote: noRupees ? `${foreignLine(r) || 'Foreign bill'} — rupees known when paid` : (creditCovers(r) ? 'Covered by supplier credit'
+      : r.payLater?.at ? `Supplier ships first, paid later${r.payLater.payBy ? ` — pay by ${formatEtaDay(r.payLater.payBy)}` : ''}` : ''),
     status: r.status === 'on_hold' ? 'on_hold' : 'to_pay',
     waitingSince: iso(r.approvedAt || r.createdAt),
     createdAt: iso(r.createdAt),

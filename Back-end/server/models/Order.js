@@ -448,6 +448,9 @@ const OrderSchema = new mongoose.Schema({
         // is paid (the line becomes "Ordered From Supplier") or cancelled / declined.
         supplierPaymentAt: Date,
         supplierPaymentRef: { type: String, trim: true, maxlength: 20 }, // the PR-0000 number
+        // The supplier agreed to ship now and be paid later (services/supplierPayLaterService.js):
+        // with supplierPaymentAt still set, the line may ship while that payment stays owed.
+        supplierPayLaterAt: Date,
         // Out of stock: the sales person asked the customer and they want their money back.
         refundRequestedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
         refundRequestedAt: Date,
@@ -475,6 +478,8 @@ const OrderSchema = new mongoose.Schema({
             // A supplier payment raised and not yet paid (PR number), and when it was paid.
             paymentAt: Date,
             paymentRef: { type: String, trim: true, maxlength: 20 },
+            // This part's supplier ships before it is paid (see supplierPayLaterAt above).
+            payLaterAt: Date,
             orderedAt: Date,
             orderedRef: { type: String, trim: true, maxlength: 20 },
             createdAt: Date,

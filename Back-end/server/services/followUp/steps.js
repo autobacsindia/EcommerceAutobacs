@@ -28,6 +28,7 @@ export const NON_MOVING_ACTIONS = Object.freeze(new Set([
   'part_edited', 'supplier_change_approved', 'supplier_change_rejected',
   'refund_sent', 'refund_send_failed', 'refund_approval_failed',
   'eta_set', 'overdue_reason_set', 'parcel_step', 'dispatch_edited',
+  'supplier_paid', // paid after its item had shipped: the item itself did not move
 ]));
 
 /** The team that follows a parcel in transit (not a line stage, so not in STAGE_TEAM). */
