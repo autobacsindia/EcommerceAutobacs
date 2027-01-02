@@ -10,7 +10,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage, type AttendanceStatus, type BreakKind, type PunchType } from '../../src/api';
-import { breaksLeft, toLite, withQueuedPunches } from '../../src/alarms/plan';
+import { breaksLeft, needsClock, toLite, withQueuedPunches } from '../../src/alarms/plan';
 import { punchButtons } from '../../src/punch/actions';
 import { dayClock, serverNow } from '../../src/punch/dayClock';
 import { OnTimeAlarmsBanner } from '../../src/alarms/OnTimeAlarms';
@@ -134,8 +134,8 @@ export default function Today() {
         )}
       </Card>
 
-      {shown && !shown.manualAttendance ? <EarlyCard s={shown} /> : null}
-      {shown && !shown.manualAttendance ? <AwayCard s={shown} /> : null}
+      {shown && needsClock(shown) ? <EarlyCard s={shown} /> : null}
+      {shown && needsClock(shown) ? <AwayCard s={shown} /> : null}
 
       {items.length ? (
         <Card style={{ gap: 6 }}>
@@ -366,6 +366,11 @@ function PunchPanel({ s }: { s: AttendanceStatus }) {
     return (
       <T>HR marks your attendance by hand, so you do not need to clock in. {shiftLine}.</T>
     );
+  }
+
+  // Nothing recorded today: say so plainly. Someone who clocked in anyway keeps the buttons.
+  if (s.clockNeeded === false && today.state === 'none') {
+    return <T>You do not need to clock in. Working days count as full days.</T>;
   }
 
   const setup = faceSetup(face);

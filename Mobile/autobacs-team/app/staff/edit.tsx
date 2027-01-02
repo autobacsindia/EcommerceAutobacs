@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, staffAdminApi, type Employee, type StaffLogin } from '../../src/api';
 import { OptionField } from '../../src/calendar/OptionField';
 import { Note, Pick, Picks } from '../../src/calendar/ui';
+import { istDate } from '../../src/lib/dates';
 import { useStaffChanged } from '../../src/staff/changed';
 import { useAttendanceChoices } from '../../src/staff/choices';
 import { canSetStatus, employeeFields, employeeInput, employeeProblem, type EmployeeFields } from '../../src/staff/employeeForm';
@@ -159,6 +160,12 @@ function Form({ before, login }: { before?: Employee; login?: StaffLogin }) {
         {choices.failed ? <Note>Could not load the sites and shifts. What is set now stays as it is.</Note> : (
           <>
             <OptionField label="Shift" value={f.shift} options={shiftOptions} onChange={(shift) => set({ shift })} />
+            {before && f.shift !== (before.shift ?? '') ? (
+              <>
+                <DateField label="First day on this shift" value={f.shiftFrom || istDate()} show={dateWithYear} onChange={(shiftFrom) => set({ shiftFrom })} />
+                {f.shiftFrom && f.shiftFrom < istDate() ? <T kind="caption">This day is in the past: late marks since then are worked out again with the new times.</T> : null}
+              </>
+            ) : null}
             <T kind="small">Work sites (none ticked = any active site)</T>
             <Picks>{sites.map((s) => <Pick key={s.id} box label={s.name} on={f.workSites.includes(s.id)} onPress={() => set({ workSites: f.workSites.includes(s.id) ? f.workSites.filter((x) => x !== s.id) : [...f.workSites, s.id] })} />)}</Picks>
           </>

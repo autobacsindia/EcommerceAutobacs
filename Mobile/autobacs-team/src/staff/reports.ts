@@ -20,6 +20,7 @@ export function boardStatus(row: Pick<TodayRow, 'day' | 'state'>): { label: stri
     case 'weekly_off': return { label: 'Weekly off', tone: 'grey' };
     case 'absent': return { label: 'Absent', tone: 'bad' };
     default:
+      if (d.noClock && !d.firstIn) return { label: 'No clock-in needed', tone: 'grey' };
       if (d.isLate) return { label: `Late ${d.lateMinutes}m`, tone: 'warn' };
       return { label: row.state === 'out' ? 'Clocked out' : 'Present', tone: 'ok' };
   }
@@ -59,3 +60,7 @@ export const monthCounts = (s: MonthSummary): [string, string][] => [
   ['Days cut', String(s.marksLopDays ?? 0)],
   ['Absent', String(s.absentDays ?? 0)],
 ];
+
+/** "By Asha (Admin)"; the system's own lines say so. */
+export const historyBy = (r: { actorName: string; actorRole: string }): string =>
+  r.actorName === 'system' ? 'Done automatically' : `By ${r.actorName}${r.actorRole ? ` (${r.actorRole})` : ''}`;

@@ -15,6 +15,7 @@ import { useEmployee, useSession } from '../src/auth/session';
 import { confirmSignOut } from '../src/auth/confirmSignOut';
 import { useAlarms } from '../src/alarms/AlarmProvider';
 import { alarmPermission, testRing } from '../src/alarms/native';
+import { allAlarmsOff } from '../src/alarms/plan';
 import { savedTone, toneSupported } from '../src/alarms/tone';
 import { webBase } from '../src/lib/webLinks';
 import { versionLabel } from '../src/updates/useOtaUpdate';
@@ -55,9 +56,9 @@ export default function SettingsScreen() {
   );
 
   const web = Platform.OS === 'web';
-  const enabled = qc.getQueryData<AttendanceStatus>(['status'])?.alarms?.enabled;
+  const alarms = qc.getQueryData<AttendanceStatus>(['status'])?.alarms;
   // Admin logins (and anyone HR switched every alarm off for) get no alarms.
-  const alarmsOff = !!enabled && !enabled.clockIn && !enabled.clockOut && !enabled.leftArea && !enabled.breakOver;
+  const alarmsOff = allAlarmsOff(alarms);
 
   const save = (patch: Partial<Settings>, opts: { alarms?: boolean; theme?: boolean } = {}) => {
     haptic.light();

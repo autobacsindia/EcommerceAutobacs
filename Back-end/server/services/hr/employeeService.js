@@ -21,7 +21,7 @@ import {
 } from '../../utils/listQuery.js';
 import { recordHrAudit, diffFields } from './audit.js';
 import { getHrSettings } from './settings.js';
-import { isOwnRecord, OWN_RECORD_MESSAGE } from '../../middleware/hrAuth.js';
+import { isAdminUser, isOwnRecord, OWN_RECORD_MESSAGE } from '../../middleware/hrAuth.js';
 import attendanceSetupRepository from '../../repositories/hr/attendanceSetupRepository.js';
 import { addDays, istDate } from './attendance/time.js';
 import {
@@ -376,6 +376,7 @@ async function planChanges(actor, before, input) {
   if (input.clockNeeded !== undefined) {
     const needed = input.clockNeeded !== false;
     if (needed === isClockFree(before.noClock)) {
+      if (!isAdminUser(actor)) throw fail('Only an Admin can change whether an Admin has to clock in.', 403);
       const login = before.user ? await userRepository.findLoginSummary(before.user) : null;
       if (!needed && login?.role !== 'admin') throw fail('Only an Admin can be excused from clocking in.', 409);
       plan.set.noClock = needed ? startClocking(before.noClock, today) : stopClocking(before.noClock, today);

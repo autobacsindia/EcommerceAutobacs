@@ -16,6 +16,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage, staffAdminApi, type StaffPayslipRow } from '../../src/api';
+import { useSession } from '../../src/auth/session';
 import { useCapabilityState } from '../../src/auth/capabilities';
 import { formatDay, formatMonth, formatTime, istMonth, shiftMonth } from '../../src/lib/dates';
 import { formatPaise, halfDaysToDays } from '../../src/lib/format';
@@ -39,6 +40,7 @@ import { FaceCard, LoginCard, OnboardingCard, PhonesCard } from '../../src/staff
 import { CompOffCard } from '../../src/staff/CompOffCard';
 import { canCancel } from '../../src/staff/forms';
 import { LeavingCard } from '../../src/staff/LeavingCard';
+import { OfficeChoices } from '../../src/staff/OfficeChoices';
 import { ProfileCards } from '../../src/staff/ProfileCards';
 import { SalaryHistory } from '../../src/staff/SalaryHistory';
 import { UploadDocument } from '../../src/staff/UploadDocument';
@@ -342,20 +344,25 @@ function SalaryTab({ id, readOnly }: { id: string; readOnly: boolean }) {
 // ── Profile + documents ──────────────────────────────────────────────────────
 
 function ProfileTab({ id }: { id: string }) {
+  const byAdmin = !!useCapabilityState().caps.isAdmin;
+  const me = useSession().employee;
   const q = useQuery({ queryKey: ['staff', id, 'profile'], queryFn: () => api.staffMember(id) });
   if (q.isPending) return <SkeletonList rows={5} />;
   if (q.error && !q.data) return <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />;
   const e = q.data;
+  const self = me?.id === e.id;
   const readOnly = e.status === 'exited';
   return (
     <>
       <LoginCard employee={e} readOnly={readOnly} />
+      <OfficeChoices employee={e} byAdmin={byAdmin} self={self} />
       <PhonesCard employee={e} readOnly={readOnly} />
       <FaceCard employee={e} readOnly={readOnly} />
       <OnboardingCard employee={e} readOnly={readOnly} />
       {readOnly ? null : <Button label="Change details" icon="create-outline" onPress={() => router.push({ pathname: '/staff/edit', params: { id } })} />}
       <LeavingCard employee={e} />
       <ProfileCards employee={e} />
+      <Button label="History of changes" icon="time-outline" onPress={() => router.push({ pathname: '/staff/history', params: { id, name: e.name } })} />
       <T kind="h2">Documents</T>
       {readOnly ? null : <UploadDocument employeeId={id} />}
       <DocumentList employeeId={id} emptyMessage="No documents added for this person yet." />

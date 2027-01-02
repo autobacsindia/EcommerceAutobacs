@@ -5,6 +5,7 @@
  */
 import { useState } from 'react';
 import { View } from 'react-native';
+import { router, type Href } from 'expo-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { api, errorMessage, staffAdminApi, type Employee } from '../api';
@@ -12,9 +13,11 @@ import { Note } from '../calendar/ui';
 import { formatDay, formatTime, istDate } from '../lib/dates';
 import { colors, spacing } from '../theme';
 import { Button, Card, Chip, ErrorState, Li, Row, SkeletonList, T } from '../ui';
+import { NewLogin } from './NewLogin';
 import { Pressable } from '../ui/selectable';
 import { useStaffChanged } from './changed';
 import { faceText, loginLine, phoneName, phonesNow } from './forms';
+import { OneTimePassword, type Credentials } from './LoginFields';
 import { LoginPicker } from './LoginPicker';
 
 type Props = { employee: Employee; readOnly: boolean };
@@ -22,7 +25,8 @@ const Bad = ({ error }: { error: unknown }) => (error ? <Note tone="bad">{errorM
 
 export function LoginCard({ employee: e, readOnly }: Props) {
   const changed = useStaffChanged(e.id);
-  const [mode, setMode] = useState<'view' | 'pick' | 'unlink'>('view');
+  const [mode, setMode] = useState<'view' | 'pick' | 'unlink' | 'new'>('view');
+  const [credentials, setCredentials] = useState<Credentials | null>(null);
   const q = useQuery({ queryKey: ['staff', e.id, 'login', e.user ?? ''], queryFn: () => staffAdminApi.login(e.id), enabled: !!e.user, retry: false });
   const save = useMutation({
     meta: { haptic: true },
@@ -36,12 +40,20 @@ export function LoginCard({ employee: e, readOnly }: Props) {
     <Card style={{ gap: spacing.sm }}>
       <T kind="label">App login</T>
       <T kind="small">The staff account this person signs in with on the RV Team app.</T>
-      {mode === 'pick' ? (
+      {credentials ? <OneTimePassword credentials={credentials} onHide={() => setCredentials(null)} /> : null}
+      {mode === 'new' ? (
+        <NewLogin employee={e} onCancel={() => setMode('view')} onDone={(saved, c) => { setMode('view'); setCredentials(c); changed(saved); }} />
+      ) : mode === 'pick' ? (
         <LoginPicker person={e} busy={save.isPending} onPick={(l) => save.mutate(l.id)} onCancel={() => { setMode('view'); save.reset(); }} />
       ) : !e.user ? (
         <>
           <Note>Not linked. They cannot use the app yet.</Note>
-          {readOnly ? null : <Button label="Link login" variant="primary" onPress={() => setMode('pick')} />}
+          {readOnly ? null : (
+            <>
+              <Button label="Create login" variant="primary" onPress={() => setMode('new')} />
+              <Button label="Link a login they already have" onPress={() => setMode('pick')} />
+            </>
+          )}
         </>
       ) : q.isPending ? <SkeletonList rows={1} /> : q.isError ? <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} /> : (
         <>
@@ -59,10 +71,13 @@ export function LoginCard({ employee: e, readOnly }: Props) {
               </Row>
             </>
           ) : (
+            <>
+            <Button label="Password and access" variant="primary" icon="key-outline" onPress={() => router.push({ pathname: '/staff/logins', params: { id: e.user! } } as Href)} />
             <Row>
               <Button label="Change" onPress={() => setMode('pick')} style={{ flex: 1 }} />
               <Button label="Unlink" variant="danger" onPress={() => setMode('unlink')} style={{ flex: 1 }} />
             </Row>
+            </>
           )}
         </>
       )}

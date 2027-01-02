@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { errorMessage, exitsApi, type Employee } from '../api';
+import { controlApi, errorMessage, exitsApi, type Employee } from '../api';
 import type { ExitCase, ExitInput, ExitType } from '../api/exits';
 import { OptionField } from '../calendar/OptionField';
 import { Note, Pick, Picks } from '../calendar/ui';
@@ -35,10 +35,32 @@ export function LeavingCard({ employee }: { employee: Employee }) {
       <Card style={{ gap: spacing.sm }}>
         <T kind="label">Leaving</T>
         <T>{`${employee.exitDate ? `Left on ${dateWithYear(employee.exitDate)}.` : 'Left.'}${q.data ? ` ${exitTypeLabel(q.data.type)}.` : ''} This profile is read-only now.`}</T>
+        <CameBack id={id} onDone={changed} />
       </Card>
     );
   }
   return employee.status === 'active' || employee.status === 'onboarding' ? <Record id={id} onDone={done} /> : null;
+}
+
+/** The same record goes on: the days away are neither absent nor paid. */
+function CameBack({ id, onDone }: { id: string; onDone: (saved?: Employee) => void }) {
+  const [show, setShow] = useState(false);
+  const [day, setDay] = useState(istDate);
+  const [reason, setReason] = useState('');
+  const [problem, setProblem] = useState('');
+  const save = useSend(() => controlApi.rejoin(id, day, reason.trim()), { success: onDone });
+  const submit = () => { const p = reason.trim().length < 3 ? 'Say why (at least a few words).' : ''; setProblem(p); if (!p) save.send(); };
+  if (!show) return <Button label="They came back to work" onPress={() => setShow(true)} />;
+  return (
+    <>
+      <DateField label="First day back" value={day} max={istDate()} show={dateWithYear} onChange={setDay} />
+      <Field label="Why" value={reason} onChangeText={setReason} maxLength={400} placeholder="For example: joined again" />
+      <T kind="caption">The days away are not counted as absent and are not paid. Their login stays off: give access back under HR tools, Logins.</T>
+      {problem ? <Note tone="bad">{problem}</Note> : save.error ? <Note tone="bad">{errorMessage(save.error)}</Note> : null}
+      <Button label="Open the record again" variant="primary" loading={save.busy} onPress={submit} />
+      <Button label="Cancel" disabled={save.busy} onPress={() => setShow(false)} />
+    </>
+  );
 }
 
 type Done = (exit?: ExitCase) => void;

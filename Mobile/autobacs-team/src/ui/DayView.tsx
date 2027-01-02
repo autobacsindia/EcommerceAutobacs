@@ -3,7 +3,7 @@
  * and the requests about it with their answers. Read only; the one action is
  * "Ask HR to fix this day" on my own days. Words live in src/lib/dayDetail.ts.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
@@ -11,6 +11,10 @@ import { api, errorMessage, type DayDetail } from '../api';
 import { addDays, formatClock, formatDay, formatMinutes, formatTime, isRealDate, istDate } from '../lib/dates';
 import { alarmAnswer, alarmTitle, breakRows, figureRows, FIX_MAX_AGE_DAYS, noteText, punchLine } from '../lib/dayDetail';
 import { dayChip, leaveChip, PUNCH_DONE } from '../lib/labels';
+import { canSeeStaff } from '../lib/staff';
+import { useCapabilities } from '../auth/capabilities';
+import { Note } from '../calendar/ui';
+import { DayEditor } from '../staff/DayEditor';
 import { spacing } from '../theme';
 import { Button, Card, Chip, ComingSoon, EmptyState, ErrorState, FadeIn, Li, LinkRow, Row, Screen, SkeletonList, T, type Tone } from '.';
 
@@ -50,7 +54,7 @@ export function DayView({ date, employeeId }: { date: string; employeeId?: strin
           <ErrorState message={errorMessage(q.error)} onRetry={() => void q.refetch()} />
         )
       ) : (
-        <Body d={q.data} self={self} />
+        <Body d={q.data} self={self} employeeId={employeeId} />
       )}
     </Screen>
   );
@@ -65,7 +69,11 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Body({ d, self }: { d: DayDetail; self: boolean }) {
+function Body({ d, self, employeeId }: { d: DayDetail; self: boolean; employeeId?: string }) {
+  const [fixing, setFixing] = useState(false);
+  const [saved, setSaved] = useState(false);
+  // HR and Admins change someone else's day; the server refuses a team head and one's own day.
+  const canChange = canSeeStaff(useCapabilities()) && !!employeeId && !d.day.outsideEmployment && d.date <= istDate();
   const chip = dayChip(d.day);
   const figures = figureRows(d);
   const breaks = breakRows(d.punches);
@@ -88,6 +96,11 @@ function Body({ d, self }: { d: DayDetail; self: boolean }) {
           </T>
           {note ? <T kind="small">{note}</T> : null}
         </Card>
+
+        {saved ? <Note tone="info">Saved. The marks and the day count are worked out again.</Note> : null}
+        {canChange && fixing ? (
+          <DayEditor employeeId={employeeId!} date={d.date} punches={d.punches} onClose={(ok) => { setFixing(false); setSaved(ok); }} />
+        ) : canChange ? <Button label="Change the times" icon="create-outline" onPress={() => { setSaved(false); setFixing(true); }} /> : null}
 
         {figures.length ? (
           <Card style={{ paddingVertical: 4 }}>
