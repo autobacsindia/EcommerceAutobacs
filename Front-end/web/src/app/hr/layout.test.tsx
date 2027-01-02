@@ -11,9 +11,11 @@ const redirect = jest.fn((to: string) => { throw new Error(`REDIRECT ${to}`); })
 jest.mock('next/navigation', () => ({ redirect: (to: string) => redirect(to) }));
 jest.mock('@/components/hr/HrLayoutClient', () => ({
   __esModule: true,
-  default: ({ children, isAdmin }: { children: React.ReactNode; isAdmin: boolean }) => (
-    <div data-testid="hr-shell" data-admin={String(isAdmin)}>{children}</div>
-  ),
+  default: ({ children }: { children: React.ReactNode }) => <div data-testid="hr-shell">{children}</div>,
+}));
+jest.mock('@/app/admin/AdminLayoutClient', () => ({
+  __esModule: true,
+  default: ({ children }: { children: React.ReactNode }) => <div data-testid="admin-shell">{children}</div>,
 }));
 
 import HrLayout from './layout';
@@ -44,20 +46,23 @@ it('says the server is unreachable instead of signing the person out', async () 
 it('shows HR-team staff the panel', async () => {
   fetchMe.mockResolvedValue({ success: true, user: { id: 'u1', name: 'HR Person', role: 'staff', staff: { team: 'hr', teamLabel: 'HR', isHead: false } } });
   await renderLayout();
-  expect(screen.getByTestId('hr-shell')).toHaveAttribute('data-admin', 'false');
+  expect(screen.getByTestId('hr-shell')).toBeTruthy();
+  expect(screen.queryByTestId('admin-shell')).toBeNull();
   expect(screen.getByText('panel page')).toBeTruthy();
 });
 
-it('shows admin the panel', async () => {
+it('shows an admin the same pages inside the admin panel', async () => {
   fetchMe.mockResolvedValue({ success: true, user: { id: 'a1', name: 'Admin', role: 'admin', staff: null } });
   await renderLayout();
-  expect(screen.getByTestId('hr-shell')).toHaveAttribute('data-admin', 'true');
+  expect(screen.getByTestId('admin-shell')).toContainElement(screen.getByText('panel page'));
+  expect(screen.queryByTestId('hr-shell')).toBeNull();
 });
 
 it('shows another team a friendly page and none of the panel', async () => {
   fetchMe.mockResolvedValue({ success: true, user: { id: 'u2', name: 'Seller', role: 'staff', staff: { team: 'sales', teamLabel: 'GTM', isHead: true } } });
   await renderLayout();
   expect(screen.queryByTestId('hr-shell')).toBeNull();
+  expect(screen.queryByTestId('admin-shell')).toBeNull();
   expect(screen.queryByText('panel page')).toBeNull();
   expect(screen.getByRole('heading', { name: /for the HR team/i })).toBeTruthy();
   expect(redirect).not.toHaveBeenCalled();

@@ -58,7 +58,7 @@ export default function ExitPanel({ employee }: { employee: Employee }) {
       ) : q.isError ? (
         <HrErrorState error={q.error} onRetry={() => q.refetch()} />
       ) : open ? (
-        <OpenExit exit={open} onDone={refresh} />
+        <OpenExit key={`${open.id}:${open.rev}`} exit={open} onDone={refresh} />
       ) : employee.status === 'exited' ? (
         <p className="text-sm text-gray-600">
           Left on {dayLabel(employee.exitDate)}.{q.data?.exit ? ` ${EXIT_TYPE_LABEL[q.data.exit.type]}.` : ''} This profile is read-only now.

@@ -6,7 +6,8 @@
  */
 import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import HrLayoutClient, { HR_NAV, HR_NAV_GROUPS } from './HrLayoutClient';
+import HrLayoutClient from './HrLayoutClient';
+import { HR_NAV, HR_NAV_GROUPS } from './hrNav';
 import LeaveInbox from './LeaveInbox';
 
 const leaveInbox = jest.fn();
@@ -36,7 +37,7 @@ it('renders the leave page inside the panel with the waiting badge, without cras
   leaveInbox.mockResolvedValue({ items: [req], nextCursor: null });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-      <HrLayoutClient userName="HR" isAdmin={false}><LeaveInbox /></HrLayoutClient>
+      <HrLayoutClient userName="HR"><LeaveInbox /></HrLayoutClient>
     </QueryClientProvider>,
   );
   expect(await screen.findByText('Test Person')).toBeTruthy();
@@ -46,7 +47,7 @@ it('renders the leave page inside the panel with the waiting badge, without cras
 it('lists the HR screens by how often they are opened: daily work, people and pay, set-up', () => {
   expect(HR_NAV_GROUPS.map((g) => [g.title, g.items.map((n) => n.href)])).toEqual([
     ['Every day', ['/hr', '/hr/leave', '/hr/fixes', '/hr/reasons', '/hr/late-early', '/hr/workflows']],
-    ['People & pay', ['/hr/employees', '/hr/payroll', '/hr/announcements', '/hr/careers']],
+    ['People & pay', ['/hr/employees', '/hr/payroll', '/hr/announcements', '/hr/careers', '/hr/history']],
     ['Setup', ['/hr/leave-types', '/hr/holidays', '/hr/rules', '/hr/settings']],
   ]);
 });
@@ -59,8 +60,8 @@ it('grouping the HR menu loses and adds no screen', () => {
     // Added 2026-12-20: holidays, which only the app could manage.
     '/hr/holidays'];
   const now = HR_NAV.map((n) => n.href);
-  // Added since: Announcements (2026-12-20).
-  expect([...now].sort()).toEqual([...before, '/hr/announcements'].sort());
+  // Added since: Announcements (2026-12-20), HR history (2027-01-02).
+  expect([...now].sort()).toEqual([...before, '/hr/announcements', '/hr/history'].sort());
   expect(new Set(now).size).toBe(now.length);
 });
 
@@ -69,7 +70,7 @@ it('marks Careers active on the applications sub-page', async () => {
   mockPath = '/hr/careers/applications';
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-      <HrLayoutClient userName="HR" isAdmin={false}><p>child</p></HrLayoutClient>
+      <HrLayoutClient userName="HR"><p>child</p></HrLayoutClient>
     </QueryClientProvider>,
   );
   expect(await screen.findByRole('link', { name: 'Careers' })).toHaveAttribute('aria-current', 'page');
@@ -80,7 +81,7 @@ it('titles the company calendar, which opens from the top bar and not the menu',
   leaveInbox.mockResolvedValue({ items: [], nextCursor: null });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
-      <HrLayoutClient userName="HR" isAdmin={false}><p>page</p></HrLayoutClient>
+      <HrLayoutClient userName="HR"><p>page</p></HrLayoutClient>
     </QueryClientProvider>,
   );
   expect(screen.getByRole('heading', { name: 'Company calendar' })).toBeTruthy();
@@ -91,7 +92,7 @@ it('the waiting number counts leave early requests too', async () => {
   earlyLeaveInbox.mockResolvedValue({ items: [{ id: 'EL1' }, { id: 'EL2' }], nextCursor: null });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <HrLayoutClient userName="HR" isAdmin={false}><p>page</p></HrLayoutClient>
+      <HrLayoutClient userName="HR"><p>page</p></HrLayoutClient>
     </QueryClientProvider>,
   );
   expect(await screen.findByText(/\(3\)$/)).toBeTruthy();

@@ -677,3 +677,16 @@ export type HeldPunch = {
   reasons: string[];
 };
 export type HeldPunchDecision = 'accept' | 'reject';
+
+/** One line of the HR history (GET /hr/history), worded by the server. */
+export interface HrHistoryItem {
+  id: string;
+  at: string;
+  text: string;
+  actorName: string;
+  /** 'Admin', 'HR', 'Team head', 'Employee'; '' on lines from before roles were kept. */
+  actorRole: string;
+  employee: { id: string; name: string; code: string } | null;
+  reason: string;
+  changes: string[];
+}

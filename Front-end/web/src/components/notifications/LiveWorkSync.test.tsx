@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-quer
 import type { ChatStreamEvent, ChatStreamListener } from '@/hooks/useChatStream';
 import { chatKeys, notificationKeys, taskKeys } from '@/hooks/queries/keys';
 import { soupKeys } from '@/components/hotSoup/keys';
+import { hrKeys } from '@/lib/hr/keys';
 import LiveWorkSync, { AWAY_MS, CHAT_DEBOUNCE_MS, WORK_DEBOUNCE_MS, bellFingerprint } from './LiveWorkSync';
 
 let listener: ChatStreamListener | null = null;
@@ -38,6 +39,7 @@ function setup() {
     <QueryClientProvider client={qc}>
       <Watch name="tasks" queryKey={taskKeys.list({ view: 'mine' })} />
       <Watch name="soup" queryKey={soupKeys.mine()} />
+      <Watch name="hr" queryKey={hrKeys.leaveInbox()} />
       <Watch name="bell" queryKey={notificationKeys.summary()} data={() => bell} />
       <Watch name="channels" queryKey={chatKeys.channels()} />
       <LiveWorkSync />
@@ -66,6 +68,17 @@ it('a task is given: one ping refreshes the bell, tasks and hot soup once, witho
   act(() => { send({ type: 'work' }); send({ type: 'work' }); send({ type: 'work' }); });
   await flush(WORK_DEBOUNCE_MS);
   expect(counts).toMatchObject({ tasks: 2, soup: 2, bell: 2, channels: 1 });
+});
+
+it('an HR change refreshes the HR screens and nothing else; other work leaves them alone', async () => {
+  setup();
+  await flush();
+  act(() => { send({ type: 'work', what: 'hr' }); send({ type: 'work', what: 'hr' }); });
+  await flush(WORK_DEBOUNCE_MS);
+  expect(counts).toMatchObject({ hr: 2, tasks: 1, soup: 1, bell: 1 });
+  act(() => { send({ type: 'work', what: 'inbox' }); });
+  await flush(WORK_DEBOUNCE_MS);
+  expect(counts).toMatchObject({ hr: 2, tasks: 2, soup: 2, bell: 2 });
 });
 
 it('a chat message refreshes only the chat badge', async () => {

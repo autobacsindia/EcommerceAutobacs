@@ -34,6 +34,9 @@ jest.mock('@/components/notifications/EmailOutageBanner', () => ({ __esModule: t
 jest.mock('@/components/calls/CallProvider', () => ({ __esModule: true, default: ({ children }: { children: React.ReactNode }) => children }));
 jest.mock('@/components/notifications/PushPrompt', () => ({ __esModule: true, default: () => null }));
 
+const mockWaiting = jest.fn((enabled: boolean) => (enabled ? 3 : undefined));
+jest.mock('@/components/hr/useHrWaiting', () => ({ useHrWaiting: (enabled: boolean) => mockWaiting(enabled) }));
+
 const shell = () => render(<AdminLayoutClient userName="Autobacs India"><p>page</p></AdminLayoutClient>);
 const menu = () => document.getElementById('panel-menu')!;
 
@@ -87,11 +90,11 @@ it('the everyday pages are always in the menu; a folded group says what is insid
   expect(screen.getByRole('link', { name: /^Brands$/ })).toHaveAttribute('href', '/admin/brands');
 });
 
-it('there is no "More" button: Lessons, Training, Handover and Past members live under Team & HR', () => {
+it('there is no "More" button: Lessons, Training, Handover and Past members live under Team', () => {
   pathname = '/admin/handover/abc';
   shell();
   expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Team & HR' })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: 'Team' })).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByRole('link', { name: /^Handover$/ })).toHaveAttribute('aria-current', 'page');
   for (const [name, href] of [['Lessons', '/admin/lessons'], ['Training', '/admin/training'], ['Past members', '/admin/past-members']]) {
     expect(screen.getByRole('link', { name: new RegExp(`^${name}$`) })).toHaveAttribute('href', href);
@@ -180,4 +183,20 @@ it.each([['/admin/company-calendar', 'Company calendar'], ['/admin/profile', 'My
   pathname = path;
   shell();
   expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
+});
+
+it('HR has its own section: it opens on an HR page, lights that page, and shows what is waiting only while open', () => {
+  pathname = '/admin';
+  const first = shell();
+  expect(screen.getByRole('button', { name: 'HR' })).toHaveAttribute('aria-expanded', 'false');
+  expect(mockWaiting).toHaveBeenLastCalledWith(false); // nothing is fetched, and no HR number nags the admin
+  first.unmount();
+
+  pathname = '/hr/employees/e1';
+  shell();
+  expect(screen.getByRole('button', { name: 'HR' })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('link', { name: /^Employees$/ })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('link', { name: /^Today's attendance$/ })).not.toHaveAttribute('aria-current');
+  expect(screen.getByRole('link', { name: /^Leave requests/ })).toHaveTextContent('3');
+  expect(screen.getByRole('heading', { name: 'Employees' })).toBeInTheDocument();
 });
