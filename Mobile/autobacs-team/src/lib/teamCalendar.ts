@@ -65,4 +65,5 @@ export const TODAY_GROUPS: { key: TodayGroup; label: string; tone: 'ok' | 'warn'
   { key: 'off', label: 'Day off', tone: 'grey' },
 ];
 
+export const OFF_LABEL = { weekly_off: 'Weekly off', holiday: 'Holiday', no_clock: 'No clock-in needed' } as const;
 export const groupLabel = (g: TodayGroup) => TODAY_GROUPS.find((x) => x.key === g)?.label ?? g;

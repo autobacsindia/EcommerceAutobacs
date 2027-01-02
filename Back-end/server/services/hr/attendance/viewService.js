@@ -326,6 +326,8 @@ export async function myStatus(employee, now = new Date()) {
     // The punch refuses a fix less precise than this; the app's live
     // inside/outside sign uses it to say "not precise enough" before a tap.
     gpsMaxAccuracyM: settings.gpsMaxAccuracyM,
+    // False: an Admin who need not clock in; the day counts as a full day.
+    clockNeeded: !noClockOn(employee, date),
     today: {
       state, allowedTypes: NEXT_TYPES[state], punches: punches.map((p) => shapePunch(p)), day: shapeDay(day),
     },

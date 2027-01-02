@@ -43,6 +43,12 @@ export type Employee = {
   managerName?: string;
   confirmationDate?: string | null;
   shift?: string | null;
+  /** Shift changes still to come. Older servers omit it, as the two below. */
+  shiftChanges?: { from: string; shift: string | null }[];
+  /** False: an Admin who need not clock in. */
+  clockNeeded?: boolean;
+  /** Times away: left, then came back to the same record. */
+  gaps?: { from: string; to: string }[];
   workSites?: string[];
   personalEmail?: string;
   altPhone?: string;
@@ -117,7 +123,7 @@ export type TodayPerson = {
   team: string;
   designation: string;
   status: TodayGroup;
-  off: 'weekly_off' | 'holiday' | null;
+  off: 'weekly_off' | 'holiday' | 'no_clock' | null;
   late: boolean;
   lateMinutes: number;
   firstIn: string | null;
@@ -238,6 +244,8 @@ export type AttendanceDay = {
   workFromHome?: OnDutySession | null;
   /** Before the joining date or after the last day: not counted (older servers omit it). */
   outsideEmployment?: boolean;
+  /** Clocking in was not needed: a working day counts as present (older servers omit it). */
+  noClock?: boolean;
 };
 
 export type DayPlace = { kind: 'site' | 'home' | 'away' | 'outside' | 'hr' | 'correction' | 'auto' | 'unknown' | string; name: string };
@@ -343,6 +351,8 @@ export type AttendanceStatus = {
   clockSkewMs?: number;
   face: FaceStatus;
   manualAttendance: boolean;
+  /** False: no clock-in needed today; the day counts as a full day (older servers omit it). */
+  clockNeeded?: boolean;
   /** True for field staff, and for everyone on an approved work-from-home day. */
   anywhereAllowed: boolean;
   /** Approved work from home today (older servers omit it). */
@@ -738,6 +748,10 @@ export type EmployeeInput = Partial<{
   joinDate: string | null; confirmationDate: string | null; dob: string | null;
   employmentType: string; status: 'onboarding' | 'active'; manager: string | null;
   shift: string | null; workSites: string[]; manualAttendance: boolean; anywhereAllowed: boolean;
+  /** First day on the new shift (none = today). */
+  shiftFrom: string;
+  /** Admins only, set by an Admin. */
+  clockNeeded: boolean;
   gender: string; bloodGroup: string; maritalStatus: string; guardianName: string;
   address: string; permanentAddress: string; education: string; experience: string;
   emergencyContact: { name: string; relation: string; phone: string };
@@ -792,3 +806,22 @@ export type HrAnnouncement = Omit<Announcement, 'seen'> & {
 };
 export type SeenPerson = AudiencePerson & { employeeCode: string; seenAt?: string };
 export type SeenReport = { audienceCount: number; seenCount: number; notSeenTotal: number; notSeen: SeenPerson[]; seen: SeenPerson[] };
+
+// ── logins and day corrections (HR and Admins; the server checks each) ───────
+
+/** Someone's sign-in (GET /staff/logins). Never a password. */
+export type LoginRow = {
+  id: string; name: string; email: string; username: string | null; companyAccount: boolean; phone: string;
+  isHead: boolean; subRole: string | null; roleLabel: string | null; team: string | null; teamLabel: string;
+  role: 'admin' | 'staff' | 'removed'; status: 'active' | 'paused' | 'removed';
+  lastLoginAt: string | null; removedAt: string | null;
+  employee: { id: string; name: string; employeeCode: string } | null;
+  canManage: boolean; isSelf: boolean;
+};
+export type LoginAction = 'pause' | 'resume' | 'sign-out' | 'make-admin' | 'deactivate';
+export type LoginPlace = { team: string; isHead: boolean; subRole?: string };
+export type DayChange = { id: string; at: string } | { id: string; remove: true } | { type: PunchType; at: string };
+/** Optional phone alerts of an Admin or HR person. */
+export type AlertChoices = { clock: boolean; team: boolean; tasks: boolean; news: boolean };
+export type AttendanceSetup = { shift?: string | null; shiftFrom?: string; workSites?: string[]; manualAttendance?: boolean; anywhereAllowed?: boolean };
+export type AttendanceSetupResult = { saved: string[]; failed: { id: string; name: string; message: string }[] };

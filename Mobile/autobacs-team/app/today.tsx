@@ -9,7 +9,7 @@ import { router } from 'expo-router';
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type TodayGroup } from '../src/api';
 import { formatClock, formatDay, formatTime } from '../src/lib/dates';
-import { TODAY_GROUPS, groupLabel } from '../src/lib/teamCalendar';
+import { OFF_LABEL, TODAY_GROUPS, groupLabel } from '../src/lib/teamCalendar';
 import { TeamPicks } from '../src/staff/Gate';
 import { colors, radius, spacing } from '../src/theme';
 import { Button, Card, Chip, EmptyState, ErrorState, haptic, LinkRow, Screen, SkeletonList, T } from '../src/ui';
@@ -98,7 +98,7 @@ function People({ group, team, date }: { group: TodayGroup; team: string; date: 
               </View>
               {p.workFromHome ? <Chip label="From home" tone="info" /> : null}
               {p.late ? <Chip label={`Late ${p.lateMinutes}m`} tone="warn" /> : null}
-              {p.off ? <Chip label={p.off === 'holiday' ? 'Holiday' : 'Weekly off'} /> : null}
+              {p.off ? <Chip label={OFF_LABEL[p.off] ?? 'Day off'} /> : null}
             </LinkRow>
           ))}
         </Card>

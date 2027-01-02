@@ -5,6 +5,8 @@ import { HrGate } from '../../src/staff/Gate';
 import { Card, LinkRow, Screen, T } from '../../src/ui';
 
 const LINKS: { to: Href; label: string; hint: string }[] = [
+  { to: '/staff/logins' as Href, label: 'Logins', hint: 'Usernames, passwords, roles and who has access' },
+  { to: '/staff/setup-many' as Href, label: 'Set up several people', hint: 'One shift, site or clock-in rule for many' },
   { to: '/staff/payroll' as Href, label: 'Payroll', hint: 'Prepare, check and lock a month' },
   { to: '/staff/board', label: 'Attendance board', hint: 'In, out and hours today' },
   { to: '/staff/alarm-answers', label: 'Alarm answers', hint: 'What people said when the alarm rang' },

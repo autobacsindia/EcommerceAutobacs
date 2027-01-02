@@ -26,7 +26,10 @@ export const shiftLabel = (s: HrShift) => `${s.name} (${formatClock(s.start)} to
 
 export type Section = { title: string; rows: [string, string][] };
 export function profileSections(e: Employee, shifts: HrShift[], sites: HrSite[]): Section[] {
-  const shift = shifts.find((s) => s.id === e.shift);
+  const shiftText = (id: string | null | undefined) => {
+    const s = shifts.find((x) => x.id === id);
+    return !id ? 'The usual shift' : s ? shiftLabel(s) : 'Set';
+  };
   const siteIds = e.workSites ?? [];
   const siteNames = siteIds.map((id) => sites.find((s) => s.id === id)?.name).filter(Boolean).join(', ');
   const c = e.emergencyContact;
@@ -39,14 +42,16 @@ export function profileSections(e: Employee, shifts: HrShift[], sites: HrSite[])
       ['Employment type', EMPLOYMENT_LABEL[e.employmentType ?? ''] ?? ''],
       ['Joined', dateWithYear(e.joinDate)],
       ['Confirmed', dateWithYear(e.confirmationDate)],
+      ...(e.gaps ?? []).map((g): [string, string] => ['Was away', `${dateWithYear(g.from)} to ${dateWithYear(g.to)}`]),
       ...(e.exitDate ? ([['Last working day', dateWithYear(e.exitDate)]] as [string, string][]) : []),
       ['Phone', e.phone ?? ''],
       ['Work email', e.workEmail ?? ''],
     ] },
     { title: 'Attendance setup', rows: [
-      ['Shift', !e.shift ? 'The usual shift' : shift ? shiftLabel(shift) : 'Set'],
+      ['Shift', shiftText(e.shift)],
+      ...(e.shiftChanges ?? []).map((c): [string, string] => [`From ${dateWithYear(c.from)}`, shiftText(c.shift)]),
       ['Work sites', !siteIds.length ? 'Any active site' : siteNames || `${siteIds.length} set`],
-      ['Clocking in', CLOCK_LABEL[clockMode(e)]],
+      ['Clocking in', e.clockNeeded === false ? 'Not needed (Admin)' : CLOCK_LABEL[clockMode(e)]],
     ] },
     { title: 'Personal', rows: [
       ['Date of birth', dateWithYear(e.dob)],

@@ -10,6 +10,7 @@ import { createMockCalendar } from './calendarMock';
 import { createCareersApi, createMockCareers, type CareersApi } from './careers';
 import { createStaffAdminApi, type StaffAdminApi } from './staffAdmin';
 import { createMockStaffAdmin } from './staffAdminMock';
+import { createControlApi, createMockControl, type ControlApi } from './control';
 import { createExitsApi, createMockExits, type ExitsApi } from './exits';
 import { createMockOfficeHoursApi, createOfficeHoursApi, type OfficeHoursApi } from './officeHours';
 import { createHrSetupApi, createMockHrSetup, type HrSetupApi } from './hrSetup';
@@ -60,6 +61,15 @@ function realExits(): ExitsApi {
   return createExitsApi((require('./client') as typeof import('./client')).http);
 }
 export const exitsApi: ExitsApi = IS_MOCK ? createMockExits((id, change) => staffAdminApi.updateEmployee(id, 1, change as EmployeeInput)) : realExits();
+
+function realControl(): ControlApi {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return createControlApi((require('./client') as typeof import('./client')).http);
+}
+/** Logins, day corrections, alerts, several people at once. */
+export const controlApi: ControlApi = IS_MOCK
+  ? createMockControl({ person: (id, change) => staffAdminApi.updateEmployee(id, 1, change as EmployeeInput), day: (id, date) => api.attendanceDay(date, id) })
+  : realControl();
 
 function realPayroll(): PayrollApi {
   // eslint-disable-next-line @typescript-eslint/no-require-imports

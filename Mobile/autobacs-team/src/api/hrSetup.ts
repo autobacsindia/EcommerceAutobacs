@@ -21,6 +21,7 @@ export type ShiftSetup = Shift & {
   id: string; graceMinutes: number; earlyGraceMinutes?: number; absentBelowMinutes?: number; halfDayMinMinutes?: number; isDefault: boolean; active: boolean; rev: number;
 };
 export type ShiftRulesInput = Partial<Pick<ShiftSetup, 'graceMinutes' | 'earlyGraceMinutes' | 'absentBelowMinutes' | 'halfDayMinMinutes'>>;
+export type ShiftInput = Pick<ShiftSetup, 'name' | 'start' | 'end' | 'weeklyOff'>;
 export type SiteSetup = WorkSite & { address: string; active: boolean; rev: number };
 export type SiteInput = Pick<SiteSetup, 'name' | 'address' | 'lat' | 'lng' | 'radiusM'>;
 
@@ -28,7 +29,9 @@ export interface HrSetupApi {
   settings(): Promise<HrSettings>;
   saveSettings(rev: number, input: HrSettingsInput): Promise<HrSettings>;
   shifts(): Promise<ShiftSetup[]>;
-  saveShift(id: string, rev: number, input: ShiftRulesInput): Promise<ShiftSetup>;
+  createShift(input: ShiftInput): Promise<ShiftSetup>;
+  /** New times count from today; earlier days keep theirs. */
+  saveShift(id: string, rev: number, input: ShiftRulesInput | (ShiftInput & { active?: boolean })): Promise<ShiftSetup>;
   sites(): Promise<SiteSetup[]>;
   createSite(input: SiteInput): Promise<SiteSetup>;
   saveSite(id: string, rev: number, input: SiteInput): Promise<SiteSetup>;
@@ -40,6 +43,7 @@ export function createHrSetupApi(http: Http): HrSetupApi {
     settings: async () => (await http.get<{ settings: HrSettings }>('/hr/settings')).settings,
     saveSettings: async (rev, input) => (await http.patch<{ settings: HrSettings }>('/hr/settings', { ...input, rev, reason: '' })).settings,
     shifts: async () => (await http.get<{ items?: ShiftSetup[] }>('/hr/shifts?active=all&limit=50')).items ?? [],
+    createShift: async (input) => (await http.post<{ shift: ShiftSetup }>('/hr/shifts', input)).shift,
     saveShift: async (id, rev, input) => (await http.patch<{ shift: ShiftSetup }>(`/hr/shifts/${enc(id)}`, { ...input, rev, reason: '' })).shift,
     sites: async () => (await http.get<{ items?: SiteSetup[] }>('/hr/sites?active=all&limit=50')).items ?? [],
     createSite: async (input) => (await http.post<{ site: SiteSetup }>('/hr/sites', input)).site,
@@ -73,6 +77,7 @@ export function createMockHrSetup(): HrSetupApi {
       return settings;
     },
     async shifts() { await wait(); return shifts.map((s) => ({ ...s })); },
+    async createShift(input) { await wait(); const s: ShiftSetup = { ...input, id: `s${shifts.length + 1}`, graceMinutes: 10, isDefault: false, active: true, rev: 0 }; shifts.push(s); return s; },
     async saveShift(id, rev, input) { await wait(); return next(shifts, id, rev, input, 'shift'); },
     async sites() { await wait(); return sites.map((s) => ({ ...s })); },
     async createSite(input) { await wait(); const s = { ...input, id: `w${sites.length + 1}`, active: true, rev: 0 }; sites.push(s); return s; },

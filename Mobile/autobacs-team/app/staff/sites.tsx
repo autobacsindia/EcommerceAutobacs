@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { errorMessage, hrSetupApi } from '../../src/api';
-import type { SiteInput, SiteSetup } from '../../src/api/hrSetup';
+import type { ShiftSetup, SiteInput, SiteSetup } from '../../src/api/hrSetup';
 import { Note, Picks } from '../../src/calendar/ui';
 import { useHoursOn } from '../../src/hooks/useOfficeHours';
 import { formatClock, istDate } from '../../src/lib/dates';
@@ -10,6 +10,7 @@ import { hoursText } from '../../src/lib/officeHours';
 import { readLocation } from '../../src/punch/capture';
 import { HrGate } from '../../src/staff/Gate';
 import { placeFromText, placeText, siteForm, siteInput, siteOnMap, weeklyOffText, type SiteForm as SiteFields } from '../../src/staff/hrSettings';
+import { ShiftForm } from '../../src/staff/ShiftForm';
 import { useSettingsChanged } from '../../src/staff/settingsChanged';
 import { useSend } from '../../src/staff/useSend';
 import { spacing } from '../../src/theme';
@@ -25,12 +26,21 @@ function Sites() {
   const sites = useQuery({ queryKey: ['hr-setup', 'sites'], queryFn: () => hrSetupApi.sites() });
   const shifts = useQuery({ queryKey: ['hr-setup', 'shifts'], queryFn: () => hrSetupApi.shifts() });
   const [form, setForm] = useState<'new' | SiteSetup | null>(null);
+  const [shift, setShift] = useState<'new' | ShiftSetup | null>(null);
   const [saved, setSaved] = useState('');
+  const [savedShift, setSavedShift] = useState('');
   const open = (which: 'new' | SiteSetup) => { setSaved(''); setForm(which); };
   if (form) {
     return (
       <Screen edges={['bottom']}>
         <SiteCard before={form === 'new' ? undefined : form} onClose={(name) => { setForm(null); setSaved(name ? `${name} saved.` : ''); }} />
+      </Screen>
+    );
+  }
+  if (shift) {
+    return (
+      <Screen edges={['bottom']}>
+        <ShiftForm before={shift === 'new' ? undefined : shift} onClose={(name) => { setShift(null); setSavedShift(name ? `${name} saved.` : ''); }} />
       </Screen>
     );
   }
@@ -55,6 +65,8 @@ function Sites() {
         </>
       )}
       <T kind="h2">Shifts</T>
+      {savedShift ? <Note tone="info">{savedShift}</Note> : null}
+      {shifts.data ? <Button label="Add a shift" icon="add" onPress={() => { setSavedShift(''); setShift('new'); }} /> : null}
       {shifts.isPending ? <SkeletonList rows={2} /> : !shifts.data ? <ErrorState message={errorMessage(shifts.error)} onRetry={() => void shifts.refetch()} /> : !shifts.data.length ? (
         <Card><T kind="small">No shifts yet. Until one is added, everyone works {hours ? hoursText(hours) : 'the company hours'} with Sunday off.</T></Card>
       ) : shifts.data.map((s) => (
@@ -63,6 +75,7 @@ function Sites() {
           <T kind="small">{`${formatClock(s.start)} to ${formatClock(s.end)} · ${s.graceMinutes} min grace`}</T>
           <T kind="small">{`Weekly off: ${weeklyOffText(s.weeklyOff)}`}</T>
           {s.isDefault || !s.active ? <Picks>{s.isDefault ? <Chip label="Default" tone="info" /> : null}{s.active ? null : <Chip label="Off" />}</Picks> : null}
+          <Button label="Change" onPress={() => { setSavedShift(''); setShift(s); }} />
         </Card>
       ))}
       <T kind="caption">Grace, half day and marks are set on Attendance rules.</T>

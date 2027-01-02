@@ -92,6 +92,12 @@ export function ringsToSchedule(alarmOn: boolean, s: AttendanceStatus, now: numb
   return alarmOn ? ringsFor(s, now, local) : [];
 }
 
+/** Does this person clock in by themselves? Not when HR records it, and not an Admin who need not. */
+export const needsClock = (s: Pick<AttendanceStatus, 'manualAttendance' | 'clockNeeded'>) => !s.manualAttendance && s.clockNeeded !== false;
+/** True when the server has switched every alarm off for this person (Admins and HR, unless they ask for them). */
+export const allAlarmsOff = (plan: AlarmPlan | undefined) =>
+  !!plan && !plan.enabled.clockIn && !plan.enabled.clockOut && !plan.enabled.leftArea && !plan.enabled.breakOver;
+
 export function ringsFor(s: AttendanceStatus, now: number, local: LocalAnswer[] = []): Ring[] {
   const plan = s.alarms;
   if (!plan || s.manualAttendance) return [];

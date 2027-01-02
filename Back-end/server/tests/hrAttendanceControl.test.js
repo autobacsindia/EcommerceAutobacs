@@ -280,9 +280,13 @@ test('several people at once: each saved and logged; one who left is named; empl
 test('an admin excused from clocking in: present from today, yesterday untouched; only an admin login may be', async () => {
   expect((await patch(admin, alice, { clockNeeded: false })).status).toBe(409);
   expect((await patch(alice, alice, { clockNeeded: false })).status).toBe(403);
+  expect((await patch(hr, admin, { clockNeeded: false })).status).toBe(403);
   const r = await patch(admin, admin, { clockNeeded: false });
   expect(r.status).toBe(200);
   expect(r.body.employee.clockNeeded).toBe(false);
+  // The app is told, so it does not ask them to clock in; everyone else still does.
+  expect((await admin.get('/me/attendance/status')).body.clockNeeded).toBe(false);
+  expect((await alice.get('/me/attendance/status')).body.clockNeeded).toBe(true);
 
   const p = await fresh(admin);
   // A Tuesday and the day before the start, worked out without any clock-in.

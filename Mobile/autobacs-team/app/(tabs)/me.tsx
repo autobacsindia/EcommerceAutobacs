@@ -18,6 +18,10 @@ import { versionLabel } from '../../src/updates/useOtaUpdate';
 import { usePushStatus, type PushResult } from '../../src/push/push';
 import { useAlarms } from '../../src/alarms/AlarmProvider';
 import { useAnnouncementsUnread } from '../../src/announcements/useAnnouncements';
+import { allAlarmsOff, needsClock } from '../../src/alarms/plan';
+import { useCapabilities } from '../../src/auth/capabilities';
+import { canSeeStaff } from '../../src/lib/staff';
+import { OfficeChoices } from '../../src/staff/OfficeChoices';
 import { OnTimeAlarmsBanner } from '../../src/alarms/OnTimeAlarms';
 import { alarmPermission, testRing } from '../../src/alarms/native';
 import { askAlwaysLocation } from '../../src/alarms/workSite';
@@ -56,7 +60,7 @@ function FaceCard() {
     onError: (err) => Alert.alert('Could not remove', errorMessage(err)),
   });
   const face = status.data?.face;
-  if (!face || status.data?.manualAttendance) return null;
+  if (!face || !needsClock(status.data!)) return null;
   const on = face.status === 'enrolled' || face.status === 'reenrol_allowed';
   const confirm = () =>
     Alert.alert(
@@ -202,6 +206,8 @@ export default function Me() {
   const links = LINKS.filter((l) => (l.feature === 'company-calendar' ? calendar : !l.feature || flags?.[l.feature] !== false));
   const alarmOn = flags?.alarm !== false;
   const e = useEmployee();
+  const office = useCapabilities();
+  const status = useQuery({ queryKey: ['status'], queryFn: readStatus });
   const newNotices = useAnnouncementsUnread();
   const { signOut } = useSession();
   const ec = e.emergencyContact;
@@ -279,8 +285,9 @@ export default function Me() {
       ) : null}
 
       <OnTimeAlarmsBanner />
-      {alarmOn ? <AlarmsCard /> : null}
+      {alarmOn && !allAlarmsOff(status.data?.alarms) ? <AlarmsCard /> : null}
       <AlertsCard />
+      {canSeeStaff(office) ? <OfficeChoices employee={e} byAdmin={!!office.isAdmin} self /> : null}
 
       <FaceCard />
 

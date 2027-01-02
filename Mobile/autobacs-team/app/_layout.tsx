@@ -29,6 +29,8 @@ import { reportMissingNativeModules } from '../src/lib/nativeModule';
 import { installCrashReports, useCrashReport } from '../src/lib/crashReports';
 import { applyTheme, colors, currentTheme, font, spacing } from '../src/theme';
 import { resolveScheme, settingsStore, textScale, themeSwitch, useSettings } from '../src/settings';
+import { AdminSetup } from '../src/staff/AdminSetup';
+import { useCapabilities } from '../src/auth/capabilities';
 import { AppLock } from '../src/settings/AppLock';
 import { Button, Card, haptic, Logo, OfflineBanner, Screen, T } from '../src/ui';
 import { Text } from '../src/ui/selectable';
@@ -153,21 +155,7 @@ function Gate() {
 
   if (phase === 'signedIn' && !employee) {
     const noProfile = employeeError instanceof ApiError && employeeError.status === 404 && !employeeError.notAvailable;
-    return (
-      <Screen edges={['top', 'bottom']}>
-        <Logo />
-        <Card style={{ gap: spacing.md, marginTop: spacing.xl }}>
-          <T kind="h2">{noProfile ? 'Your HR profile is not ready' : 'Could not load your details'}</T>
-          <T>
-            {noProfile
-              ? 'You are signed in, but HR has not set up your employee profile yet. Ask HR, then tap Try again.'
-              : errorMessage(employeeError)}
-          </T>
-          <Button label="Try again" variant="primary" onPress={retry} />
-          <Button label="Sign out" variant="ghost" onPress={() => void signOut()} />
-        </Card>
-      </Screen>
-    );
+    return <NotReady noProfile={noProfile} error={employeeError} retry={retry} onSignOut={() => void signOut()} />;
   }
 
   const signedIn = phase === 'signedIn' && !!employee;
@@ -200,6 +188,8 @@ function Gate() {
         <Stack.Screen name="staff/index" options={{ title: 'All staff' }} />
         <Stack.Screen name="staff/[id]" options={{ title: 'Staff' }} />
         <Stack.Screen name="staff/edit" options={{ title: 'Employee' }} />
+        <Stack.Screen name="staff/logins" options={{ title: 'Logins' }} />
+        <Stack.Screen name="staff/setup-many" options={{ title: 'Set up several people' }} />
         <Stack.Screen name="staff/tools" options={{ title: 'HR tools' }} />
         <Stack.Screen name="staff/board" options={{ title: 'Attendance board' }} />
         <Stack.Screen name="staff/alarm-answers" options={{ title: 'Alarm answers' }} />
@@ -229,6 +219,26 @@ function Gate() {
       <AlarmProvider employeeId={employee!.id}>{stack}</AlarmProvider>
     </PunchProvider>
   ) : stack;
+}
+
+/** Signed in, but there is no employee record to open the app with. An Admin makes their own; anyone else asks HR. */
+function NotReady({ noProfile, error, retry, onSignOut }: { noProfile: boolean; error: unknown; retry: () => void; onSignOut: () => void }) {
+  const admin = !!useCapabilities().isAdmin && noProfile;
+  return (
+    <Screen edges={['top', 'bottom']}>
+      <Logo />
+      <Card style={{ gap: spacing.md, marginTop: spacing.xl }}>
+        <T kind="h2">{admin ? 'One step left' : noProfile ? 'Your HR profile is not ready' : 'Could not load your details'}</T>
+        {admin ? <AdminSetup onDone={retry} /> : (
+          <>
+            <T>{noProfile ? 'You are signed in, but HR has not set up your employee profile yet. Ask HR, then tap Try again.' : errorMessage(error)}</T>
+            <Button label="Try again" variant="primary" onPress={retry} />
+          </>
+        )}
+        <Button label="Sign out" variant="ghost" onPress={onSignOut} />
+      </Card>
+    </Screen>
+  );
 }
 
 /**
