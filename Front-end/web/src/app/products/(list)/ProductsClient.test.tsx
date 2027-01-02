@@ -112,6 +112,29 @@ describe('ProductsClient', () => {
     expect(get).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['the browser hid a tracking tag the server saw', '', { fbclid: 'abc123', utm_source: 'ig' }],
+    ['the page has a tracking tag the server did not see', 'fbclid=abc123', {}],
+    ['a real filter is the same on both sides', 'brand=bmc', { brand: 'bmc', fbclid: 'abc123' }],
+  ])('keeps the server page when %s', (_case, url, initialParams) => {
+    // Regression: the grid was dropped for "Loading…" on first paint (React #418).
+    mockSearchParams = new URLSearchParams(url);
+    const initialData: ProductsData = {
+      products: products as unknown as ProductsData['products'],
+      pagination: { total: 2, pages: 1, currentPage: 1 } as ProductsData['pagination'],
+    };
+    const queryClient = createTestQueryClient();
+    queryClient.setDefaultOptions({ queries: { ...queryClient.getDefaultOptions().queries, staleTime: 60_000 } });
+    renderWithProviders(
+      <ProductsClient initialData={initialData} initialParams={initialParams as Record<string, string>} />,
+      { queryClient },
+    );
+
+    expect(screen.getByText('Test Product 1')).toBeInTheDocument();
+    expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+    expect(get).not.toHaveBeenCalled();
+  });
+
   it('ignores the server page when the URL params differ from what the server fetched', async () => {
     mockSearchParams = new URLSearchParams('sort=price_asc');
     const stale: ProductsData = {

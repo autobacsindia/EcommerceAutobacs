@@ -9,12 +9,11 @@ import ProductFetchError from '@/components/products/ProductFetchError';
 import Pagination from '@/components/layout/Pagination';
 import { trackViewItemList } from '@/lib/analytics';
 import { useProducts } from '@/hooks/queries/useProducts';
-import { normalizeParams } from '@/hooks/queries/keys';
 import { useCampaignProductRates } from '@/hooks/queries/useCampaignProductRates';
 import { useCardFeeWaivers } from '@/hooks/queries/useCardFeeWaivers';
 import { useDeliveryEstimates } from '@/hooks/queries/useDeliveryEstimates';
 import { useCampaignBadgeVisible } from '@/hooks/queries/useCampaign';
-import { resolveTerm, type ProductsData } from '@/lib/productQuery';
+import { buildProductsQuery, resolveTerm, type ProductsData } from '@/lib/productQuery';
 import ShopContactHero from '@/components/products/ShopContactHero';
 import StorePageHeader from '@/components/store/StorePageHeader';
 import Reveal from '@/components/ui/Reveal';
@@ -46,12 +45,17 @@ function ProductsPageInner({ initialData, initialParams }: ProductsClientProps) 
   const spString = searchParams.toString();
   const resolved = useMemo(() => Object.fromEntries(new URLSearchParams(spString)), [spString]);
 
-  // Only seed the query with the server-rendered page when the CURRENT params
-  // match the params the server fetched. On a filter/sort/page change the key
-  // differs, so we must NOT hand the old server page to the new key.
+  // Only seed the query with the server-rendered page when the CURRENT params ask
+  // for the same products the server fetched. On a filter/sort/page change they
+  // don't, so we must NOT hand the old server page to the new key.
+  //
+  // Compared as the backend query, not as raw params: some browsers hide tracking
+  // tags (fbclid …) from the page, so its URL can differ from the one the server
+  // saw. That used to drop the server's grid for "Loading…" and a second fetch, and
+  // broke hydration (React #418).
   const seededData = useMemo(() => {
     if (!initialData || !initialParams) return undefined;
-    const same = JSON.stringify(normalizeParams(resolved)) === JSON.stringify(normalizeParams(initialParams));
+    const same = buildProductsQuery(resolved) === buildProductsQuery(initialParams);
     return same ? initialData : undefined;
   }, [initialData, initialParams, resolved]);
 
