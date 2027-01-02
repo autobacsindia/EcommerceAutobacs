@@ -26,6 +26,8 @@ const IST_TIME = new Intl.DateTimeFormat('en-IN', {
 
 /** Stored when a provider does not share what was sent (inboxSendService.js, dmService.js). */
 const NO_TEXT = /^\[[^\]]*(?:does not share the text|sent from the Instagram app)[^\]]*\]$/;
+/** Our side wrote something the provider does not share with us. */
+export const isHiddenText = (text) => NO_TEXT.test(String(text ?? '').trim());
 const typed = (text, max = MAX_INBOUND_CHARS) => String(text ?? '').trim().slice(0, max).replace(/\[/g, '(').replace(/\]/g, ')');
 
 /** WhatsApp's "allow calls" tap: a button, not something the customer said. */

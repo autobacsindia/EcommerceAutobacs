@@ -9,6 +9,7 @@ import { isOptedOut } from '../whatsapp/optOutService.js';
 import { customerLanguage } from './translateService.js';
 import { languageName } from '../../config/whatsappTranslate.js';
 import { aiReplyDue, pauseEndsAt } from './handoverTiming.js';
+import { noReplyNeeded } from './noReplyNeeded.js';
 import { cutText } from '../../utils/cutText.js';
 import { shownState } from './unconfirmedSend.js';
 import { awayOf, catchUpView } from './catchUpService.js';
@@ -269,6 +270,8 @@ export function aiTimingOf(c, now = new Date(), config = assistantConfig(toE164I
   const ends = pauseEndsAt(c, config);
   if (c.paused) return { replyAt: null, why: null, pauseEndsAt: ends ? new Date(ends) : null };
   const pending = (c.messages || []).filter((m) => m.dir === 'in' && m.state === 'pending' && !String(m.type || '').startsWith('call_permission'));
+  // An "ok" that needs no answer: no countdown to a reply that will not come.
+  if (noReplyNeeded((c.messages || []).filter((m) => !(m.dir === 'in' && m.state === 'pending')), pending)) return { replyAt: null, why: null, pauseEndsAt: null };
   const due = aiReplyDue(c, pending, config, now);
   return { replyAt: due ? new Date(due.due) : null, why: due?.why || null, pauseEndsAt: null };
 }

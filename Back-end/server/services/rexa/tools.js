@@ -15,6 +15,7 @@ import { MODEL_HANDOFF_REASONS, SOFT_HANDOFF_REASONS } from '../../config/whatsa
  *   - `my_orders` takes NO phone number, name or order id as a lookup key. The sender's
  *     number comes from the webhook (`ctx.phone`, set by the server); the optional
  *     order number only FILTERS that sender's own orders;
+ *   - `no_reply_needed` only keeps us quiet, and only when the server agrees;
  *   - `hand_to_team` is the single action: it asks the server to pass THIS chat to a
  *     person. It can target nobody else and change nothing else.
  *
@@ -233,6 +234,13 @@ async function handToTeam(input, ctx) {
   };
 }
 
+/** The server decides whether silence is allowed (noReplyNeeded.js), never the model alone. */
+function noReply(_input, ctx) {
+  if (!ctx.mayStaySilent) return { ok: false, important: 'This message needs an answer. Write the reply now.' };
+  ctx.noReply = true;
+  return { ok: true, important: 'Nothing will be sent. Write nothing more.' };
+}
+
 // ── definitions ─────────────────────────────────────────────────────────────
 
 const str = (max) => ({ type: 'string', maxLength: max });
@@ -281,6 +289,11 @@ export const REXA_TOOL_DEFS = Object.freeze([
       additionalProperties: false,
     },
   },
+  {
+    name: 'no_reply_needed',
+    description: 'Send nothing. Use it only when the customer\'s message ends the conversation or just accepts what was said ("will discuss at home and tell you", "noted, will come on Saturday"), and our last message asked them nothing. Never for a question, a request, a complaint, or a customer waiting for something from us.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
 ].map((t) => ({ ...t, eager_input_streaming: true })));
 
 const RUNNERS = {
@@ -288,6 +301,7 @@ const RUNNERS = {
   what_fits_my_car: whatFitsMyCar,
   my_orders: myOrders,
   hand_to_team: handToTeam,
+  no_reply_needed: noReply,
 };
 
 /** Checks a tool input against its schema. Null when it does not fit. */
@@ -321,6 +335,8 @@ export const newToolContext = ({ phone, teamOpen, now = new Date(), sentLinks = 
   results: [], // every tool result's JSON this reply (the guard reads the amounts)
   used: [], // tool names, for the staff view
   handoff: null,
+  mayStaySilent: false, // set by the reply job
+  noReply: false,
 });
 
 /**

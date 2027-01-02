@@ -10,7 +10,7 @@ import {
   assistantConfig, deliveryFor,
   SOFT_HANDOFF_REASONS, MODEL_HANDOFF_REASONS, CUSTOMER_WINDOW_MS,
 } from '../../config/whatsappAssistant.js';
-import { isSmallTalk, isNudge, isReactionOnly, stillWaiting, SIGN_OFF_MAX_AGE_MS, waitingNote, WAITING_NOTE, WAITING_NOTE_GAP_MS } from './smallTalk.js';
+import { isSmallTalk, isNudge, stillWaiting, waitingNote, WAITING_NOTE, WAITING_NOTE_GAP_MS } from './smallTalk.js';
 import { personaFor, storeFacts, FIXED_REPLIES } from '../../config/rexaPersona.js';
 import { backText, teamDayLines } from '../../config/teamDays.js';
 import { runLoop, SprocketError } from '../sprocket/claudeLoop.js';
@@ -22,6 +22,7 @@ import { REXA_TOOL_DEFS, runRexaTool, newToolContext } from './tools.js';
 import { checkReply, tidyReply, dropRepeats, linksIn } from './guard.js';
 import { isGreetingOnly, isFirstContact, dropOpeningGreeting } from './greeting.js';
 import { baseWaitMs, aiReplyDue, pauseEndsAt, humanOnChat, splitByTeamReply } from './handoverTiming.js';
+import { noReplyNeeded, modelMayStaySilent, NO_REPLY_NOTE, CHECK_REPLY_NOTE } from './noReplyNeeded.js';
 import { inboundText } from './inboundText.js';
 import { buildTurns, customerWords, isCallPermissionTap } from './chatHistory.js';
 
@@ -384,8 +385,8 @@ function ownerSettled(conv, pending) {
 }
 
 /**
- * A chat the AI handed to the team, still waiting for them: "thanks bro", "Bro?",
- * "Bruh!!" get one short fixed line (services/rexa/smallTalk.js), not silence.
+ * A chat the AI handed to the team, still waiting for them: "Bro?", "Bruh!!", "any
+ * update" get one short fixed line (services/rexa/smallTalk.js), not silence.
  * Only after the AI's OWN hand-over, only before any team reply, only when every new
  * message is small talk, and at most one note per WAITING_NOTE_GAP_MS.
  * @returns {Promise<object|null>} null: not for us, fall through to the normal skip.
@@ -395,16 +396,13 @@ async function smallTalkWhileWaiting(channel, phone, conv, pending, ids, config,
   const handoff = conv.handoff || {};
   if (!channel.waitingReasons.includes(handoff.reason) || !handoff.at) return null;
   if (!pending.every((m) => m.type === 'text' && isSmallTalk(m.text))) return null;
-  // Closed since, a bare 👍, or a "thanks" long after the hand-over: nobody is waiting.
-  if (!stillWaiting(conv, handoff.at) || pending.every((m) => isReactionOnly(m.text))) return null;
-  const nudge = pending.some((m) => isNudge(m.text));
-  if (!nudge && now.getTime() - new Date(handoff.at).getTime() > SIGN_OFF_MAX_AGE_MS) return null;
+  // Closed since, or nobody is asking where we are: nothing to say.
+  if (!stillWaiting(conv, handoff.at) || !pending.some((m) => isNudge(m.text))) return null;
   const plan = channel.deliveryPlan(config, phone, conv);
   if (!plan.send) return null;
   if (!(await conversations.commitWaitingNote(phone, ids, { handoffAt: handoff.at, gapMs: WAITING_NOTE_GAP_MS, note: WAITING_NOTE }, now))) return null;
 
   const text = waitingNote({
-    nudge,
     name: ownerSettled(conv, pending) ? firstNameOf(conv.ownerName || conv.waplifyOwnerName) : '',
     teamOpen: isWithinSupportHours(now),
     hours: backText(now),
@@ -420,6 +418,9 @@ async function smallTalkWhileWaiting(channel, phone, conv, pending, ids, config,
     return { status: 'send_failed' };
   }
 }
+
+/** The chat without the messages still to answer. */
+const before = (conv) => conv.messages.filter((m) => !(m.dir === 'in' && m.state === 'pending'));
 
 async function answer(channel, phone, conv, pending, ids, config, { finalAttempt, now, fetchImpl }) {
   const { conversations } = channel;
@@ -450,6 +451,12 @@ async function answer(channel, phone, conv, pending, ids, config, { finalAttempt
   if (conv.paused) {
     const note = await smallTalkWhileWaiting(channel, phone, conv, pending, ids, config, { now, fetchImpl });
     if (note) return note;
+    // "Ok" to what we last said: nobody is waiting because of it. The "waiting" flag stays
+    // as it is, so a hand-over the team still owes an answer to keeps showing.
+    if (noReplyNeeded(before(conv), pending) === 'closed') {
+      await conversations.markInbound(phone, ids, 'skipped', NO_REPLY_NOTE);
+      return { status: 'no_reply' };
+    }
     await conversations.markInbound(phone, ids, 'skipped', 'Assistant paused. A person is handling this chat.');
     await conversations.flagNeedsHuman(phone);
     return { status: 'paused' };
@@ -469,6 +476,15 @@ async function answer(channel, phone, conv, pending, ids, config, { finalAttempt
       pending = open;
       ids = pending.map((m) => m.waId).filter(Boolean);
     }
+  }
+  // The customer only acknowledged: silence (noReplyNeeded.js). The chat is stored and the
+  // lead was refreshed on arrival; the "waiting" flag stays as it is. If the team wrote
+  // last in an app that hides the words, only they can tell, so the chat is flagged.
+  const quiet = noReplyNeeded(before(conv), pending);
+  if (quiet) {
+    await conversations.markInbound(phone, ids, 'skipped', quiet === 'closed' ? NO_REPLY_NOTE : CHECK_REPLY_NOTE);
+    if (quiet === 'unknown') await conversations.flagNeedsHuman(phone);
+    return { status: 'no_reply' };
   }
   const since = new Date(Math.min(...pending.map((m) => new Date(m.at).getTime())));
   if (config.style === 'salesman') {
@@ -521,11 +537,12 @@ async function answer(channel, phone, conv, pending, ids, config, { finalAttempt
     return { status: 'budget' };
   }
 
-  const history = conv.messages.filter((m) => !(m.dir === 'in' && m.state === 'pending'));
+  const history = before(conv);
   // Everything already sent to this customer (assistant, team, welcome): never again.
   const sentTexts = history.filter((m) => m.dir === 'out' && (m.state === 'sent' || m.state === 'shadow')).map((m) => m.text);
   const discountAsked = config.style === 'salesman' && (!!conv.discountAskedAt || conv.handoff?.reason === 'discount');
   const ctx = newToolContext({ phone, teamOpen, now, sentLinks: sentTexts.flatMap((t) => [...linksIn(t)]) });
+  ctx.mayStaySilent = modelMayStaySilent(history, pending);
   for (const link of channel.toolLinks()) ctx.links.add(link);
   let out;
   try {
@@ -542,6 +559,11 @@ async function answer(channel, phone, conv, pending, ids, config, { finalAttempt
   }
   await recordUsage({ costUsd: out.costUsd, usage: out.usage, kind: channel.usageKind }, config, now);
 
+  // The model read a goodbye ("will ask my wife and come back"). A hand-over always speaks.
+  if (ctx.noReply && !ctx.handoff && out.stopReason !== 'refusal') {
+    await conversations.markInbound(phone, ids, 'skipped', NO_REPLY_NOTE);
+    return { status: 'no_reply' };
+  }
   const tidy = tidyReply(out.finalText);
   const draft = firstContact && tidy ? dropOpeningGreeting(tidy) : tidy;
   if (out.stopReason === 'refusal' || !draft) {

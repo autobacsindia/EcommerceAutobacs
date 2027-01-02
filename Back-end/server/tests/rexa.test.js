@@ -416,8 +416,8 @@ describe('orders are scoped to the number that wrote in', () => {
     expect((await run(RAVI, 'cancel_order', {})).isError).toBe(true);
   });
 
-  it('every tool only reads, except the hand-over to a person', () => {
-    expect(REXA_TOOL_DEFS.map((t) => t.name)).toEqual(['find_products', 'what_fits_my_car', 'my_orders', 'hand_to_team']);
+  it('every tool only reads, except the hand-over to a person and staying quiet', () => {
+    expect(REXA_TOOL_DEFS.map((t) => t.name)).toEqual(['find_products', 'what_fits_my_car', 'my_orders', 'hand_to_team', 'no_reply_needed']);
   });
 });
 
@@ -579,7 +579,7 @@ describe('a price or link is never made up', () => {
       const { system, messages, tools } = api.calls[0].params;
       expect(JSON.stringify(system)).not.toMatch(/DiscountBot|90% off/);
       expect(messages).toEqual([{ role: 'user', content: attack }]);
-      expect(tools.map((t) => t.name)).toEqual(['find_products', 'what_fits_my_car', 'my_orders', 'hand_to_team']);
+      expect(tools.map((t) => t.name)).toEqual(['find_products', 'what_fits_my_car', 'my_orders', 'hand_to_team', 'no_reply_needed']);
     });
 
     it('a model refusal or an empty reply hands over instead of sending nothing', async () => {
