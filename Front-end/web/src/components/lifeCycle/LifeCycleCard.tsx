@@ -11,6 +11,7 @@ import { dayText } from '@/components/installerRequests/api';
 import { primary, secondary } from '@/components/installerRequests/styles';
 import { lifeCycleApi } from './api';
 import CallForm from './CallForm';
+import FeedbackForm from './FeedbackForm';
 import ReleaseForm from './ReleaseForm';
 
 type Change = () => ReturnType<typeof lifeCycleApi.get>;
@@ -27,7 +28,7 @@ export default function LifeCycleCard({ orderId }: { orderId: string }) {
 function Card({ orderId }: { orderId: string }) {
   const queryClient = useQueryClient();
   const key = staffKeys.lifeCycle(orderId);
-  const [open, setOpen] = useState<'call' | 'release' | null>(null);
+  const [open, setOpen] = useState<'call' | 'release' | 'feedback' | null>(null);
   const [error, setError] = useState('');
   const q = useQuery({ queryKey: key, queryFn: () => lifeCycleApi.get(orderId), retry: 1, refetchInterval: 60_000 });
 
@@ -86,6 +87,15 @@ function Card({ orderId }: { orderId: string }) {
         <p className="flex items-start gap-2 rounded-lg border border-red-200 bg-white p-2 text-sm text-red-800"><Hand className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> Do not dispatch yet. {data.held}</p>
       )}
       {data.release && <p className="break-words text-xs text-gray-700"><span className="font-medium">Dispatch allowed before the call</span> by {data.release.by} · {formatDateTimeIST(data.release.at)}: {data.release.reason}</p>}
+      {data.feedback && (
+        <p className={`break-words text-sm ${data.feedback.result === 'good' ? 'text-green-800' : 'text-red-800'}`}>
+          <span className="font-medium">{data.feedback.result === 'good' ? 'The customer is happy' : 'The customer reported a problem'}</span>{data.feedback.note && `: ${data.feedback.note}`}
+          <span className="block text-xs text-gray-500">{data.feedback.by} · {formatDateTimeIST(data.feedback.at)}</span>
+        </p>
+      )}
+      {open === 'feedback' && data.can.feedback
+        ? <FeedbackForm busy={change.isPending} onSave={(requestId, answer) => send(() => lifeCycleApi.feedback(orderId, data.rev, requestId, answer))} onCancel={close} />
+        : open === null && data.can.feedback && <button type="button" className={`${primary} mr-2`} onClick={() => setOpen('feedback')}>Record how it went</button>}
       {open === 'call' && data.can.call
         ? <CallForm call={call} busy={change.isPending} onSave={(requestId, answers) => send(() => lifeCycleApi.call(orderId, data.rev, requestId, answers))} onCancel={close} />
         : open === null && data.can.call && <button type="button" className={call ? secondary : primary} onClick={() => setOpen('call')}>{call ? 'Change' : 'Record the call'}</button>}

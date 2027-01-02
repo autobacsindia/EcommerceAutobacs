@@ -23,7 +23,7 @@ const wrap = (ui: React.ReactNode) => render(
   <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } })}>{ui}</QueryClientProvider>,
 );
 const toCall: LifeCycle = {
-  orderId: ID, rev: 0, teamSale: true, call: null, can: { call: true, release: false }, history: [], held: '', release: null,
+  orderId: ID, rev: 0, teamSale: true, call: null, can: { call: true, release: false, feedback: false }, history: [], held: '', release: null, feedback: null,
   waiting: [{ key: 'call', team: 'sales', text: 'Call the customer', mine: true }],
 };
 const called: LifeCycle = {
@@ -79,7 +79,7 @@ it('a failed save keeps what was typed, and sending it again is the same request
 });
 
 it('other teams read it and cannot change it', async () => {
-  get.mockResolvedValue({ lifeCycle: { ...called, can: { call: false, release: false } } });
+  get.mockResolvedValue({ lifeCycle: { ...called, can: { call: false, release: false, feedback: false } } });
   wrap(<LifeCycleCard orderId={ID} />);
   expect(await screen.findByText('Black, not silver')).toBeInTheDocument();
   expect(screen.queryByRole('button')).toBeNull();
@@ -106,9 +106,9 @@ it('the list: who to call, or that everyone has been called', async () => {
 });
 
 it('held: everyone sees why; a head allows it once, with a reason', async () => {
-  const held: LifeCycle = { ...toCall, held: 'GTM has not called this customer yet.', can: { call: false, release: true } };
+  const held: LifeCycle = { ...toCall, held: 'GTM has not called this customer yet.', can: { call: false, release: true, feedback: false } };
   get.mockResolvedValue({ lifeCycle: held });
-  post.mockResolvedValue({ lifeCycle: { ...held, rev: 1, held: '', can: { call: false, release: false }, release: { at: '2027-01-04T06:00:00Z', by: 'Anand', reason: 'At the counter' } } });
+  post.mockResolvedValue({ lifeCycle: { ...held, rev: 1, held: '', can: { call: false, release: false, feedback: false }, release: { at: '2027-01-04T06:00:00Z', by: 'Anand', reason: 'At the counter' } } });
   wrap(<LifeCycleCard orderId={ID} />);
   expect(await screen.findByText(/Do not dispatch yet/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Allow dispatch without the call' }));
@@ -121,4 +121,21 @@ it('held: everyone sees why; a head allows it once, with a reason', async () => 
   expect(post).toHaveBeenCalledTimes(1);
   expect(post).toHaveBeenCalledWith(`/staff/life-cycle/${ID}/release`, { reason: 'At the counter', rev: 0, requestId: expect.stringMatching(/^[\w-]{8,64}$/) });
   expect(screen.queryByText(/Do not dispatch yet/)).toBeNull();
+});
+
+it('after the handover: GTM writes what the customer said; a problem needs words', async () => {
+  const due: LifeCycle = { ...toCall, rev: 1, can: { call: false, release: false, feedback: true }, waiting: [] };
+  get.mockResolvedValue({ lifeCycle: due });
+  put.mockResolvedValue({ lifeCycle: { ...due, rev: 2, can: { ...due.can, feedback: false }, feedback: { at: '2027-01-09T06:00:00Z', by: 'Asha', result: 'problem', note: 'A light is out' } } });
+  wrap(<LifeCycleCard orderId={ID} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Record how it went' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Choose how it went.');
+  fireEvent.click(screen.getByLabelText('There is a problem'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Write what the problem is');
+  fireEvent.change(screen.getByLabelText('What is the problem?'), { target: { value: 'A light is out' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText('The customer reported a problem')).toBeInTheDocument();
+  expect(put).toHaveBeenCalledWith(`/staff/life-cycle/${ID}/feedback`, { result: 'problem', note: 'A light is out', rev: 1, requestId: expect.any(String) });
 });

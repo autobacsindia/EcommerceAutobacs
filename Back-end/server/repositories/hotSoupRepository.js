@@ -104,6 +104,11 @@ const hotSoupRepository = {
   lifeCycleOrders: (cursor, limit, since) => page(Order, { status: { $in: CALL_STATUSES }, createdAt: { $gte: since }, source: { $ne: 'woocommerce' } }, 'createdAt', cursor, limit,
     'orderNumber createdAt source status paymentStatus paidAt salesUser workflow.enteredAt'),
 
+  /** The orders behind life-cycle records whose customer is still to be asked how it went. */
+  feedbackOrders: (ids) => (ids.length
+    ? Order.find({ _id: { $in: ids } }).select('orderNumber createdAt source status paymentStatus paidAt salesUser workflow.enteredAt shipments.deliveredAt fulfillmentMetrics.deliveredAt').limit(ids.length).lean()
+    : []),
+
   /** Returns still moving — `{ status, createdAt }`. */
   returns: (cursor, limit) => page(ReturnRequest, { status: { $in: ['pending', 'approved', 'courier_booked', 'received'] } }, 'createdAt', cursor, limit,
     'status order createdAt timeline.status timeline.timestamp inspection.at inspection.supplierCheck.passed destination.kind pickup.mode refund.status'),

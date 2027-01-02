@@ -34,6 +34,7 @@ import { LineActions } from '../../src/orders/LineActions';
 import { OwnStockForm, ShipForm } from '../../src/orders/DispatchForms';
 import { PartDispatches } from '../../src/orders/PartDispatch';
 import { ShipsFrom } from '../../src/orders/ShipsFrom';
+import { LifeCycleCard } from '../../src/orders/LifeCycle';
 import { OrderInstallerCard } from '../../src/orders/OrderInstaller';
 import { useInstallerJourney } from '../../src/work/useInstallerJourney';
 import { ParcelDispatch } from '../../src/orders/ParcelDispatch';
@@ -189,6 +190,7 @@ export default function OrderScreen() {
       <Screen>
         <ErrorState message={errorMessage(main.error)} onRetry={() => void main.refetch()} />
         {/* GTM and Procurement have installer steps on orders they cannot open in full; the alert lands here. */}
+        <LifeCycleCard orderId={id} />
         {access.installers || installerJourney ? <OrderInstallerCard orderId={id} /> : null}
       </Screen>
     );
@@ -235,6 +237,9 @@ export default function OrderScreen() {
         {address ? <T kind="small">{address}</T> : null}
         <ContactButtons phone={o.customer.phone} email={o.customer.email} />
       </Section>
+
+      {/* GTM's call to the customer and the handover date, for everyone on the order. */}
+      <LifeCycleCard orderId={o.id} />
 
       {/* Anyone on the order can say the customer needs an installer; Operations fills in who they found. */}
       <OrderInstallerCard orderId={o.id} />

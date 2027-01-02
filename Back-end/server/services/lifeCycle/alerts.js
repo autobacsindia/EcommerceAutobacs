@@ -22,6 +22,22 @@ export async function refreshScreens() {
   }
 }
 
+/** The customer is not happy: Operations hears at once, and the seller when a colleague asked. */
+export async function tellProblem({ actor, order, rev }) {
+  try {
+    const people = await loadPeople();
+    const to = new Set(holdersOf(fallbackOwner(T.OPERATIONS, people), people).map(idOf));
+    if (order.salesUser) to.add(idOf(order.salesUser));
+    to.delete(idOf(actor));
+    await notifyWorkspace([...to].map((user) => ({
+      user, key: `life-cycle:${idOf(order)}:${rev}:problem`, kind: 'installer_step', order: idOf(order),
+      title: `Order ${order.orderNumber || idOf(order).slice(-6).toUpperCase()}`, text: 'The customer reported a problem after the handover',
+    })));
+  } catch (err) {
+    console.error('[LifeCycle] alert failed (ignored):', err?.message);
+  }
+}
+
 /** The handover date moved: the two teams working towards it are told. */
 export async function tellDateMoved({ actor, order, rev, date }) {
   try {

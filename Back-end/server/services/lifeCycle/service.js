@@ -24,8 +24,8 @@ import { canViewWorkflowOrder } from '../teamWorkflowService.js';
 import { installerFound, isActive, isFittingDay, markOrder, reachedOperations, unmarkOrder } from '../orderInstallerService.js';
 import { afterClause, and, decodeCursor, encodeCursor, plainQuery } from '../../utils/listQuery.js';
 import { istDay } from '../../utils/parcelEta.js';
-import { tellDateMoved, refreshScreens } from './alerts.js';
-import { dispatchBlocked, isClosed, isInLifeCycle, isTeamSale, waiting } from './rules.js';
+import { refreshScreens, tellDateMoved, tellProblem } from './alerts.js';
+import { dispatchBlocked, isClosed, isHandedOver, isInLifeCycle, isTeamSale, waiting } from './rules.js';
 import { lifeCycleSince } from './switch.js';
 
 const fail = (message, status) => new AppError(message, status, { expose: true });
@@ -65,13 +65,15 @@ async function loadOrder(actor, orderId, since) {
   return order;
 }
 
-const ACTION = Object.freeze({ call: 'Called the customer', call_changed: 'Changed the customer call', release: 'Allowed dispatch before the call' });
+const ACTION = Object.freeze({ call: 'Called the customer', call_changed: 'Changed the customer call', release: 'Allowed dispatch before the call', feedback: 'Asked the customer how it went' });
 
 const callView = (c) => (c ? { at: c.at, by: c.byName || 'Staff', needs: c.needs, fitting: c.fitting, handoverDate: c.handoverDate } : null);
 
 async function view(actor, order, r) {
   const open = !isClosed(order);
-  const fitting = isActive(await orderInstallerRepository.findByOrder(order._id));
+  const installer = await orderInstallerRepository.findByOrder(order._id);
+  const fitting = isActive(installer);
+  const handedOver = isHandedOver(order, r, fitting ? installer : null);
   const held = open && order.status !== 'delivered' ? dispatchBlocked(order, r, { fitting }) : '';
   const mine = (team) => !isAdmin(actor) && team === actor.staff?.team;
   return {
@@ -79,11 +81,12 @@ async function view(actor, order, r) {
     rev: r?.rev ?? 0,
     teamSale: isTeamSale(order),
     call: callView(r?.call),
-    waiting: waiting(order, r, { live: reachedOperations(order) }).map((w) => ({ ...w, mine: mine(w.team) })),
+    waiting: waiting(order, r, { live: reachedOperations(order), handedOver, today: istDay(new Date()) }).map((w) => ({ ...w, mine: mine(w.team) })),
     /** Why the goods may not leave yet; '' when nothing holds them. */
     held,
     release: r?.release ? { at: r.release.at, by: r.release.byName || 'Staff', reason: r.release.reason } : null,
-    can: { call: open && mayCall(actor), release: !!held && mayRelease(actor) },
+    feedback: r?.feedback ? { at: r.feedback.at, by: r.feedback.byName || 'Staff', result: r.feedback.result, note: r.feedback.note || '' } : null,
+    can: { call: open && mayCall(actor), feedback: open && mayCall(actor) && !!r?.call && !r.feedback && handedOver, release: !!held && mayRelease(actor) },
     history: (r?.history || []).slice().reverse().map((h) => ({
       at: h.at, by: h.byName || 'Staff', team: h.team || '', action: ACTION[h.action] || h.action, note: h.note || '',
     })),
@@ -201,6 +204,42 @@ export async function releaseDispatch(actor, orderId, input = {}, req = null) {
   return view(actor, order, saved);
 }
 
+// ── After the handover ─────────────────────────────────────────────────────
+
+/** GTM asked the customer how it went. Said once; a problem goes to Operations straight away. */
+export async function recordFeedback(actor, orderId, input = {}, req = null) {
+  const order = await loadOrder(actor, orderId, await lifeCycleSince());
+  if (!mayCall(actor)) throw fail('Only GTM records what the customer said.', 403);
+  const requestId = textOf(input.requestId);
+  if (!REQUEST_ID.test(requestId)) throw fail('Please reload the page and try again.', 400);
+  const current = await orderLifeCycleRepository.findByOrder(order._id);
+  if (current?.lastRequest === requestId) return view(actor, order, current);
+  const installer = await orderInstallerRepository.findByOrder(order._id);
+  if (!current?.call || isClosed(order)) throw fail('There is nothing to ask on this order.', 409);
+  if (current.feedback) throw fail('Somebody has already asked this customer.', 409);
+  if (!isHandedOver(order, current, isActive(installer) ? installer : null)) throw fail('The customer does not have it yet.', 409);
+  const result = textOf(input.result);
+  if (!['good', 'problem'].includes(result)) throw fail('Choose how it went.', 400);
+  const note = textOf(input.note);
+  if (result === 'problem' && !note) throw fail('Write what the problem is, so Operations can sort it out.', 400);
+  if (note.length > MAX_NEEDS) throw fail(`Keep it under ${MAX_NEEDS} characters.`, 400);
+  if (Number(input.rev) !== current.rev) throw fail(CHANGED, 409);
+
+  const signed = { at: new Date(), by: actor._id, byName: actor.name || '' };
+  const saved = await orderLifeCycleRepository.save(order._id, current.rev, { feedback: { ...signed, result, note }, lastRequest: requestId }, {
+    ...signed, team: teamOf(actor), action: 'feedback', note: [result === 'good' ? 'All good' : 'Problem', note].filter(Boolean).join(': '),
+  });
+  if (!saved) {
+    const latest = await orderLifeCycleRepository.findByOrder(order._id);
+    if (latest?.lastRequest !== requestId) throw fail(CHANGED, 409);
+    return view(actor, order, latest);
+  }
+  auditLogger.logAction(req, 'UPDATE', 'OrderLifeCycle', order._id, { action: 'feedback', result });
+  void refreshScreens();
+  if (result === 'problem') void tellProblem({ actor, order, rev: saved.rev });
+  return view(actor, order, saved);
+}
+
 // ── Lists ──────────────────────────────────────────────────────────────────
 
 const row = (o) => ({
@@ -240,4 +279,24 @@ export async function listCalls(actor, params = {}) {
     if (batch.length < SCAN_BATCH) return { calls, nextCursor: null };
   }
   return { calls, nextCursor: encodeCursor(SORT_NAME, SORT, { createdAt: after.value, _id: after.id }) };
+}
+
+/** Customers who have it and were not asked yet, one bounded page of records at a time. */
+export async function listFeedback(actor, params = {}) {
+  if (!mayCall(actor)) throw fail('Not authorized.', 403);
+  if (!await lifeCycleSince()) return { calls: [], nextCursor: null };
+  const { cursor } = plainQuery(params);
+  const today = istDay(new Date());
+  const records = await orderLifeCycleRepository.awaitingFeedback(today, mongoose.isValidObjectId(cursor) ? cursor : null, SCAN_BATCH);
+  const ids = records.map((r) => r._id);
+  const [orders, installers] = await Promise.all([
+    ids.length ? orderRepository.find({ _id: { $in: ids } }, { limit: ids.length, select: ORDER_SELECT, populate: ORDER_POPULATE }) : [],
+    orderInstallerRepository.handovers(ids),
+  ]);
+  const [orderOf, installerOf] = [orders, installers].map((list) => new Map(list.map((x) => [idOf(x), x])));
+  const calls = records.filter((r) => {
+    const o = orderOf.get(idOf(r));
+    return o && waiting(o, r, { live: reachedOperations(o), handedOver: isHandedOver(o, r, installerOf.get(idOf(r))), today }).some((w) => w.key === 'feedback');
+  }).map((r) => row(orderOf.get(idOf(r))));
+  return { calls, nextCursor: records.length === SCAN_BATCH ? idOf(records.at(-1)) : null };
 }

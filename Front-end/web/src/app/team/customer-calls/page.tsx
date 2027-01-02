@@ -10,6 +10,9 @@ export default function CustomerCallsPage() {
         handover date. Every team then sees the date on the order.
       </p>
       <CustomerCallsList />
+      <h2 className="mt-10 text-lg font-bold text-gray-900">Ask how it went</h2>
+      <p className="mb-4 text-sm text-gray-500">These customers have their order, and the agreed day has come.</p>
+      <CustomerCallsList which="feedback" />
     </div>
   );
 }

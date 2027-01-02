@@ -21,8 +21,13 @@ export const STEP_BUTTONS: { step: InstallerStep; text: string; danger?: boolean
   { step: 'fitted', text: 'Installation completed' },
   { step: 'handover', text: 'Vehicle delivered to customer' },
   { step: 'problem', text: 'Report a product problem', danger: true },
+  { step: 'release', text: 'Allow sending to the garage now', danger: true },
   { step: 'undo', text: 'Take back the last step' },
 ];
+
+/** On an order in the life cycle the first check is made when the product reaches us. */
+export const stepButton = (b: { step: InstallerStep; text: string }, j: InstallerJourney) => (b.step === 'before' && j.lifeCycle ? 'Check the product' : b.text);
+export const stepTitle = (step: InstallerStep, j: InstallerJourney) => (step === 'before' && j.lifeCycle ? 'Check the product now that it has reached us' : STEP_FORMS[step].title);
 
 type StepForm = { title: string; save: string; words: string; said: string; date?: string; checklist?: boolean; photos?: boolean; how?: boolean; must?: boolean; danger?: boolean };
 export const STEP_FORMS: Record<InstallerStep, StepForm> = {
@@ -30,6 +35,7 @@ export const STEP_FORMS: Record<InstallerStep, StepForm> = {
   ask: { title: 'Ask GTM for another date', save: 'Ask GTM', words: 'Why, and which days suit the installer', must: true, said: 'GTM has been asked for another date' },
   agree: { title: 'Confirm the date with the installer', save: 'The installer agreed', words: 'Note (optional)', said: 'The date is confirmed' },
   before: { title: 'Check the product before dispatch', save: 'Save the check', checklist: true, photos: true, words: 'Note', said: 'The check is saved' },
+  release: { title: 'Allow sending to the garage now', save: 'Allow it', words: 'Why it may go without the usual steps. Everyone on the order can read this', must: true, danger: true, said: 'The product may go to the garage now' },
   arrived: { title: 'Product delivered to the installer', save: 'Mark as delivered', date: 'Date it arrived', words: 'Who received it (optional)', said: 'Marked as delivered to the installer' },
   after: { title: 'Check the product with the installer', save: 'Save the check', checklist: true, photos: true, words: 'Note', said: 'The check is saved' },
   problem: { title: 'Report a problem with the product', save: 'Report the problem', photos: true, words: 'What is wrong', must: true, danger: true, said: 'The problem is reported' },
