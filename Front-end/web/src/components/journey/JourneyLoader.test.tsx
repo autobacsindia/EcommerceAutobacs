@@ -61,7 +61,7 @@ it('answered: records, does not ask again', async () => {
 });
 
 describe('the question', () => {
-  it.each([['OK', 'yes'], ['No thanks', 'no']])('%s is saved', (label, saved) => {
+  it.each([['Accept', 'yes'], ['No thanks', 'no']])('%s is saved', (label, saved) => {
     render(<VisitChoiceBar pathname="/" />);
     fireEvent.click(screen.getByRole('button', { name: label }));
     expect(localStorage.getItem(CHOICE_KEY)).toBe(saved);

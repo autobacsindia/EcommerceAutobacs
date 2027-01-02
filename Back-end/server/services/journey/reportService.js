@@ -1,14 +1,14 @@
 /** The Customer behaviour page's data: who may see it, date ranges, caching, daily totals. */
 import AppError from '../../utils/AppError.js';
 import {
-  DEVICES, MAX_RANGE_DAYS, REPORT_CACHE_SECONDS, SOURCES, VISIT_KEEP_DAYS, VISIT_TYPES,
+  ACTIONS, AREAS, DEVICES, MAX_RANGE_DAYS, REASONS, REPORT_CACHE_SECONDS, SOURCES, VISIT_KEEP_DAYS, VISIT_TYPES, VISITS_PAGE,
 } from '../../config/journey.js';
 import { isActiveStaffOf, isDeveloperHead } from '../../middleware/authMiddleware.js';
 import journeyVisitRepository from '../../repositories/journeyVisitRepository.js';
 import { getRedisClient, isRedisHealthy } from '../redisClient.js';
 import { insightsOf, MIN_PEOPLE } from './insights.js';
 import { addDays, daysBetween, isDay, istDay } from './istDay.js';
-import { buildReport, worstStep } from './report.js';
+import { buildReport, matchOf, worstStep } from './report.js';
 
 const fail = (message) => new AppError(message, 400, { expose: true });
 
@@ -40,6 +40,9 @@ export function parseFilter(query, now = Date.now()) {
     device: oneOf(query.device, DEVICES, 'device'),
     source: oneOf(query.source, SOURCES, 'source'),
     type: oneOf(query.type, VISIT_TYPES, 'visitor type'),
+    area: oneOf(query.area, AREAS, 'part of the website'),
+    reason: oneOf(query.reason, Object.keys(REASONS), 'reason'),
+    did: oneOf(query.did, ACTIONS, 'action'),
   };
 }
 
@@ -62,10 +65,10 @@ export async function getReport(query, now = Date.now()) {
   if (filter.from < oldestFullDay(now)) {
     throw fail(`Details are kept for ${VISIT_KEEP_DAYS} days. For older dates, see the daily totals.`);
   }
-  const key = `journey:report:${[filter.from, filter.to, filter.device, filter.source, filter.type, filter.product].map((v) => v ?? '').join(':')}`;
+  const key = `journey:report:2:${[filter.from, filter.to, filter.device, filter.source, filter.type, filter.product, filter.area, filter.reason, filter.did].map((v) => v ?? '').join(':')}`;
   return cached(key, async () => {
     const report = await buildReport(filter);
-    const filtered = Boolean(filter.type || filter.product);
+    const filtered = Boolean(filter.type || filter.product || filter.area || filter.reason || filter.did);
     return {
       filter,
       asOf: new Date(now).toISOString(),
@@ -76,6 +79,34 @@ export async function getReport(query, now = Date.now()) {
       insights: filtered ? null : insightsOf(report),
     };
   });
+}
+
+const HOUR_MS = 60 * 60 * 1000;
+/** The Indian hour a visit started in (India is half an hour off the UTC hours). */
+const hourOf = (date) => new Date(Math.floor((date.getTime() + HOUR_MS / 2) / HOUR_MS) * HOUR_MS - HOUR_MS / 2).toISOString();
+
+/**
+ * Single visits, newest first, a page at a time. Never who it was: no visitor or account,
+ * and the time only to the hour, so a visit cannot be matched to an order by its clock.
+ */
+export async function getVisits(query, now = Date.now()) {
+  const filter = parseFilter(query, now);
+  const after = query.after || undefined;
+  if (after !== undefined && (typeof after !== 'string' || !/^[A-Za-z0-9_-]{16}$/.test(after))) throw fail('Unknown place in the list.');
+  const rows = await journeyVisitRepository.listVisits({ match: matchOf(filter), after, limit: VISITS_PAGE + 1 });
+  const page = rows.slice(0, VISITS_PAGE);
+  const ids = [...new Set(page.flatMap((v) => v.steps.map((s) => s.id && String(s.id)).filter(Boolean)))];
+  const names = await journeyVisitRepository.productNames(ids);
+  return {
+    visits: page.map((v) => ({
+      id: v._id,
+      hour: hourOf(v.start),
+      seconds: v.seconds ?? 0, device: v.device, source: v.source, type: VISIT_TYPES[v.type],
+      exitArea: v.exitArea, reason: v.reason ?? null,
+      steps: v.steps.map(({ id, ...s }) => (id ? { ...s, product: names.get(String(id))?.name ?? null } : s)),
+    })),
+    next: rows.length > VISITS_PAGE ? page.at(-1)._id : null,
+  };
 }
 
 /** Day by day for as long as we have recorded, from the saved totals. */

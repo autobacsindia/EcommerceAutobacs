@@ -18,6 +18,22 @@ export interface TermRow { term: string; visits: number; empty: number; noProduc
 export interface PageRow { page: string; visits: number; exits: number; landings: number; exitPct: number | null }
 export interface GroupRow { key: string; visits: number; people: number; carts: number; paid: number }
 export interface ProblemRow { kind: string; code: string; technical: boolean; visits: number; people: number; last: string }
+export type Area = 'home' | 'products' | 'search' | 'category' | 'product' | 'offers' | 'wishlist' | 'cart' | 'login' | 'checkout' | 'payment'
+  | 'orders' | 'account' | 'help' | 'installers' | 'articles' | 'other';
+export type Reason = 'payment_declined' | 'payment_closed' | 'site_error' | 'checkout_refused' | 'login_refused' | 'search_empty' | 'contacted'
+  | 'social_login' | 'login_not_tried' | 'checkout_unfinished' | 'cart_seen' | 'quick_exit' | 'one_page' | 'unknown';
+export type Action = 'product' | 'search' | 'search_empty' | 'filter' | 'wish_add' | 'cart_add' | 'cart_remove' | 'login_open' | 'login_fail' | 'login_ok'
+  | 'login_away' | 'signup_ok' | 'signup_fail' | 'checkout' | 'pay_method' | 'pay_open' | 'pay_fail' | 'pay_close' | 'contact' | 'error';
+export interface LeavingRow { area: Area; visits: number; reasons: { reason: Reason; visits: number }[] }
+/** `…` stands for the middle of a long route. */
+export interface RouteRow { route: (Area | '…')[]; visits: number; bought: number }
+export interface ActionRow { key: Action; visits: number; bought: number }
+/** One page or action of a visit, in order. */
+export interface Step { k: string; p?: string; sec?: number; r?: string; q?: string; n?: number; product?: string | null }
+export interface Visit {
+  id: string; hour: string; seconds: number; device: string; source: string; type: VisitType;
+  exitArea: Area; reason: Reason | null; steps: Step[];
+}
 export interface Insight { key: string; kind: 'fault' | 'pattern'; title: string; detail: string; advice: string }
 
 export interface Report {
@@ -34,6 +50,10 @@ export interface Report {
   funnel: FunnelStage[];
   worst: StageKey | null;
   types: { key: VisitType; people: number }[];
+  /** Missing for a few minutes around a release: the page and the server go live separately. */
+  leaving?: LeavingRow[];
+  routes?: RouteRow[];
+  actions?: ActionRow[];
   days: DayRow[];
   topPages: PageRow[];
   exitPages: PageRow[];

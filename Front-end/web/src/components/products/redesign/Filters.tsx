@@ -8,6 +8,7 @@ import productService from '@/lib/services/productService';
 import { useCurrency } from '@/context/CurrencyContext';
 
 import PriceHistogram from '@/components/ui/PriceHistogram';
+import { note } from '@/lib/journey/notes';
 import { FILTER_PARAMS } from './filterParams';
 import './redesign.css';
 
@@ -346,6 +347,7 @@ export default function Filters({
       // the browser Back button skip the entire filtering session and leave the
       // listing altogether.
       router.push(qs ? `${basePath}?${qs}` : basePath, { scroll: false });
+      note('filter'); // "Customer behaviour": that filters were used, not which
       onApplied?.();
     },
     [searchParams, router, onApplied, basePath, priceMin, priceMax]

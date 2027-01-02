@@ -1,5 +1,5 @@
 /** Every label on the Customer behaviour page, in one place. */
-import type { StageKey, VisitType } from './types';
+import type { Action, Area, Reason, StageKey, Step, VisitType } from './types';
 
 export const STAGES: Record<StageKey, { name: string; left: string }> = {
   visit: { name: 'Visited the website', left: 'left without opening a product' },
@@ -27,6 +27,69 @@ export const SOURCES: Record<string, string> = {
   direct: 'Typed the address or unknown', google: 'Google search', google_ads: 'Google Ads', meta: 'Facebook / Instagram',
   meta_ads: 'Facebook / Instagram ads', whatsapp: 'WhatsApp', email: 'Email', other_site: 'Another website', campaign: 'Other campaign link',
 };
+
+export const AREAS: Record<Area, string> = {
+  home: 'Home page', products: 'All products', search: 'Search results', category: 'Category, brand or car page', product: 'Product page',
+  offers: 'Offers', wishlist: 'Wishlist', cart: 'Cart', login: 'Login or sign-up', checkout: 'Checkout', payment: 'Payment window',
+  orders: 'Orders and tracking', account: 'Account', help: 'Help and policies', installers: 'Installers', articles: 'Blog and about us', other: 'Other pages',
+};
+export const areaName = (area: Area | '…') => (area === '…' ? '…' : AREAS[area] ?? area);
+
+/** recorded = the last thing that happened; clue = only what they were doing. Same as REASONS on the server. */
+export const REASONS: Record<Reason, { name: string; sure: 'recorded' | 'clue' | 'unknown' }> = {
+  payment_declined: { name: 'Payment was declined', sure: 'recorded' },
+  payment_closed: { name: 'Closed the payment window', sure: 'recorded' },
+  site_error: { name: 'The website had an error', sure: 'recorded' },
+  checkout_refused: { name: 'Checkout said no (sold out, address and so on)', sure: 'recorded' },
+  login_refused: { name: 'Login or sign-up was refused', sure: 'recorded' },
+  search_empty: { name: 'Search found nothing', sure: 'recorded' },
+  contacted: { name: 'Went to WhatsApp, a call or chat', sure: 'recorded' },
+  social_login: { name: 'Went to Google or Facebook login, not seen again', sure: 'clue' },
+  login_not_tried: { name: 'Saw the login page and did not try', sure: 'clue' },
+  checkout_unfinished: { name: 'Did not finish the checkout steps', sure: 'clue' },
+  cart_seen: { name: 'Looked at the cart and left', sure: 'clue' },
+  quick_exit: { name: 'Left within 10 seconds', sure: 'clue' },
+  one_page: { name: 'Looked at one page only', sure: 'clue' },
+  unknown: { name: 'Not known', sure: 'unknown' },
+};
+export const SURE = { recorded: 'Recorded', clue: 'Clue', unknown: 'Not known' } as const;
+
+export const ACTIONS: Record<Action, string> = {
+  product: 'Opened a product', search: 'Searched', search_empty: 'Searched and found nothing', filter: 'Used the filters', wish_add: 'Saved to wishlist',
+  cart_add: 'Added to cart', cart_remove: 'Removed from cart', login_open: 'Opened login or sign-up', login_fail: 'Login failed', login_ok: 'Logged in',
+  login_away: 'Went to Google or Facebook login', signup_ok: 'Created an account', signup_fail: 'Sign-up failed', checkout: 'Opened checkout',
+  pay_method: 'Chose how to pay', pay_open: 'Opened the payment window', pay_fail: 'Payment declined', pay_close: 'Closed the payment window',
+  contact: 'Used WhatsApp, call or chat', error: 'Hit a website error',
+};
+const CHECKOUT_STEPS: Record<string, string> = { address: 'address', payment: 'payment choice', review: 'review', confirmation: 'confirmation' };
+
+/** "Product page: alloy wheel 17" from /products/alloy-wheel-17. */
+export function pageName(path: string): string {
+  if (path === '/') return 'Home page';
+  const parts = path.slice(1).split('/');
+  const words = (s: string) => s.replace(/[-_]+/g, ' ');
+  if (path === '/products/search') return 'Search results';
+  if (/^products?$/.test(parts[0]) && parts[1]) return `Product: ${words(parts[1])}`;
+  const text = parts.filter((s) => s !== '…').map(words).join(': ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+/** One step of a visit, in plain words. */
+export function stepName(s: Step): string {
+  switch (s.k) {
+    case 'page': return pageName(s.p ?? '');
+    case 'search': return `Searched “${s.q}”${s.n === 0 ? ', found nothing' : ''}`;
+    case 'checkout': return s.r && CHECKOUT_STEPS[s.r] ? `Checkout: ${CHECKOUT_STEPS[s.r]}` : 'Checkout';
+    case 'gap': return `… ${s.n} more steps …`;
+    case 'login_fail': case 'signup_fail': return `${ACTIONS[s.k]}: ${problemName('', s.r ?? 'unknown').slice(2)}`;
+    case 'pay_fail': return problemName('payment', s.r ?? 'unknown');
+    case 'error': { const [kind, code] = (s.r ?? '').split(':'); return `Error at ${problemName(kind, code || 'unknown')}`; }
+    default: {
+      const name = ACTIONS[s.k as Action] ?? s.k;
+      return s.product ? `${name}: ${s.product}` : name;
+    }
+  }
+}
+export const howLong = (sec: number) => (sec < 60 ? `${sec} sec` : `${Math.floor(sec / 60)} min${sec % 60 ? ` ${sec % 60} sec` : ''}`);
 
 const PLACE: Record<string, string> = { login: 'Login', checkout: 'Checkout', payment: 'Payment' };
 const CODES: Record<string, string> = {

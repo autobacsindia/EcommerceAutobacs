@@ -11,15 +11,18 @@ import { ListClear, ListDateRange, ListSelect } from '@/components/panel/ListCon
 import Customers from './Customers';
 import Funnel from './Funnel';
 import HowWeCount from './HowWeCount';
+import { Actions, Leaving, Routes } from './Leaving';
 import { Card, Table, Tile } from './parts';
-import type { GroupRow, HistoryDay, PageRow, ProblemRow, ProductRow, Report, TermRow } from './types';
-import { dayName, DEVICES, istDayOf, istToday, num, problemName, share, SOURCES, TYPES } from './words';
+import Visits from './Visits';
+import type { Action, Area, GroupRow, HistoryDay, PageRow, ProblemRow, ProductRow, Reason, Report, TermRow } from './types';
+import { ACTIONS, AREAS, dayName, DEVICES, istDayOf, istToday, num, problemName, REASONS, share, SOURCES, TYPES } from './words';
 import './customerBehaviour.css';
 
 const DayChart = dynamic(() => import('./DayChart'), { ssr: false, loading: () => <div className="h-[200px] rounded bg-gray-100" aria-hidden /> });
 
 const RANGES = [{ days: 1, label: 'Today' }, { days: 7, label: '7 days' }, { days: 30, label: '30 days' }, { days: 90, label: '90 days' }];
 const options = (names: Record<string, string>) => Object.entries(names).map(([value, label]) => ({ value, label }));
+const REASON_OPTIONS = Object.entries(REASONS).map(([value, r]) => ({ value, label: r.name }));
 const TYPE_OPTIONS = Object.entries(TYPES).map(([value, t]) => ({ value, label: t.name }));
 
 /**
@@ -32,11 +35,11 @@ export default function CustomerBehaviourPage() {
 }
 
 function CustomerBehaviour() {
-  const { values: v, set, clear } = useListParams({ from: '', to: '', device: '', source: '', type: '', product: '', productName: '' });
+  const { values: v, set, clear } = useListParams({ from: '', to: '', device: '', source: '', type: '', area: '', reason: '', did: '', product: '', productName: '' });
   const today = istToday();
   const from = v.from || istToday(6);
   const to = v.to || today;
-  const filters = { from, to, device: v.device, source: v.source, type: v.type, product: v.product };
+  const filters = { from, to, device: v.device, source: v.source, type: v.type, area: v.area, reason: v.reason, did: v.did, product: v.product };
   const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value)).toString();
   const { data, error, isFetching, isPlaceholderData } = useQuery({
     queryKey: ['journey-report', query],
@@ -45,7 +48,7 @@ function CustomerBehaviour() {
     staleTime: 60_000,
     retry: 1,
   });
-  const filtered = Boolean(v.device || v.source || v.type || v.product);
+  const filtered = Boolean(v.device || v.source || v.type || v.area || v.reason || v.did || v.product);
 
   return (
     <div className="cb-root space-y-4">
@@ -72,6 +75,9 @@ function CustomerBehaviour() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ListSelect label="Kind of visitor" value={v.type} onChange={(type) => set({ type })} options={TYPE_OPTIONS} allLabel="Every kind of visitor" />
+          <ListSelect label="Left at" value={v.area} onChange={(area) => set({ area })} options={options(AREAS)} allLabel="Left anywhere" />
+          <ListSelect label="Reason" value={v.reason} onChange={(reason) => set({ reason })} options={REASON_OPTIONS} allLabel="Any reason" />
+          <ListSelect label="Did this" value={v.did} onChange={(did) => set({ did })} options={options(ACTIONS)} allLabel="Did anything" />
           <ListSelect label="Device" value={v.device} onChange={(device) => set({ device })} options={options(DEVICES)} allLabel="Every device" />
           <ListSelect label="Came from" value={v.source} onChange={(source) => set({ source })} options={options(SOURCES)} allLabel="Came from anywhere" />
           {v.product && (
@@ -88,9 +94,11 @@ function CustomerBehaviour() {
       {!data && isFetching && <p role="status" className="py-10 text-center text-sm text-gray-500">Working out the figures…</p>}
       {data && (
         <div className={`space-y-4 ${isPlaceholderData ? 'opacity-60' : ''}`} aria-busy={isPlaceholderData}>
-          <Figures data={data} onProduct={(p) => set({ product: p.id, productName: p.name })} />
+          <Figures data={data} onProduct={(p) => set({ product: p.id, productName: p.name })}
+            onLeaving={(area, reason) => set({ area, reason: reason ?? '' })} onAction={(did) => set({ did })} />
         </div>
       )}
+      {data?.seesCustomers && <Visits query={query} />}
       {data?.seesCustomers && <Customers />}
       <AllDays />
       <HowWeCount />
@@ -98,7 +106,9 @@ function CustomerBehaviour() {
   );
 }
 
-function Figures({ data, onProduct }: { data: Report; onProduct: (p: ProductRow) => void }) {
+function Figures({ data, onProduct, onLeaving, onAction }: {
+  data: Report; onProduct: (p: ProductRow) => void; onLeaving: (area: Area, reason?: Reason) => void; onAction: (key: Action) => void;
+}) {
   const { totals: t, orders } = data;
   if (!t.visits) {
     return (
@@ -141,6 +151,13 @@ function Figures({ data, onProduct }: { data: Report; onProduct: (p: ProductRow)
         </div>
       </div>
 
+      <Leaving rows={data.leaving ?? []} onPick={onLeaving} />
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <Routes rows={data.routes ?? []} />
+        <Actions rows={data.actions ?? []} visits={t.visits} onPick={onAction} />
+      </div>
+
       <Card title="Kinds of visitor" hint="Each person is counted once, at the furthest they got.">
         <Table rows={data.types.filter((x) => x.people > 0).sort((a, b) => b.people - a.people)} rowKey={(x) => x.key} columns={[
           { head: 'Kind', cell: (x) => <><span className="font-medium text-gray-900">{TYPES[x.key].name}</span><span className="block text-[13px] text-gray-600">{TYPES[x.key].means}</span></> },
@@ -168,7 +185,7 @@ function Figures({ data, onProduct }: { data: Report; onProduct: (p: ProductRow)
 
 function Advice({ insights, visitors }: { insights: Report['insights']; visitors: number }) {
   if (!insights) {
-    return <p className="text-sm text-gray-600">Suggestions are worked out for all visitors. Remove the kind of visitor and product choices to see them.</p>;
+    return <p className="text-sm text-gray-600">Suggestions are worked out for all visitors. Remove the other filters to see them (device and source can stay).</p>;
   }
   return (
     <Card title="What to look at first" hint="A problem is something the website recorded. A pattern only shows where people leave: the reason is not known, so treat the advice as something to try.">

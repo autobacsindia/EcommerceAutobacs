@@ -20,7 +20,7 @@ jest.unstable_mockModule('../services/redisClient.js', () => ({ getRedisClient: 
 const { default: journeyRoutes } = await import('../routes/journey.js');
 const { buildReport, funnelOf, worstStep } = await import('../services/journey/report.js');
 const { insightsOf } = await import('../services/journey/insights.js');
-const { getHistory, getReport, parseFilter, saveDays } = await import('../services/journey/reportService.js');
+const { getHistory, getReport, getVisits, parseFilter, saveDays } = await import('../services/journey/reportService.js');
 const { foldVisit } = await import('../services/journey/foldVisit.js');
 const { default: JourneyVisit } = await import('../models/JourneyVisit.js');
 const { default: JourneyDay } = await import('../models/JourneyDay.js');
@@ -179,6 +179,45 @@ describe('days, filters and lists', () => {
   });
 });
 
+describe('where they left, routes and single visits', () => {
+  const LOGIN = () => visit([page('/'), page('/products'), page('/'), page('/login')]);
+  const old = () => { const { steps, seconds, route, did, exitArea, reason, ...doc } = visit([page('/')]); return doc; };
+
+  test('places with their reasons, routes and actions; older visits without steps are left out, not guessed', async () => {
+    await save([LOGIN(), LOGIN(), visit([page('/login'), { k: 'login_fail', r: 'wrong_details' }]), visit([add(WHEEL), page('/checkout'), { k: 'pay_open' }], { meta: LOGGED_IN, order: { paid: true } }), old()]);
+    const r = await buildReport(DAY);
+    expect(r.totals.visits).toBe(5);
+    expect(r.leaving).toEqual([{ area: 'login', visits: 3, reasons: [{ reason: 'login_not_tried', visits: 2 }, { reason: 'login_refused', visits: 1 }] }]);
+    expect(r.routes[0]).toEqual({ route: ['home', 'products', 'home', 'login'], visits: 2, bought: 0 });
+    expect(r.actions).toEqual(expect.arrayContaining([{ key: 'login_open', visits: 3, bought: 0 }, { key: 'pay_open', visits: 1, bought: 1 }]));
+  });
+
+  test('filters by place, reason and action', async () => {
+    await save([LOGIN(), visit([page('/login'), { k: 'login_fail', r: 'wrong_details' }]), visit([page('/')])]);
+    const count = async (f) => (await buildReport({ ...DAY, ...f })).totals.visits;
+    expect(await Promise.all([count({ area: 'login' }), count({ reason: 'login_refused' }), count({ did: 'login_fail' }), count({ area: 'home', did: 'login_open' })])).toEqual([2, 1, 1, 0]);
+    for (const bad of [{ area: 'moon' }, { reason: { $ne: '' } }, { did: 'page' }]) expect(() => parseFilter(bad, NOW)).toThrow();
+  });
+
+  test('single visits: every one once, newest first, over several pages, with the same start time too', async () => {
+    await save([...Array.from({ length: 30 }, (_, i) => visit([page('/')], { at: `2026-12-31T10:00:${String(Math.floor(i / 3)).padStart(2, '0')}+05:30` })), old()]);
+    const first = await getVisits(DAY, NOW);
+    const second = await getVisits({ ...DAY, after: first.next }, NOW);
+    expect([first.visits.length, second.visits.length, second.next]).toEqual([25, 5, null]);
+    expect(new Set([...first.visits, ...second.visits].map((v) => v.id)).size).toBe(30);
+  });
+
+  test('a single visit never says whose it was, nor exactly when', async () => {
+    await Product.collection.insertOne({ _id: new mongoose.Types.ObjectId(WHEEL), name: 'Wheel', slug: 'wheel' });
+    const userId = new mongoose.Types.ObjectId();
+    await save([visit([page('/'), add(WHEEL), page('/cart')], { at: '2026-12-31T10:47:13+05:30', meta: { ...LOGGED_IN, visitor: 'visitor-00000001', user: userId } })]);
+    const { visits } = await getVisits(DAY, NOW);
+    expect(visits[0]).toMatchObject({ hour: '2026-12-31T04:30:00.000Z', exitArea: 'cart', reason: 'cart_seen' });
+    expect(visits[0].steps[1]).toEqual({ k: 'cart_add', product: 'Wheel' });
+    expect(JSON.stringify(visits)).not.toMatch(new RegExp(`visitor-0000|${userId}|T05:17`));
+  });
+});
+
 describe('daily totals', () => {
   test('saved once per day however often it runs, with nothing that identifies anyone', async () => {
     const userId = new mongoose.Types.ObjectId();
@@ -243,6 +282,7 @@ describe('who may see what', () => {
     if (totals === 200) expect((await request(app).get('/journey/report')).body.data.seesCustomers).toBe(customers === 200);
     expect(await status('/journey/history')).toBe(totals);
     expect(await status('/journey/customers')).toBe(customers);
+    expect(await status('/journey/visits')).toBe(customers);
   });
 });
 
