@@ -390,6 +390,15 @@ describe('orders are scoped to the number that wrote in', () => {
     expect(fake.data.note).toBe(res.data.note);
   });
 
+  it('finds the sender\'s order when its own number starts with AB', async () => {
+    const order = await orderFor('9876543210', { _id: new mongoose.Types.ObjectId('6956f0a1c2d3e4f5abfdcbf9') });
+    await orderFor('9876543210');
+    for (const order_number of ['ABFDCBF9', '#abfdcbf9', 'AB-ABFDCBF9', 'ABABFDCBF9']) {
+      const { data } = await run(RAVI, 'my_orders', { order_number });
+      expect({ order_number, refs: data.orders?.map((o) => o.orderNumber) }).toEqual({ order_number, refs: [orderRef(order)] });
+    }
+  });
+
   it('the tool has no way to name a phone number', () => {
     const def = REXA_TOOL_DEFS.find((t) => t.name === 'my_orders');
     expect(Object.keys(def.input_schema.properties)).toEqual(['order_number']);
